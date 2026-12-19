@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import polygon
 from counters import (COLUMNS, PAIRED, PAIRED_COLUMNS, ROTATED_COLUMNS, WITH_MISSES,
-                      audit, collect, counters, order, workloads)
+                      audit, collect, counters, order, rotation_lines, workloads)
 
 
 class CounterTest(unittest.TestCase):
@@ -96,6 +96,16 @@ class CounterTest(unittest.TestCase):
                          a + b + c + d.replace("a" * 64, "f" * 64)]:
                 with self.assertRaises(ValueError):
                     audit(io.StringIO(header + rows), 42, pairs=2)
+
+    def test_rotation_ratios_use_direct_in_the_same_document(self):
+        peer = (3000, 400, 0, 180)
+        lines = list(rotation_lines({
+            "a": {"serde": peer, "rason": (1000, 200, 0, 90)},
+            "b": {"rason": (2000, 250, 0, 40), "serde": peer},
+        }))
+        self.assertEqual(lines[1].split(), ["a/serde", "3,000", "400", "0", "180", "3.00×", "2.00×"])
+        self.assertEqual(lines[2].split()[-2:], ["1.00×", "1.00×"])
+        self.assertEqual(lines[4].split()[-2:], ["1.50×", "4.50×"])
 
     def test_peer_rotation_checks_positions_and_medians(self):
         drivers = {"rason": ("exe", "a"), "indexed": ("exe", "b"), "serde": ("peer", "c")}

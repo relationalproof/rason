@@ -154,6 +154,18 @@ def summarize(samples):
     return [change(key) for key in COUNT_KEYS], sum(n < o for n, o in zip(new, old, strict=True))
 
 
+def rotation_lines(summaries):
+    """Report ratios of per-driver medians, always within one fixture."""
+    yield "Medians".ljust(37) + " instructions     branches       misses       cycles    ins/Direct cycles/Direct"
+    for name, drivers in summaries.items():
+        base_ins, _, _, base_cycles = drivers["rason"]
+        for engine, counts in drivers.items():
+            ins, _, _, cycles = counts
+            fields = " ".join(f"{n:12,d}" for n in counts)
+            yield (f"{name + '/' + engine:<37} {fields}"
+                   f" {ins / base_ins:12.2f}× {cycles / base_cycles:12.2f}×")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audit", type=Path, help="check archived CSV without perf or executables")
@@ -177,10 +189,8 @@ def main():
             summaries = audit(source, args.seed, suite=args.suite,
                               pairs=args.pairs, rotate=args.rotate)
         if args.rotate:
-            print("Medians".ljust(37), "instructions     branches       misses       cycles")
-            for name, drivers in summaries.items():
-                for engine, counts in drivers.items():
-                    print(f"{name}/{engine}".ljust(37), *(f"{n:12,d}" for n in counts))
+            for line in rotation_lines(summaries):
+                print(line)
         elif summaries:
             print("Median change".ljust(26), "instructions branches   misses   cycles  fewer cycles")
             for name, (changes, wins) in summaries.items():
