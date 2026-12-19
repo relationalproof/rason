@@ -1,6 +1,6 @@
 //! Fixed-point numbers for direct binary64 decoding.
 use super::{State, step};
-use std::simd::prelude::{i8x32, u8x8, u8x32, u32x8, SimdPartialOrd, SimdUint};
+use std::simd::prelude::{i8x32, u8x8, u8x32, u32x8, SimdPartialEq, SimdPartialOrd, SimdUint};
 use State::{Integer, Minus, Invalid, Fraction};
 ghost { from Rattle.rason.types use Start, Dot, Fraction, Integer };
 ghost { from native.List use get_or };
@@ -136,9 +136,18 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                     i += 8;
                 }
             }
-            if i < hint && hint <= i + 8 {
-                if let Some(n) = integer_tail(bytes, i, value, hint - i) {
-                    return Some((n, 0, hint));
+            if i < hint {
+                // The point can fall inside the last group. Limit
+                // the integer reduction to the bytes before it.
+                let block = u8x8::from_slice(&bytes[i..]);
+                let point = block.simd_eq(u8x8::splat(b'.')).first_set().unwrap_or(8);
+                let width = (hint - i).min(8).min(point);
+                if width > 0 {
+                    if let Some(n) = integer_tail(bytes, i, value, width) {
+                        value = n;
+                        i += width;
+                        if i == hint { return Some((value, 0, i)); }
+                    }
                 }
             }
         }
