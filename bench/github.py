@@ -2,6 +2,7 @@
 
 import argparse
 import copy
+from itertools import permutations
 import json
 import os
 from pathlib import Path
@@ -66,9 +67,24 @@ def check_schema():
             invalid.append(encode(dict(tree, tree=[{k: v for k, v in item.items() if k != key}])))
     for bad in [-1, 2**64, 0.5, "1", True]:
         invalid.append(encode(dict(tree, tree=[dict(item, size=bad)])))
+    # Exercise every relative field order, with and without the optional
+    # size. Vary values and key spellings across consecutive cache lookups.
+    rows = []
+    for fields in (item, [k for k in item if k != "size"]):
+        for order in permutations(fields):
+            row = {k: item[k] for k in order}
+            row["path"] = f"雪/{len(rows)}"
+            raw = encode(row)
+            if len(rows) % 3 == 0:
+                raw = raw.replace(b'"path":', br'"p\u0061th":')
+            rows.append(raw)
+    data_orders = encode(dict(tree, tree=[])).replace(b'[]', b'[' + b','.join(rows) + b']')
+    want = expected(data_orders)["canonical"]
     for mode in ("owned", "borrowed"):
         group = drivers(mode)
         for driver in group.values():
+            if canonical(invoke(driver, data_orders)) != want:
+                raise ValueError((driver, "entry field permutations"))
             for size in [None, 0, 2**64 - 1]:
                 data = encode(dict(tree, tree=[dict(item, size=size)]))
                 if canonical(invoke(driver, data)) != expected(data)["canonical"]:
@@ -80,6 +96,7 @@ def check_schema():
                 p = subprocess.run([binary, option, "0"], input=data, capture_output=True, timeout=5)
                 if p.returncode != 1 or p.stdout:
                     raise ValueError((engine, mode, data[:160], p.returncode))
+    print(f"All decoders matched {len(rows)} field orders.")
     print(f"Rust and Rason rejected {len(invalid)} invalid inputs in each ownership mode.")
 
 
