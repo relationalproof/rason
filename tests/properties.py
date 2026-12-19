@@ -1,0 +1,80 @@
+"""Deterministic grammar, round-trip, and corruption checks."""
+
+from itertools import product
+import json
+import random
+import re
+
+from interop import round_trip, run
+
+NUMBER = re.compile(rb"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
+
+
+def numbers():
+    # Compare the public parser against a second description of section 6.
+    cases = set()
+    for sign, whole, fraction, exponent in product(
+        ("", "-", "+", "--"),
+        ("", "0", "00", "01", "1", "90", "9007199254740993"),
+        ("", ".", ".0", ".0010", "..1"),
+        ("", "e", "E+", "e-", "e0", "E+001", "e-400", "E400", "e+-1"),
+    ):
+        cases.add((sign + whole + fraction + exponent).encode())
+    for token in sorted(cases):
+        if NUMBER.fullmatch(token):
+            if run(token) != token + b"\n":
+                raise AssertionError(f"number spelling changed: {token!r}")
+        else:
+            run(token, reject=True)
+    print(f"Number grammar: {len(cases)} distinct tokens")
+
+
+def strings():
+    # Include all control codes as both keys and values, and all scalar boundaries.
+    points = [*range(32), 34, 47, 92, 127, 128, 0x7ff, 0x800, 0xd7ff, 0xe000,
+              0xffff, 0x10000, 0x10ffff]
+    for ascii_only in (True, False):
+        data = json.dumps({chr(c): chr(c) for c in points}, ensure_ascii=ascii_only)
+        round_trip(data.encode())
+    for c in range(32):
+        raw = bytes([c])
+        run(b'"' + raw + b'"', reject=True)
+        run(raw + b"0", reject=raw not in (b"\r", b"\n", b"\t"))
+    print("Control characters, whitespace and UTF-8 boundaries passed")
+
+
+def generated():
+    rng = random.Random(8259)
+
+    def text():
+        return "".join(rng.choices('abé水🚀"\\/\x00\x1f\r\n', k=rng.randrange(16)))
+
+    def value(depth):
+        kind = rng.randrange(6 if depth else 4)
+        if kind == 0:
+            return None
+        if kind == 1:
+            return rng.choice([True, False])
+        if kind == 2:
+            return rng.randrange(-(10**35), 10**35)
+        if kind == 3:
+            return text()
+        if kind == 4:
+            return [value(depth - 1) for _ in range(rng.randrange(6))]
+        return {text(): value(depth - 1) for _ in range(rng.randrange(6))}
+
+    for i in range(500):
+        doc = json.dumps(value(6), ensure_ascii=i % 2 == 0, indent=i % 3 or None).encode()
+        at = rng.randrange(len(doc) + 1)
+        try:
+            round_trip(doc)
+            run(doc[:at] + b"\x00" + doc[at:], reject=True)
+        except Exception as error:
+            raise AssertionError(f"seed 8259, document {i}, byte {at}: {error}") from error
+    print("500 generated documents and 500 NUL insertions passed")
+
+
+if __name__ == "__main__":
+    numbers()
+    strings()
+    generated()
