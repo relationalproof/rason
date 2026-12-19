@@ -151,3 +151,31 @@ fn record_headers_reject_corrupted_separators_and_truncation() {
         assert!(from_slice::<Vec<Revision>>(input.as_bytes()).is_err());
     }
 }
+
+#[derive(Drop, crate::Decode)]
+struct Pair {
+    item: u64,
+    item_id: u64,
+}
+
+#[test]
+fn record_header_hints_must_match_the_entire_key() {
+    // All three raw names start with "it". Unknown keys and stale hints
+    // must never redirect a value into another field.
+    let data = br#"[{"item":1,"item_id":2},
+                    {"item_id":4,"item":3},
+                    {"items":0,"item_id":6,"item":5},
+                    {"item":7,"it\u0065m_id":8}]"#;
+    let rows = from_slice::<Vec<Pair>>(data).unwrap();
+    let mut values = Vec::new();
+    for row in rows {
+        values.push(row.item);
+        values.push(row.item_id);
+    }
+    assert!(values == vec![1, 2, 3, 4, 5, 6, 7, 8]);
+    for bad in [r#"[{"item":0,"item_id":1},{"item_id":2,"items":3}]"#,
+                r#"[{"item":0,"item_id":1},{"item_id":2,"item_id":3}]"#,
+                r#"[{"item":0,"item_id":1},{"item_id" 2,"item":3}]"#] {
+        assert!(from_slice::<Vec<Pair>>(bad.as_bytes()).is_err());
+    }
+}
