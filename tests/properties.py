@@ -100,6 +100,26 @@ def escaped_utf8_runs():
     print("Escaped UTF-8 runs: 72 valid key/value pairs and 72 split scalars")
 
 
+def mixed_string_runs():
+    # Cover both positions of a reusable ASCII prefix and all block alignments
+    # of the following UTF-8. Always include a complete token after the string.
+    cases = 0
+    for length in (31, 32, 33, 63, 64, 65, 4096):
+        prefix = b"x" * length
+        for lane in range(32):
+            first = "水".encode() + b"y" * lane
+            suffix = ("🚀é水" * 12).encode()
+            text = prefix + first + suffix
+            doc = b'{"' + text + b'":"' + text + b'\\n' + text + b'","z":0}'
+            if run(doc) != doc + b"\n":
+                raise AssertionError(f"mixed string changed at {length}, lane {lane}")
+            # Break the last continuation before a backslash, leaving a
+            # complete valid run on the other side of the escape.
+            run(b'["' + text[:-1] + b'\\n' + text + b'",0]', reject=True)
+            cases += 2
+    print(f"Mixed ASCII and UTF-8 runs: {cases} documents")
+
+
 def generated():
     rng = random.Random(8259)
 
@@ -137,4 +157,5 @@ if __name__ == "__main__":
     strings()
     string_boundaries()
     escaped_utf8_runs()
+    mixed_string_runs()
     generated()
