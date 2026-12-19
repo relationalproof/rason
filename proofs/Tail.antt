@@ -206,7 +206,7 @@ number-fixed-short-returns-clause-prefix it n found =
     grind_qf only (found, it.requires.prefix, it.from_slice.ensures.value, it.index.ensures.value,
         take-add i w xs, take-take w 8 (drop i xs), min-eq_left fit,
         run_append Start before block, point_append 0 before block, coefficient_append 0 before block,
-        got.3 1, got.4 1, got.5 it.args.value)
+        got.3 0, got.4 0, got.5 it.args.value)
 
 pub number-fixed-integer_tail-returns-clause-prefix : needs.number-fixed-integer_tail-returns-clause-prefix-goal
 number-fixed-integer_tail-returns-clause-prefix it n found =
