@@ -1,5 +1,12 @@
 # Rason benchmarks
 
+The [nine-place decimal study](NINE.md) compares eight revisions
+and reports the gains and regressions across all 17 fractional
+widths. Use `--cutoffs` with `scans.py`, `peers.py` or `counters.py`
+to vary the order of coefficients around both conversion limits.
+Use `--candidate` with `--before` in `scans.py` or `counters.py` to
+compare saved executables.
+
 The [compact decimal study](PAIRED.md) compares six revisions on both
 Canada documents, with controls for every fractional width from 1 to
 17. It includes the seven-reader comparison, results split by execution
