@@ -801,6 +801,33 @@ mod tests {
     use super::{boundary, eight, tail, u8x8, u8x32, whole};
 
     #[test]
+    fn paired_masks_reject_either_error_and_ignore_inactive_lanes() {
+        // Lane eight leaves that group untouched. Try equal and
+        // different lanes in the two masks, including inactive bytes.
+        for width in 10..17 {
+            let end = 2 + width;
+            let mut expected = 1u64;
+            for _ in 0..width { expected = expected.checked_mul(10).unwrap(); }
+            for upper in 0..9 {
+                for lower in 0..9 {
+                    let mut input = [b'0'; 32];
+                    input[0] = b'1';
+                    input[1] = b'.';
+                    if upper < 8 { input[2 + upper] = b'/'; }
+                    if lower < 8 { input[10 + lower] = b':'; }
+                    let actual = super::read(&input, end, false);
+                    if upper < 8 || lower < width - 8 {
+                        assert!(actual.is_none());
+                    } else {
+                        let (value, places, used) = actual.unwrap();
+                        assert!(value == expected && places == width && used == end);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn compact_fraction_matches_scalar_for_every_width_lane_and_byte() {
         for (head, whole) in [("0.", 0u64), ("-9.", 9), ("12.", 12), ("-99.", 99), ("-999.", 999)] {
             let start = head.len();
