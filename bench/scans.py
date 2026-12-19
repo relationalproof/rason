@@ -144,22 +144,24 @@ def polygon_bytes(values):
             + ",".join(points).encode("ascii") + b']]}}]}')
 
 
-def fraction_inputs(seed):
+def fraction_inputs(seed, *, tails=False):
     yield from float_inputs(seed)
     # Move through the first and second eight-digit boundaries, keeping
     # signs, integer parts, leading fractional digits and pair order fixed.
     rng = random.Random(seed)
     values = [f"{rng.randrange(-90, 91)}.{rng.randrange(10**17):017d}" for _ in range(16384)]
     widths = (7, 8, 9, 12, 15, 16, 17)
-    for width in widths:
+    for width in range(1, 18) if tails else widths:
         yield f"width-{width}", polygon_bytes([v[:len(v) - 17 + width] for v in values])
     yield "mixed", polygon_bytes([v[:len(v) - 17 + rng.choice(widths)] for v in values])
+    if tails:
+        yield "mixed-all", polygon_bytes([v[:len(v) - 17 + rng.randint(1, 17)] for v in values])
 
 
 def cases(seed, *, suite="numbers"):
-    if suite in ("floats", "fractions"):
-        source = fraction_inputs if suite == "fractions" else float_inputs
-        for name, data in source(seed):
+    if suite in ("floats", "fractions", "tails"):
+        polygons = float_inputs(seed) if suite == "floats" else fraction_inputs(seed, tails=suite == "tails")
+        for name, data in polygons:
             yield "polygon/" + name, data
         return
     source = {
@@ -207,6 +209,8 @@ def main():
                           help="compare direct binary64 extraction with bitwise output checks")
     fixtures.add_argument("--fractions", dest="suite", action="store_const", const="fractions",
                           help="add uniform and mixed widths around eight-digit boundaries")
+    fixtures.add_argument("--tails", dest="suite", action="store_const", const="tails",
+                          help="include every fractional width from one to seventeen and a mixture of all widths")
     parser.set_defaults(suite="numbers")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--max-busy", type=int)

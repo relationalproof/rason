@@ -159,6 +159,22 @@ class ScansTest(unittest.TestCase):
         self.assertEqual({len(x.split(".")[1]) for x in mixed}, widths)
         self.assertTrue(all(x.startswith(y) for x, y in zip(full, mixed)))
 
+    @patch("scans.float_inputs", return_value=[])
+    def test_all_tail_widths_extend_archived_suite(self, _):
+        def cases(suite):
+            return dict(fixtures(dict(only="scans", suite=suite, seed=8259)))
+
+        data = cases("tails")
+        self.assertTrue(cases("fractions").items() <= data.items())
+        self.assertEqual(len(data), 19)
+        for width in [*range(1, 18), None]:
+            name = f"width-{width}" if width else "mixed-all"
+            doc = json.loads(data["polygon/" + name], parse_float=str)
+            rings = doc["features"][0]["geometry"]["coordinates"]
+            values = [x for ring in rings for point in ring for x in point]
+            self.assertEqual(len(values), 16384)
+            self.assertEqual({len(x.split(".")[1]) for x in values}, {width} if width else set(range(1, 18)))
+
     @patch("scans.inputs", return_value=[("sample", b"[1]")])
     def test_revision_ratio_and_audit(self, _):
         def invoke(driver, data, count=0):

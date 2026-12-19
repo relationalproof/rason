@@ -77,7 +77,7 @@ def audit(report):
         if settings["only"] == "scans":
             expected = {"rason", "before"}
         if settings["only"] in ("coordinates", "polygon", "stages") or (
-                settings["only"] == "scans" and settings.get("suite") in ("floats", "fractions")):
+                settings["only"] == "scans" and settings.get("suite") in ("floats", "fractions", "tails")):
             for key, value in polygon.metadata(polygon.reference(data)).items():
                 if case[key] != value:
                     raise ValueError(f"{name} inconsistent {key}")
