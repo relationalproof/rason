@@ -142,3 +142,9 @@ impl<T: Deserialize> Deserialize for Option<T> {
         }
     }
 }
+
+impl<'a> Serialize for crate::direct::Text<'a> {
+    fn to_value(&self) -> Result<Value, Error> {
+        Ok(Value::String(String::from(self.as_str())))
+    }
+}

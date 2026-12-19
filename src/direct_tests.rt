@@ -46,6 +46,7 @@ fn direct_schema_reads_borrowed_and_escaped_fields() {
     assert!(a.values == vec![None, Some(i64::MIN)]);
     assert!(matches!(&b.name, Text::Decoded(_)));
     assert!(b.name.as_str() == "🚀");
+    assert!(crate::typed::to_string(&b.name).unwrap().as_str() == r#""🚀""#);
     assert!(b.values.is_empty());
     assert!(matches!(from_slice::<Row>(b"{}"), Err(Error::MissingField(_))));
 }
