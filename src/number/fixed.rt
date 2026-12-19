@@ -215,7 +215,7 @@ pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
         // Both bytes are readable. A leading "-0" leaves room for all
         // 19 fractional digits. read still checks the point and digits.
         let extra = ((bytes[0] == b'-') & (bytes[1] == b'0')) as usize;
-        if n > 21 + extra { return extended(bytes); }
+        if n > 21 + extra { return extended(&bytes[..n]); }
         n
     } else { bytes.len() };
     let (value, places, n) = read(bytes, hint)?;

@@ -27,12 +27,12 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, take_next
 from Rattle.rason.specs use accepts, decimal, run, step, coefficient, digit, after_point
 from Rattle.rason.types use Start, Minus, ZeroInt, Integer, Dot, Fraction, Exp, ExpSign, Exponent, Invalid, number-State as State
-from native.List use drop-length, take-length, take
+from native.List use drop-length, take-length, take, take-take, length-take
 from RattleGenerated.Prelude use cond, true, ◌<◌, ◌≤◌, List, [], refl, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌++◌, ◌∷◌, ◌≡◌
 
-from Rattle.rason.crate.needs use number-fixed-read-loop-i-preserved-goal
+from Rattle.rason.crate.needs use number-fixed-read-loop-i-preserved-goal, number-fixed-prefix-returns-then-n-extra-goal
 from Rattle.rason.crate.needs use number-fixed-fraction_tail-loop-i-preserved-goal
-from native.Nat use pow-add
+from native.Nat use pow-add, min-eq_left
 from Prim.Native.Nat use ◌^◌
 from Rattle.rason.crate.needs use number-fixed-read-append_tail-requires-clause-prefix-goal
 from Rattle.rason.crate.needs use number-fixed-read-loop-i-then-bytes-eq46-init-goal
@@ -144,3 +144,12 @@ number-fixed-fraction_tail-loop-i-preserved it =
           grind_qf only (step, pow-add 10 (i - start) 1) in
     grind_qf (scale, take_next xs i it.element-bytes.is, run_next Start (take i xs) b,
         point_next 0 (take i xs) b, coefficient_next 0 (take i xs) b)
+
+-- The first SIMD boundary caps the slice. A valid prefix of that slice
+-- is the same prefix of the original input.
+pub number-fixed-prefix-returns-then-n-extra {𝓁} : number-fixed-prefix-returns-then-n-extra-goal {𝓁}
+number-fixed-prefix-returns-then-n-extra known p found =
+    let n = known.in-Some.field-0 in
+    let result = known.extended-then-n-extra.ensures.value p found in
+    let fits : p.1 ≤ n = grind_qf only (result, known.index.ensures.value, length-take n known.args.bytes.now) in
+    grind_qf (result, length-take n known.args.bytes.now, take-take p.1 n known.args.bytes.now, min-eq_left fits)
