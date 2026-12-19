@@ -105,6 +105,7 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                     i += 1;
                 }
             }
+            if i == hint { return Some((value, 0, i)); }
             // The lookahead gives us room for both loads. A point
             // here ends a whole part of at most three digits.
             if bytes[i] == b'.' && i + 2 <= hint && hint <= i + 18 {
@@ -129,7 +130,6 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                 };
                 return Some((digits, width, hint));
             }
-            if i == hint { return Some((value, 0, i)); }
             // Each successful group preserves the integer state. At
             // most three leading digits plus two groups fit in u64.
             if i + 8 < hint {
