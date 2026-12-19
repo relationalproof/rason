@@ -9,7 +9,7 @@ import subprocess
 import polygon
 from peers import coordinate_drivers
 from run import RASON, invoke
-from scans import precision_inputs, sign_inputs, suffix_inputs
+from scans import coefficient_inputs, precision_inputs, sign_inputs, suffix_inputs
 
 
 def neighbors(field, fraction):
@@ -154,6 +154,7 @@ def main():
         check_positions(distant_midpoints(), "signed midpoint neighbors at scale 2048")
         check_precision(precision_inputs)
         check_precision(sign_inputs)
+        check_precision(coefficient_inputs)
         check_precision(suffix_inputs, peers=args.peers)
         rng = random.Random(0xF64)
         for places in range(30):

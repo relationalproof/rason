@@ -187,6 +187,23 @@ def sign_inputs(seed):
             yield f"{order}-{width}", polygon_bytes([s + x for s, x in zip(signs, values, strict=True)])
 
 
+def coefficient_inputs(seed):
+    # Moving the point preserves the 16 significant digits. Only the
+    # number of fractional places and the order of the two paths vary.
+    rng = random.Random(seed)
+    limit = 1 << 53
+    distances = [0, 1, 2, 3] + [rng.randrange(10**14) for _ in range(8188)]
+    low = [str(limit - n) for n in distances]
+    high = [str(limit + n + 1) for n in distances]
+    grouped = low[::2] + high[::2]
+    shuffled = grouped.copy()
+    rng.shuffle(shuffled)
+    for width in (8, 9, 12, 14, 15, 16):
+        for order, digits in (("low", low), ("high", high), ("grouped", grouped), ("shuffled", shuffled)):
+            values = [(x[:-width] or "0") + "." + x[-width:] for x in digits]
+            yield f"{order}-{width}", polygon_bytes(values)
+
+
 def suffix_inputs(seed):
     # The fraction scanner keeps 19 places on these subunit numbers.
     # Straddle two 32-byte steps and the previous 64-byte token limit.
@@ -208,6 +225,7 @@ POLYGON_SUITES = {
     "precision": precision_inputs,
     "signs": sign_inputs,
     "suffixes": suffix_inputs,
+    "coefficients": coefficient_inputs,
 }
 
 
@@ -220,6 +238,8 @@ def add_polygon_suites(fixtures):
                           help="include every fractional width from one to seventeen and a mixture of all widths")
     fixtures.add_argument("--precision", dest="suite", action="store_const", const="precision",
                           help="compare signs on the same fractions at the coefficient and lookahead limits")
+    fixtures.add_argument("--coefficients", dest="suite", action="store_const", const="coefficients",
+                          help="vary decimal scale and order across the exact integer limit of binary64")
     fixtures.add_argument("--suffixes", dest="suite", action="store_const", const="suffixes",
                           help="vary dense fractional suffixes across SIMD boundaries up to 2048 places")
     fixtures.add_argument("--signs", dest="suite", action="store_const", const="signs",

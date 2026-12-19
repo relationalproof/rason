@@ -175,6 +175,25 @@ class ScansTest(unittest.TestCase):
             self.assertEqual(len(values), 16384)
             self.assertEqual({len(x.split(".")[1]) for x in values}, {width} if width else set(range(1, 18)))
 
+    def test_coefficient_order_and_decimal_scale_are_independent(self):
+        cases = dict(fixtures(dict(only="scans", suite="coefficients", seed=42)))
+        self.assertEqual(len(cases), 24)
+        reference = {}
+        for width in (8, 9, 12, 14, 15, 16):
+            for order in ("low", "high", "grouped", "shuffled"):
+                data = cases[f"polygon/{order}-{width}"]
+                rings = json.loads(data, parse_float=str)["features"][0]["geometry"]["coordinates"]
+                values = [v for ring in rings for point in ring for v in point]
+                self.assertEqual(len(values), 8192)
+                self.assertTrue(all(len(v.split(".")[1]) == width for v in values))
+                digits = [int(v.replace(".", "")) for v in values]
+                self.assertEqual(digits, reference.setdefault(order, digits))
+        self.assertEqual(max(reference["low"]), 1 << 53)
+        self.assertEqual(min(reference["high"]), (1 << 53) + 1)
+        self.assertEqual(reference["grouped"], reference["low"][::2] + reference["high"][::2])
+        self.assertCountEqual(reference["shuffled"], reference["grouped"])
+        self.assertNotEqual(reference["shuffled"], reference["grouped"])
+
     def test_suffix_inputs_extend_the_same_signed_prefixes(self):
         cases = fixtures(dict(only="scans", suite="suffixes", seed=42))
         widths = (20, 30, 50, 51, 52, 60, 61, 62, 63, 82, 83, 84, 128, 256, 512, 1024, 2048)

@@ -40,7 +40,7 @@ class CounterTest(unittest.TestCase):
 
     @patch("counters.scan_cases", return_value=[("polygon/sample", polygon.PROBE)])
     def test_polygon_controls_only_compare_revisions(self, source):
-        for suite in ("tails", "precision", "signs", "floats", "fractions", "suffixes"):
+        for suite in ("tails", "precision", "signs", "floats", "fractions", "suffixes", "coefficients"):
             with self.subTest(suite=suite):
                 with self.assertRaises(ValueError):
                     list(workloads(None, 42, suite=suite))
