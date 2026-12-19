@@ -29,6 +29,25 @@ def numbers():
     print(f"Number grammar: {len(cases)} distinct tokens")
 
 
+def number_boundaries():
+    # Leave unread data after each token so even a short final run can use
+    # the SIMD path. Separately check the same token right at EOF.
+    cases = 0
+    for n in (1, 30, 31, 32, 33, 34, 63, 64, 65, 66, 96, 97, 256, 4096):
+        digits = b"7" * n
+        for token in (digits, b"-0." + digits, b"1E-" + digits,
+                      digits + b".1e+0", digits + b"e", digits + b".",
+                      b"0" + digits, b"1.0" + digits + b"E+",
+                      digits + b"\xff", b"1e-" + digits + b".0"):
+            valid = NUMBER.fullmatch(token) is not None
+            for data in (token, b"[" + token + b"," + b"9" * 72 + b"]"):
+                output = run(data, reject=not valid)
+                if valid and output != data + b"\n":
+                    raise AssertionError(f"number changed at length {n}")
+                cases += 1
+    print(f"Number boundaries: {cases} documents")
+
+
 def strings():
     # Include all control codes as both keys and values, and all scalar boundaries.
     points = [*range(32), 34, 47, 92, 127, 128, 0x7ff, 0x800, 0xd7ff, 0xe000,
@@ -76,5 +95,6 @@ def generated():
 
 if __name__ == "__main__":
     numbers()
+    number_boundaries()
     strings()
     generated()

@@ -113,7 +113,9 @@ Run `./test.sh` from this repository.
    escaped aliases, defaults, duplicate detection and serialization.
    Bazel runs the tests and builds the library and CLI with proofs enabled.
 2. [Generated cases](tests/properties.py) compare 1,260 distinct number strings
-   to an independent regular expression. They also cover every ASCII control
+   to an independent regular expression. Another 280 documents check number
+   boundaries at EOF and inside arrays through 4,096 digits. The generated
+   cases also cover every ASCII control
    character, UTF-8 boundaries, 500 seeded documents and 500 NUL insertions.
 3. [Corpus checks](tests/corpus.py) use the pinned
    [JSONTestSuite](https://github.com/nst/JSONTestSuite/tree/1ef36fa01286573e846ac449e8683f8833c5b26a/test_parsing).
