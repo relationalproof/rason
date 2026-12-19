@@ -77,7 +77,7 @@ def repeated_headers(tree):
     return valid, broken
 
 
-def check_schema():
+def check_schema(make_drivers=drivers):
     item = dict(path="雪", mode="0644", type="blob", sha="s", size=2**64 - 1, url="u")
     tree = dict(sha="s", url="u", tree=[item], truncated=False)
     invalid = [b"", encode(tree) + b" true", encode(tree)[:-1] + b",}",
@@ -111,7 +111,7 @@ def check_schema():
                                         for i, size in enumerate(sizes)]))
     want_sizes = expected(size_data)["canonical"]
     for mode in ("owned", "borrowed"):
-        group = drivers(mode)
+        group = make_drivers(mode)
         for driver in group.values():
             if canonical(invoke(driver, repeated)) != expected(repeated)["canonical"]:
                 raise ValueError((driver, "repeated headers"))
@@ -124,14 +124,15 @@ def check_schema():
                 if canonical(invoke(driver, data)) != expected(data)["canonical"]:
                     raise ValueError((driver, size))
         # Go permits missing fields and overwrites duplicates.
-        for engine in ("serde", "rason"):
-            binary, option = group[engine]
+        for engine, (binary, option) in group.items():
+            if engine == "go":
+                continue
             for data in invalid:
                 p = subprocess.run([binary, option, "0"], input=data, capture_output=True, timeout=5)
                 if p.returncode != 1 or p.stdout:
                     raise ValueError((engine, mode, data[:160], p.returncode))
     print(f"All decoders matched {len(rows)} field orders and {len(sizes)} u64 values.")
-    print(f"Rust and Rason rejected {len(invalid)} invalid inputs in each ownership mode.")
+    print(f"All non-Go drivers rejected {len(invalid)} invalid inputs in each ownership mode.")
 
 
 def main():

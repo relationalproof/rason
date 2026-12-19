@@ -88,14 +88,14 @@ def differential(seed):
     print("Byte arrays: 20 valid inputs and 128 damaged positions passed on all five paths.", flush=True)
 
 
-def measure(drivers, data, expected, rounds, ms):
+def measure(drivers, data, expected, rounds, ms, *, normalize=None):
     results = {}
     for name, driver in drivers.items():
         output = invoke(driver, data)
         if isinstance(expected, bytes):
             correct = output == expected
         else:
-            correct = canonical(output) == expected["canonical"]
+            correct = (normalize or canonical)(output) == expected["canonical"]
         if not correct:
             raise ValueError(f"{name} disagrees with the expected output")
         count = 1
