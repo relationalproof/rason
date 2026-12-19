@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 
+import polygon
 from common import coordinates, corpus
 from github import check_schema, drivers, expected, layouts
 from load_guard import LoadGuard
@@ -43,6 +44,23 @@ def dom(name):
     }
 
 
+def coordinate_drivers():
+    return {
+        "rason": (RASON, "coordinates"),
+        "serde": (RUST, "coordinates"),
+        "go": (GO, "coordinates"),
+        "simdjson": (CPP, "coordinates"),
+        "sonic": (RUST, "sonic-coordinates"),
+        "simd": (RUST, "simd-coordinates"),
+    }
+
+
+def coordinate_cases():
+    for name, data in corpus():
+        if name.endswith("-canada"):
+            yield "coordinates/" + name, data, coordinate_drivers()
+
+
 def cases(seed):
     for name, data in corpus():
         yield "dom/" + name, data, dom(name)
@@ -63,6 +81,8 @@ def differing_leaves(a, b):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--coordinates", action="store_true",
+                        help="measure DOM construction and extraction of all Canada coordinates")
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--cycles", type=int, default=2, help="full driver order rotations")
     parser.add_argument("--ms", type=int, default=40)
@@ -81,33 +101,51 @@ def main():
         parser.error("busy-timeout must be positive")
     guard = LoadGuard(args.max_busy, timeout=args.busy_timeout) if args.max_busy else None
     os.sched_setaffinity(0, {args.cpu})
-    check_schema(typed)
     settings = dict(cpu=args.cpu, cycles=args.cycles, ms=args.ms, seed=args.seed,
-                    reverse=args.reverse, max_busy=args.max_busy, only="peers")
+                    reverse=args.reverse, max_busy=args.max_busy,
+                    only="coordinates" if args.coordinates else "peers")
     if guard:
         settings["min_child_share"] = guard.min_share
         settings["busy_timeout"] = guard.timeout
+    if args.coordinates:
+        inputs = coordinate_cases()
+        binaries = (RASON, GO, RUST, CPP)
+        settings["negative_zero"] = {
+            name: polygon.probe(invoke(driver, polygon.PROBE))
+            for name, driver in coordinate_drivers().items()
+        }
+        print("Negative zero probe", settings["negative_zero"], flush=True)
+    else:
+        check_schema(typed)
+        inputs = cases(args.seed)
+        binaries = (RASON, GO, SERDE, RUST, CPP)
     settings["binary_sha256"] = {
         path.name if path != RUST else "peers-rust": hashlib.sha256(path.read_bytes()).hexdigest()
-        for path in (RASON, GO, SERDE, RUST, CPP)
+        for path in binaries
     }
     settings["simdjson"] = subprocess.check_output(
         ["pkg-config", "--modversion", "simdjson"], text=True).strip()
     report = {"settings": settings, "cases": {}}
     previous = None
-    for label, data, group in cases(args.seed):
+    for label, data, group in inputs:
         if previous != list(group):
             print("MB/s".ljust(25), *(f"{name:>10}" for name in group), flush=True)
             previous = list(group)
         order = dict(reversed(list(group.items()))) if args.reverse else group
-        normalize = coordinates if label.endswith("-canada") else canonical
-        want = {"canonical": normalize(data)} if label.startswith("dom/") else expected(data)
+        if args.coordinates:
+            normalize = None
+            want = polygon.reference(data)
+        else:
+            normalize = coordinates if label.endswith("-canada") else canonical
+            want = {"canonical": normalize(data)} if label.startswith("dom/") else expected(data)
         retries = guard.retries if guard else 0
         result = measure(order, data, want, args.cycles * len(group), args.ms,
                          normalize=normalize, sample=guard or invoke)
         if guard:
             result["load_retries"] = guard.retries - retries
-        if label.endswith("-canada"):
+        if args.coordinates:
+            result.update(polygon.metadata(want))
+        elif label.endswith("-canada"):
             result["serde_default_differences"] = differing_leaves(
                 want["canonical"], coordinates(invoke((SERDE, "parse"), data)))
         report["cases"][label] = result
