@@ -66,6 +66,11 @@ functional contracts go further.
   proof boundary. A successful prefix is nonempty, in bounds and accepted
   by the number automaton. Its [loop invariants](proofs/Invariants.antt)
   establish the exact unsigned coefficient and fractional digit count.
+  The [lookahead proof](proofs/Boundary.antt) identifies the first byte
+  outside `'-'..='9'` across 32 lanes, or proves that none was found.
+  This range includes punctuation. Only validated digits advance the
+  coefficient. A successful tail reaching the boundary can return early
+  because the caller has already excluded exponent markers there.
   The [SIMD proof](proofs/Tail.antt) checks each width `w` from 1 to 8
   against the actual validation and weight tables. Every valid prefix
   passes. A successful reduction consumes exactly `w` decimal digits,
@@ -76,8 +81,12 @@ functional contracts go further.
   after the decimal point. Both callers bound the eight-byte load and
   require a coefficient below `10^11` for SIMD accumulation. Remaining
   digits use the scalar loop.
-  The [arithmetic proofs](proofs/Fixed.antt) check all 20 reciprocal rows
-  and the normalization shift. For a nonzero fractional scale, the exact
+  For one to eight fractional digits and a coefficient at most `2^53`,
+  the reader divides two exactly representable integers. The
+  [arithmetic proofs](proofs/Fixed.antt) check the scale table, invoke
+  exact integer conversion for both operands and rule out NaN.
+  The reciprocal path checks all 20 reciprocal rows and the normalization
+  shift. For a nonzero fractional scale, the exact
   scaled magnitude lies strictly between the high product word `h` and
   `h + 2`. The rounding helper only returns a significand when that open
   interval fits between consecutive midpoints. Otherwise the decoder
@@ -85,7 +94,7 @@ functional contracts go further.
   The final bit assembly, sign application, path selection and cursor
   update are tested. The optimized reader has no end-to-end equivalence
   proof against `float_of`. [Bitwise checks](bench/check_floats.py)
-  cover 90,206 signed fixed-point inputs and 24,564 signed values at
+  cover 90,590 signed fixed-point inputs and 24,564 signed values at
   and around binary64 ties, with expected bits computed using integers.
 - The [indexed](src/parser/document.rt) and [direct](src/parser/direct.rt)
   readers share the total `number_at` helper in [number.rt](src/number.rt).
