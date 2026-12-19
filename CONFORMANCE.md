@@ -1,0 +1,72 @@
+# What Rason checks
+
+[RFC 8259](https://www.rfc-editor.org/rfc/rfc8259.html) defines the JSON
+grammar. Sections [9](https://www.rfc-editor.org/rfc/rfc8259.html#section-9)
+and [10](https://www.rfc-editor.org/rfc/rfc8259.html#section-10) distinguish
+parsing and generation. A parser can impose documented limits and accept
+extensions. A generator must produce grammatical JSON. Rason targets a strict
+input profile with the following choices.
+
+| Area | Behavior |
+|---|---|
+| Document, §§2–3 | Exactly one value, including top-level scalars. Only space, tab, LF and CR count as whitespace. No comments, trailing commas or byte order mark. |
+| Objects, §4 | Decode key escapes before comparison. Last value wins for duplicate names. Keys are sorted by the B-tree on output. No Unicode normalization. |
+| Arrays, §5 | Preserve order and allow mixed types. The reader and writer allow up to 127 nested containers, including the root. |
+| Numbers, §6 | Keep the entire validated token. Accept `-0`, `1E400` and large IDs. Reject leading zeros, missing fraction or exponent digits, NaN and infinities. Downstream floating-point consumers can still round or overflow. |
+| Strings, §§7–8 | Require UTF-8 and Unicode scalar values. Combine paired surrogate escapes and reject unpaired ones. Escape quotes, backslashes and U+0000 through U+001F on output. |
+| Output, §10 | Generate a UTF-8 document with no BOM or final newline in the library. The CLI adds LF. Compact formatting is deterministic but makes no canonicalization guarantee. |
+
+[RFC 8259 §8.2](https://www.rfc-editor.org/rfc/rfc8259.html#section-8.2)
+describes lone surrogate escapes that its grammar permits. Rason excludes
+those from its string model. [Section 4](https://www.rfc-editor.org/rfc/rfc8259.html#section-4)
+recommends unique names. When names repeat, round trips preserve the final
+mapping and lose earlier values. Rason makes no claim of compliance with the
+stricter [I-JSON profile](https://www.rfc-editor.org/rfc/rfc7493.html).
+
+## Proof boundary
+
+A normal Bazel build checks the Rattle safety obligations. The following
+functional contracts go further.
+
+- [Number](src/number.rt) has a ghost invariant requiring acceptance by the
+  [AnTT automaton](specs/Lib.antt). `Number::from_str` is total. A successful
+  result stores the exact input and a rejected input fails the automaton.
+  The [loop invariant](proofs/Invariants.antt) relates both the consumed prefix
+  and the unread suffix to the full run. [Inductive lemmas](proofs/Lib.antt)
+  establish how a new byte changes the run and that rejection is irreversible.
+- [String helpers](src/strings.rt) share an [escape table](specs/Strings.antt).
+  Contracts cover the required escape set, decoding short escapes, the inverse
+  for emitted short codes, and the code point and bounds of a surrogate pair.
+- [Whitespace recognition](src/parser.rt) is total and checks exactly four
+  byte values.
+
+These statements are relative to the written AnTT definitions. Matching
+those definitions to the RFC is a review task. There is no end-to-end proof
+of parser completeness, generator correctness, or tree round trips. The
+[Rattle trust model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md)
+also applies, including resource limits.
+
+## Reproduce the checks
+
+Run `./test.sh` from this repository.
+
+1. [Native Rattle tests](src/tests.rt) exercise construction, reading, writing,
+   duplicates, error paths, short writes and both sides of the depth limit.
+   Bazel runs the tests and builds the library and CLI with proofs enabled.
+2. [Generated cases](tests/properties.py) compare 1,260 distinct number strings
+   to an independent regular expression. They also cover every ASCII control
+   character, UTF-8 boundaries, 500 seeded documents and 500 NUL insertions.
+3. [Corpus checks](tests/corpus.py) use the pinned
+   [JSONTestSuite](https://github.com/nst/JSONTestSuite/tree/1ef36fa01286573e846ac449e8683f8833c5b26a/test_parsing).
+   All 95 `y_` cases must parse and all 188 `n_` cases must fail. The 35 `i_`
+   cases test local policy separately. Crashes, timeouts and I/O errors cannot
+   count as syntax rejections.
+4. For accepted corpus and generated documents, [the test driver](tests/interop.py)
+   decodes the input and both writer formats with Python. It compares trees
+   while retaining numeric spelling, rejects duplicate output keys and checks
+   that reparsing either output gives identical compact bytes.
+
+To iterate on contracts, run `./build.sh run //:rason.dev`. Use `./test.sh`
+for a verdict and executable checks. As a negative control, temporarily
+adding `Dot` to `accepts` in the scanner causes the build to reject the
+`number-accepts` return obligation before tests run.
