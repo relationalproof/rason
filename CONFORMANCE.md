@@ -56,8 +56,15 @@ functional contracts go further.
   uses this to discharge the precondition of `from_utf8_unchecked` in the
   private `spelling` helper for an accepted numeric prefix. Untrusted strings
   retain their own UTF-8 checks.
-- The [index reader](src/parser/document.rt) has a total `number_at`
-  helper. On success, the returned cursor is strictly greater than the
+- The total `Number::as_f64` and its shared helper in [number.rt](src/number.rt)
+  return `Some(x)` exactly when Rattle core's `float_of binary64` on the
+  spelling gives `x` and `x` is finite. Returning zero for all finite inputs
+  fails the `number-finite-returns` obligation. The [typed tests](src/typed_tests.rt)
+  check formatting and both readers with one bit pattern per finite exponent.
+  These tests also cover overflow, negative zero and non-finite writes.
+- The [indexed](src/parser/document.rt) and [direct](src/parser/direct.rt)
+  readers share the total `number_at` helper in [number.rt](src/number.rt).
+  On success, the returned cursor is strictly greater than the
   starting offset and within the input. The borrowed token is the exact
   intervening byte sequence and satisfies the number automaton. Only
   array elements can extend a run across commas. The loop that joins
