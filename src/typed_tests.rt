@@ -605,7 +605,8 @@ fn compact_decimals_preserve_bits_and_delimiters_across_lookahead() {
                 let result = crate::direct::from_slice::<Vec<f64>>(padded.as_bytes());
                 if suffix == "e-2" || suffix == "E+2" {
                     let value = crate::Number::from_str(number.as_str()).unwrap().as_f64().unwrap();
-                    assert!(result.unwrap()[0].to_bits() == value.to_bits());
+                    let values = result.unwrap();
+                    assert!(values.len() == 2 && values[0].to_bits() == value.to_bits());
                 } else {
                     assert!(result.is_err());
                 }
