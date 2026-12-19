@@ -19,6 +19,7 @@ pub struct Input<'p, 'a> {
     parser: &'p mut Parser<'a>,
     depth: u8,
     complete: &'p mut bool,
+    keys: &'p mut [Option<&'a str>; 8],
 }
 
 #[derive(Drop)]
@@ -38,20 +39,50 @@ impl<'a> Text<'a> {
 
 pub fn from_slice<'a, T: Decode<'a>>(input: &'a [u8]) -> Result<T, Error> {
     let mut p = Parser { input, pos: 0 };
-    let value = p.direct_value(MAX_DEPTH)?;
+    let mut keys = [None; 8];
+    let value = p.direct_value(MAX_DEPTH, &mut keys)?;
     p.space();
     if p.pos != input.len() { return Err(Error::Syntax(p.pos)); }
     Ok(value)
 }
 
+#[inline(always)]
+#[total]
+fn same_key(bytes: &[u8], name: &str) -> bool
+    ensures { result ≡ true → bytes.now ≡ name.now }
+{
+    bytes == name.as_bytes()
+}
+
 impl<'a> Parser<'a> {
     #[inline]
-    fn direct_value<T: Decode<'a>>(&mut self, depth: u8) -> Result<T, Error> {
+    fn direct_value<T: Decode<'a>>(&mut self, depth: u8, keys: &mut [Option<&'a str>; 8]) -> Result<T, Error> {
         self.space();
         let mut complete = false;
-        let value = T::decode(Input { parser: self, depth, complete: &mut complete })?;
+        let value = T::decode(Input { parser: self, depth, complete: &mut complete, keys })?;
         if !complete { return Err(Error::Syntax(self.pos)); }
         Ok(value)
+    }
+
+    #[inline]
+    fn key(&mut self, slot: &mut Option<&'a str>) -> Result<Text<'a>, Error> {
+        // Only previously validated raw keys can occupy a slot. Check both
+        // quotes so a prefix match cannot advance into a longer key.
+        if let Some(name) = *slot {
+            if self.pos < self.input.len() && self.input[self.pos] == b'"' {
+                let start = self.pos + 1;
+                if name.len() < self.input.len() - start {
+                    let end = start + name.len();
+                    if self.input[end] == b'"' && same_key(&self.input[start..end], name) {
+                        self.pos = end + 1;
+                        return Ok(Text::Borrowed(name));
+                    }
+                }
+            }
+        }
+        let key = self.text()?;
+        if let Text::Borrowed(name) = &key { *slot = Some(*name); }
+        Ok(key)
     }
 
     #[inline]
@@ -81,13 +112,20 @@ impl<'p, 'a> Input<'p, 'a> {
         if self.depth == 0 { return Err(Error::DepthLimit); }
         p.space();
         if !p.eat(b'}') {
+            let mut index = 0usize;
             loop {
-                let key = p.text()?;
+                let key = if index < 8 {
+                    let key = p.key(&mut self.keys[index])?;
+                    index += 1;
+                    key
+                } else {
+                    p.text()?
+                };
                 p.space();
                 if !p.eat(b':') { return Err(Error::Syntax(p.pos)); }
                 p.space();
                 let mut done = false;
-                let child = Input { parser: p, depth: self.depth - 1, complete: &mut done };
+                let child = Input { parser: p, depth: self.depth - 1, complete: &mut done, keys: self.keys };
                 fields.field(key.as_str(), child)?;
                 if !done { return Err(Error::Syntax(p.pos)); }
                 p.space();
@@ -139,7 +177,7 @@ impl<'a, T: Decode<'a>> Decode<'a> for Vec<T> {
         p.space();
         if !p.eat(b']') {
             loop {
-                items.push(p.direct_value(input.depth - 1)?);
+                items.push(p.direct_value(input.depth - 1, input.keys)?);
                 p.space();
                 if p.eat(b']') { break; }
                 if !p.eat(b',') { return Err(Error::Syntax(p.pos)); }

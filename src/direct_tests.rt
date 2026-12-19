@@ -105,3 +105,21 @@ fn direct_requires_a_consumed_field() {
     assert!(from_slice::<Incomplete>(br#"{"x":}"#).is_err());
     assert!(from_slice::<Incomplete>(br#"{"x":1}"#).is_err());
 }
+
+#[test]
+fn direct_key_reuse_checks_boundaries_and_decoded_names() {
+    let data = br#"[{"name":"a","values":[]},
+                    {"namex":0,"values":[2],"name":"b"},
+                    {"values":[],"name":"c"},
+                    {"\u006eame":"d","values":[]},
+                    {"name":"e","values":[],"a":1,"b":2,"c":3,"d":4,"e":5,"f":6,"name":"f"}]"#;
+    let rows = from_slice::<Vec<Row>>(data).unwrap();
+    let mut names = String::new();
+    for row in rows { names.push_str(row.name.as_str()); }
+    assert!(names.as_str() == "abcdf");
+    for bad in [r#"[{"name":"a","values":[]},{"namex":"b","values":[]}]"#,
+                r#"[{"name":"a","values":[]},{"name":}]"#,
+                r#"[{"name":"a","values":[]},{"name"#] {
+        assert!(from_slice::<Vec<Row>>(bad.as_bytes()).is_err());
+    }
+}
