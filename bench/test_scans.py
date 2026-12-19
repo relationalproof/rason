@@ -4,7 +4,9 @@ from unittest.mock import patch
 
 from report import audit, fixtures
 from run import measure
-from scans import fused_inputs, inputs, string_inputs, structure_inputs, tokens, unicode_inputs
+from scans import (
+    decimal_inputs, fused_inputs, inputs, string_inputs, structure_inputs, tokens, unicode_inputs,
+)
 
 
 class ScansTest(unittest.TestCase):
@@ -73,17 +75,33 @@ class ScansTest(unittest.TestCase):
             root = root[0]["a"]
         self.assertEqual(root, ("number", "0"))
 
+    @patch("scans.inputs", return_value=[])
+    def test_decimal_runs(self, _):
+        cases = dict(decimal_inputs(42))
+        self.assertEqual(len(cases), 15)
+        for width in (2, 15, 32, 33, 65):
+            runs = []
+            for name, prefix in (("integer", "-"), ("decimal", "-23."), ("exponent", "1E-")):
+                values = json.loads(cases[f"{name}-{width}"], parse_int=str, parse_float=str)
+                self.assertEqual(len(values), 2048)
+                self.assertTrue(all(v.startswith(prefix) and len(v) == width + len(prefix)
+                                    for v in values))
+                runs.append([v[len(prefix):] for v in values])
+            self.assertEqual(runs[0], runs[1])
+            self.assertEqual(runs[1], runs[2])
+
     @patch("scans.inputs", return_value=[("digits", b"1")])
     @patch("scans.string_inputs", return_value=[("text", b'"hi"')])
     @patch("scans.unicode_inputs", return_value=[("unicode", b'"ok"')])
     @patch("scans.fused_inputs", return_value=[("late", b'"end"')])
     @patch("scans.structure_inputs", return_value=[("deep", b"[{}]")])
-    def test_archived_and_current_scan_suites(self, structure, fused, unicode, strings, numbers):
+    @patch("scans.decimal_inputs", return_value=[("integer-2", b"[-77]")])
+    def test_archived_and_current_scan_suites(self, decimal, structure, fused, unicode, strings, numbers):
         for settings, source in [
             ({}, numbers), ({"strings": False}, numbers), ({"strings": True}, strings),
             ({"suite": "numbers"}, numbers), ({"suite": "strings"}, strings),
             ({"suite": "utf8"}, unicode), ({"suite": "fused"}, fused),
-            ({"suite": "structure"}, structure),
+            ({"suite": "structure"}, structure), ({"suite": "decimals"}, decimal),
         ]:
             with self.subTest(settings=settings):
                 name, data = source.return_value[0]

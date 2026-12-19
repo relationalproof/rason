@@ -31,6 +31,18 @@ def inputs(seed):
     yield "deep-tabs", json.dumps(value, indent="\t").encode()
 
 
+def decimal_inputs(seed):
+    yield from inputs(seed)
+    # Use identical digit runs in each position and vary only the grammar
+    # around them. Cover the first and second SIMD boundaries.
+    rng = random.Random(seed)
+    for width in (2, 15, 32, 33, 65):
+        digits = rng.randbytes(width * 2048).translate(bytes(49 + i % 9 for i in range(256)))
+        runs = [digits[i:i + width] for i in range(0, len(digits), width)]
+        for name, prefix in (("integer", b"-"), ("decimal", b"-23."), ("exponent", b"1E-")):
+            yield f"{name}-{width}", b"[" + b",".join(prefix + run for run in runs) + b"]"
+
+
 def string_inputs(seed):
     yield from corpus()
     yield next(documents())  # Git Tree as a full document, with no typed decoder.
@@ -97,6 +109,7 @@ def cases(seed, *, suite="numbers"):
         "utf8": unicode_inputs,
         "fused": fused_inputs,
         "structure": structure_inputs,
+        "decimals": decimal_inputs,
     }[suite]
     for mode in ("document", "parse"):
         for name, data in source(seed):
@@ -126,6 +139,8 @@ def main():
                           help="include equal-length strings with early and late UTF-8")
     fixtures.add_argument("--structure", dest="suite", action="store_const", const="structure",
                           help="compare container loops and whitespace layouts")
+    fixtures.add_argument("--decimals", dest="suite", action="store_const", const="decimals",
+                          help="vary digit run lengths in integers, fractions and exponents")
     parser.set_defaults(suite="numbers")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--max-busy", type=int)
