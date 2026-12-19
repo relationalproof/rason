@@ -19,7 +19,7 @@ fn exponent_marker(byte: u8) -> bool
 
 // Two leading digits and two complete groups fit in 18 digits.
 // If a group contains punctuation, resume before it for the scalar loop.
-#[inline(always)]
+#[inline(never)]
 #[total]
 fn integer_groups(bytes: &[u8], start: usize, head: u64) -> (u64, usize)
     requires bound { (start + 16 ≤ length bytes.now) × (head < 100) }
