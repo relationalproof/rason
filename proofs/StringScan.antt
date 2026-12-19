@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod StringScan ⦃this_target : ThisTarget⦄ where
 from Rattle.rason.crate.proofs.Masks use none
 from Rattle.rason.crate.needs use
-    parser-space_stop-returns-clause-first-goal, parser-string_stop-returns-clause-first-goal,
+    parser-space_stop-returns-clause-first-goal, strings-string_stop-returns-clause-first-goal,
     parser-ascii_count-returns-clause-count-goal,
     parser-ascii_prefix-loop-full-preserved-goal, parser-ascii_prefix-from_utf8_unchecked-requires-goal
 from Rattle.core.specs.Lemmas.Text.Str use test_ascii, test_out
@@ -30,8 +30,8 @@ unfolding zip_with map replicate
 same_flags [] = refl
 same_flags (x ∷ xs) = λ j. needs_escape x ∷ same_flags xs j
 
-pub parser-string_stop-returns-clause-first {𝓁} : parser-string_stop-returns-clause-first-goal {𝓁}
-parser-string_stop-returns-clause-first known =
+pub strings-string_stop-returns-clause-first {𝓁} : strings-string_stop-returns-clause-first-goal {𝓁}
+strings-string_stop-returns-clause-first known =
     let lanes = known.args.block in
     let same : flags lanes 32 ≡ map needs_escape lanes =
           grind_qf only (known.ranges.block-length, same_flags lanes) in

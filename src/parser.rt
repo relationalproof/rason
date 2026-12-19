@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::simd::prelude::{SimdPartialEq, SimdPartialOrd, i8x32, u8x32, u8x64};
 ghost { from native.List use replicate };
 ghost { from std.Bool use not };
-ghost { from Rattle.rason.specs.Strings use needs_escape, stop_ascii, plain };
+ghost { from Rattle.rason.specs.Strings use stop_ascii, plain };
 ghost { from Rattle.core.specs.Numbers.Simd use any, leading_unset };
 ghost { from std.List use map };
 
@@ -69,21 +69,6 @@ fn space_stop(block: u8x32) -> Option<usize>
         | block.simd_eq(u8x32::splat(b'\n'))
         | block.simd_eq(u8x32::splat(b'\r'));
     (!gaps).first_set()
-}
-
-#[inline(always)]
-#[total]
-fn string_stop(block: u8x32) -> Option<usize>
-    ensures fits { (i : ℕ) → result ≡ Some i → i < 32 }
-    ensures first {
-        let flags = map needs_escape block in
-        result ≡ cond (any flags) (Some (leading_unset flags)) None
-    }
-{
-    let special = block.simd_lt(u8x32::splat(32))
-        | block.simd_eq(u8x32::splat(b'"'))
-        | block.simd_eq(u8x32::splat(b'\\'));
-    special.first_set()
 }
 
 #[inline(always)]
@@ -286,7 +271,7 @@ impl<'a> Parser<'a> {
         while self.pos < self.input.len() {
             if self.input.len() - self.pos < 32 { break; }
             let block = u8x32::from_slice(&self.input[self.pos..]);
-            if let Some(i) = string_stop(block) {
+            if let Some(i) = crate::strings::string_stop(block) {
                 self.pos += i;
                 return crate::utf8::read(self.input.get(start..self.pos)?);
             }
