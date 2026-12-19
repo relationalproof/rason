@@ -82,6 +82,24 @@ def string_boundaries():
     print("String boundaries: 288 valid and 768 invalid UTF-8 documents")
 
 
+def escaped_utf8_runs():
+    # A backslash ends a run. Pending continuations must never carry
+    # through an escape, even if removing the escape would repair the bytes.
+    alphabet = "é水🚀" * 16
+    for size in (63, 64, 65, 95, 96, 97, 127, 128, 129):
+        for scalar in ("\u0080", "\u07ff", "\u0800", "\ud7ff", "\ue000",
+                       "\uffff", "\U00010000", "\U0010ffff"):
+            unit = scalar.encode()
+            prefix = b"x" * (size - len(unit))
+            text = prefix + unit + b"\\n" + alphabet.encode()
+            data = b'{"' + text + b'":"' + text + b'"}'
+            if run(data) != data + b"\n":
+                raise AssertionError(f"escaped run changed at {size} bytes for {scalar!r}")
+            broken = prefix + unit[:-1] + b"\\n" + unit[-1:] + alphabet.encode()
+            run(b'"' + broken + b'"', reject=True)
+    print("Escaped UTF-8 runs: 72 valid key/value pairs and 72 split scalars")
+
+
 def generated():
     rng = random.Random(8259)
 
@@ -118,4 +136,5 @@ if __name__ == "__main__":
     number_boundaries()
     strings()
     string_boundaries()
+    escaped_utf8_runs()
     generated()

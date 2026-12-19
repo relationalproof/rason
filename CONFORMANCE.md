@@ -76,6 +76,8 @@ functional contracts go further.
   substitutions and 32,768 lead and second-byte pairs to the standard
   library. The CLI checks 288 valid and 768 invalid documents across
   all 32 alignments, including runs that end in a quote or an escape.
+  Another 144 documents check keys and values near block boundaries
+  and reject code points interrupted by an escape.
 - [Whitespace recognition](src/parser.rt) is total and checks exactly four
   byte values. The SIMD mask uses the same predicate at every lane and
   returns the first non-whitespace index or none. After a full block, a
