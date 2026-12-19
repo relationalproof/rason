@@ -54,3 +54,39 @@ fn schema_errors() {
     assert!(typed::from_str::<bool>("1").is_err());
     assert!(typed::from_str::<i64>("-9223372036854775808").unwrap() == i64::MIN);
 }
+
+#[test]
+fn floats_round_trip_including_signed_zero() {
+    for bits in [
+        0u64, 0x8000000000000000, 1, 0x8000000000000001,
+        0x000fffffffffffff, 0x0010000000000000, 0x3fb999999999999a,
+        0x4340000000000000, 0x7fefffffffffffff, 0xffefffffffffffff,
+    ] {
+        let x = f64::from_bits(bits);
+        let bytes = typed::to_vec(&x).unwrap();
+        assert!(typed::from_slice::<f64>(&bytes).unwrap().to_bits() == bits);
+        assert!(crate::direct::from_slice::<f64>(&bytes).unwrap().to_bits() == bits);
+    }
+    let data = b"[null, -0, 9007199254740993, 1e-999]";
+    let xs = crate::direct::from_slice::<Vec<Option<f64>>>(data).unwrap();
+    assert!(xs.len() == 4);
+    assert!(xs[0].is_none());
+    assert!(xs[1].unwrap().to_bits() == 0x8000000000000000);
+    assert!(xs[2].unwrap().to_bits() == 0x4340000000000000);
+    assert!(xs[3].unwrap().to_bits() == 0);
+}
+
+#[test]
+fn finite_float_policy_preserves_json_grammar() {
+    for text in ["1e400", "-1e400", "1.7976931348623159e308"] {
+        assert!(matches!(typed::from_str::<f64>(text), Err(Error::Type("f64"))));
+        assert!(matches!(crate::direct::from_slice::<f64>(text.as_bytes()), Err(Error::Type("f64"))));
+    }
+    for text in ["NaN", "+1", "Infinity", "-inf", "00", "1e+", ".1", "1.", "3 4", "null", r#""1""#] {
+        assert!(typed::from_str::<f64>(text).is_err());
+        assert!(crate::direct::from_slice::<f64>(text.as_bytes()).is_err());
+    }
+    for x in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        assert!(matches!(typed::to_string(&x), Err(Error::Type("f64"))));
+    }
+}
