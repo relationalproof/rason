@@ -5,6 +5,7 @@ pub mod ByteArray
 pub mod Masks
 pub mod StringScan
 pub mod Digits
+pub mod Utf8Steps
 pub mod Utf8
 
 from Rattle.rason.crate.needs use parser-spaces-returns-goal, parser-direct-same_header-returns-goal, number-spelling-from_utf8_unchecked-requires-goal

@@ -1,8 +1,10 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.rason.crate.given use parser-ascii_prefix-given, number-scan-given, number-unsigned-given
+from Rattle.rason.crate.given use utf8-bulk-given, parser-ascii_prefix-given, number-scan-given, number-unsigned-given
 from Rattle.rason.specs use decimal, run
+from Rattle.rason.specs.Utf8 use Tail
+from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.rason.specs.Strings use plain
 from Rattle.rason.types use Start, Integer, ZeroInt
 from RattleGenerated.Prelude use true, cond, eqb, drop, length, take, ◌-◌, ◌+◌, ◌≤◌, ◌≡◌
@@ -37,4 +39,16 @@ parser-ascii_prefix = record {
   loop-full = λ now.
     (now.i ≤ length now.bytes.now) × (plain (take now.i now.bytes.now) ≡ true);
   loop-full-measure = λ now. length now.bytes - now.i + cond now.full 1 0;
+}
+
+abbrev pub utf8-bulk {𝓁} : utf8-bulk-given {𝓁, _}
+utf8-bulk = record {
+  loop-bytes = λ now.
+    (now.i ≤ length now.bytes.now) × (now.carry ≤ 15)
+    × (Tail now.carry (drop now.i now.bytes.now) → is_utf8 now.bytes.now ≡ true);
+  loop-bytes-measure = λ now. length now.bytes - now.i;
+  loop-carry = λ now.
+    (now.i ≤ length now.bytes.now)
+    × (Tail now.carry (drop now.i now.bytes.now) → is_utf8 now.bytes.now ≡ true);
+  loop-carry-measure = λ now. length now.bytes - now.i;
 }

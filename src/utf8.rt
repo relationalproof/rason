@@ -33,3 +33,51 @@ fn allowed(block: u8x32, next: u8x32) -> bool
         | (block.simd_eq(u8x32::splat(0xf4)) & next.simd_ge(u8x32::splat(0x90)));
     !invalid.any()
 }
+
+ghost { from Rattle.core.specs.Text.Utf8 use IsUtf8 };
+
+// Return a boundary such that validating the remaining suffix suffices.
+// A failed probe returns zero and leaves the whole run to the standard library.
+#[total]
+fn bulk(bytes: &[u8]) -> usize
+    ensures fits { result ≤ length bytes.now }
+    ensures sound { IsUtf8 (drop result bytes.now) → IsUtf8 bytes.now }
+{
+    let mut i = 0;
+    let mut carry = 0u64;
+    while bytes.len() - i >= 33 {
+        let block = u8x32::from_slice(&bytes[i..]);
+        let next = u8x32::from_slice(&bytes[i + 1..]);
+        if !allowed(block, next) { return 0; }
+        let (want, have) = masks(block);
+        let required = want + carry;
+        if required % 4294967296 != have { return 0; }
+        carry = required / 4294967296;
+        i += 32;
+    }
+    // Finish a code point that straddles the last vector and the scalar tail.
+    while carry != 0 {
+        if i >= bytes.len() || bytes[i] < 0x80 || bytes[i] >= 0xc0 { return 0; }
+        carry /= 2;
+        i += 1;
+    }
+    i
+}
+
+#[inline]
+pub(crate) fn read(bytes: &[u8]) -> Option<&str>
+    ensures {
+        elim result [
+          Some text ↦ (text.now ≡ bytes.now) × IsUtf8 bytes.now
+        | None ↦ ¬ (IsUtf8 bytes.now)
+        ]
+    }
+{
+    if bytes.len() >= 64 {
+        let used = bulk(bytes);
+        if used != 0 && std::str::from_utf8(&bytes[used..]).is_ok() {
+            return Some(unsafe { std::str::from_utf8_unchecked(bytes) });
+        }
+    }
+    std::str::from_utf8(bytes).ok()
+}
