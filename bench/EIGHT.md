@@ -114,7 +114,7 @@ introduces variability in frequency and contention.
 
 ## Correctness
 
-The [proofs](../proofs/Eight.antt) cover digit validation and the exact
+The [proofs](https://github.com/relationalproof/rason/blob/db948f6/proofs/Eight.antt) cover digit validation and the exact
 coefficient update. The [proof boundary](../CONFORMANCE.md#proof-boundary)
 describes the remaining checks for binary64 conversion. Tests substitute
 every byte in every lane, then exercise cursor offsets, malformed tokens,

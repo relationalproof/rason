@@ -109,7 +109,7 @@ the input has room. The four extra lanes have a validation limit of
 16-bit multiplies for this version. Near the end of a slice with fewer
 than eight bytes remaining, the scalar loop reads the digits.
 
-The [four-digit proof](../proofs/Four.antt) checks that every four-digit
+The [four-digit proof](https://github.com/relationalproof/rason/blob/96748fa/proofs/Four.antt) checks that every four-digit
 prefix passes, regardless of the next four bytes. On success the number
 automaton, coefficient and fractional length agree with scalar parsing.
 The [proof boundary](../CONFORMANCE.md#proof-boundary) describes which

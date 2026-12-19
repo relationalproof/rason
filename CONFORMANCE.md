@@ -66,18 +66,16 @@ functional contracts go further.
   proof boundary. A successful prefix is nonempty, in bounds and accepted
   by the number automaton. Its [loop invariants](proofs/Invariants.antt)
   establish the exact unsigned coefficient and fractional digit count.
-  The [eight-digit proofs](proofs/Eight.antt) show that the SIMD check
-  accepts every eight-digit block and that a successful reduction consumes
-  eight decimal digits. For any initial coefficient `v`, the scalar fold
-  produces `v * 100000000 + result`. The caller checks the input bound
-  and limits `v` to eleven digits before updating the accumulator.
-  The [four-digit proofs](proofs/Four.antt) allow the next group to start
-  just after the point or after eight digits. All four leading digits
-  must be valid. The remaining four bytes in the load cannot affect
-  acceptance or the weighted sum. A successful append advances by
-  four and gives the same coefficient and scale as four scalar steps.
-  The reader bounds the full eight-byte load and checks that the
-  coefficient is below `10^15` before appending four digits.
+  The [SIMD proof](proofs/Tail.antt) checks each width `w` from 1 to 8
+  against the actual validation and weight tables. Every valid prefix
+  passes. A successful reduction consumes exactly `w` decimal digits,
+  regardless of later bytes in the load. The scalar coefficient after
+  these digits equals `v * 10^w + result` for any starting value `v`.
+  The [first block](proofs/Eight.antt) specializes this reduction to
+  width eight. The next block starts after that group or immediately
+  after the decimal point. Both callers bound the eight-byte load and
+  require a coefficient below `10^11` for SIMD accumulation. Remaining
+  digits use the scalar loop.
   The [arithmetic proofs](proofs/Fixed.antt) check all 20 reciprocal rows
   and the normalization shift. For a nonzero fractional scale, the exact
   scaled magnitude lies strictly between the high product word `h` and
