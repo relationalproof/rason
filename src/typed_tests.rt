@@ -175,13 +175,45 @@ fn direct_extended_fraction_accepts_only_agreeing_endpoints() {
 #[test]
 fn direct_extended_fraction_checks_every_discarded_digit() {
     for bad in [b'-', b'.', b'/'] {
-        let mut input = *b"0.50000000000000000000000000000 ";
-        for i in 21..31 {
+        let mut input = [b'0'; 64];
+        input[1] = b'.';
+        input[2] = b'5';
+        input[63] = b' ';
+        for i in 21..63 {
             input[i] = bad;
             assert!(crate::number::fixed::prefix(&input).is_none());
             assert!(crate::direct::from_slice::<f64>(&input).is_err());
             input[i] = b'0';
         }
+    }
+}
+
+#[test]
+fn direct_extended_fraction_preserves_the_second_block_boundary() {
+    use crate::number::fixed::prefix;
+    let mut text = String::from("-0.5");
+    for length in 4..66 {
+        let padded = format!("{},                                                    ", text);
+        if length >= 31 {
+            let got = prefix(padded.as_bytes());
+            if length < 64 {
+                let (value, n) = got.unwrap();
+                assert!(n == length && value.to_bits() == 0xbfe0000000000000);
+            } else {
+                assert!(got.is_none());
+            }
+            let pair = format!("[{},2]", text);
+            let values = crate::direct::from_slice::<Vec<f64>>(pair.as_bytes()).unwrap();
+            assert!(values.len() == 2 && values[0].to_bits() == 0xbfe0000000000000);
+            assert!(values[1].to_bits() == 0x4000000000000000);
+            for suffix in ["E-2", "e3", "e+", "E"] {
+                let data = format!("{}{}                                                    ", text, suffix);
+                assert!(prefix(data.as_bytes()).is_none());
+                assert!(crate::direct::from_slice::<f64>(data.as_bytes()).is_ok()
+                    == (suffix == "E-2" || suffix == "e3"));
+            }
+        }
+        text.push('0');
     }
 }
 

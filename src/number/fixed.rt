@@ -204,10 +204,15 @@ pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
         × (specs.valid_number (take p.1 bytes.now) ≡ true)
     }
 {
-    // Outside '-'..='9' we expect a delimiter or exponent.
-    // Skip speculative accumulation on long runs and scientific notation.
+    // Probe a second block only for long tokens. An incomplete window,
+    // a longer run or an exponent can always use the general converter.
     let hint = if bytes.len() >= 32 {
-        let n = boundary(u8x32::from_slice(bytes))?;
+        let n = if let Some(first) = boundary(u8x32::from_slice(bytes)) {
+            first
+        } else {
+            if bytes.len() < 64 { return None; }
+            32 + boundary(u8x32::from_slice(&bytes[32..]))?
+        };
         if exponent_marker(bytes[n]) { return None; }
         // A sign and "0." leave all 19 coefficient digits available.
         if n > 21 && (n != 22 || bytes[0] != b'-' || bytes[1] != b'0' || bytes[2] != b'.') {
