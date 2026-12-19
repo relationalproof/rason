@@ -41,6 +41,19 @@ pub fn measure(mode: &str, data: &[u8], count: usize) {
                 return;
             }
             drop(warm);
+            // The optional in-place control times only the parse and drop.
+            // A fresh copy still precedes every iteration outside that timer.
+            if mode.ends_with("-inplace") {
+                let mut elapsed = std::time::Duration::ZERO;
+                for _ in 0..count {
+                    input.copy_from_slice(black_box(data));
+                    let start = Instant::now();
+                    black_box($parse(black_box(&mut input), &mut buffers).unwrap());
+                    elapsed += start.elapsed();
+                }
+                println!("{}", elapsed.as_nanos());
+                return;
+            }
             let start = Instant::now();
             for _ in 0..count {
                 input.copy_from_slice(black_box(data));
@@ -50,7 +63,7 @@ pub fn measure(mode: &str, data: &[u8], count: usize) {
         }};
     }
 
-    let ns = match mode {
+    let ns = match mode.strip_suffix("-inplace").unwrap_or(mode) {
         "sonic-dom" => sonic!(sonic_rs::Value),
         "sonic-github" => sonic!(Owned),
         "sonic-github-borrow" => sonic!(Borrowed),
