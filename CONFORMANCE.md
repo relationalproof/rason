@@ -88,7 +88,8 @@ functional contracts go further.
   width eight. The next block starts after that group or immediately
   after the decimal point. Both callers bound the eight-byte load and
   require a coefficient below `10^11` for SIMD accumulation. Remaining
-  digits use the scalar loop.
+  digits use the scalar loop, including a single digit left at the
+  lookahead boundary.
   For integer tokens, the accumulator checks multiplication and addition
   when a twentieth digit could overflow `u64`. Overflow defers to the
   general reader. Up to `2^53` inclusive, the integer conversion is exact.
@@ -109,6 +110,12 @@ functional contracts go further.
   `h + 2`. The rounding helper only returns a significand when that open
   interval fits between consecutive midpoints. Otherwise the decoder
   restarts at the original cursor with `number_at` and `finite`.
+  On the 32-byte lookahead path the reader budgets 20 bytes for
+  the point and 19 coefficient digits. A sign and a leading zero
+  before a point each add one byte. A 20-digit integer can still
+  take the integer path. The [scale tests](bench/SCALE.md) exercise
+  both signs around the boundary. A retained prefix ending on the
+  point has no complete fraction and defers to the general reader.
   For longer fractions, the reader reuses the verified
   [SIMD digit scanner](proofs/Digits.antt). A [proof by induction](proofs/FractionRun.antt)
   covers all complete windows. The [scalar loop proof](proofs/Lib.antt)
@@ -122,7 +129,7 @@ functional contracts go further.
   The final bit assembly, rounding of the endpoints, sign application,
   path selection and cursor update are tested. The optimized reader
   has no end-to-end equivalence proof against `float_of`. [Bitwise checks](bench/check_floats.py)
-  cover 351,022 signed fixed-point inputs and 24,564 signed values at
+  cover 351,150 signed fixed-point inputs and 24,564 signed values at
   and around binary64 ties, with expected bits computed using integers.
   The stress run adds 1.5 million signed decimals near midpoints and
   checks both readers and the timing reference against the integer oracle
@@ -132,7 +139,9 @@ functional contracts go further.
   including subnormal inputs. With `--peers --stress`, all seven
   drivers are checked against integer rounding on 201,224 components
   in the [long fraction sweeps](bench/SUFFIXES.md) and 147,456 in the
-  [integer sweeps](bench/INTEGERS.md). The two Rason paths also check
+  [integer sweeps](bench/INTEGERS.md). Another 606,208 signed decimal
+  components cover 19 and 20 digits in the two scale sweeps.
+  The two Rason paths also check
   393,216 fractional components around the exact integer limit. The
   [native tests](src/typed_tests.rt) mix positive and negative zeros
   across both SIMD boundaries and try every byte before a negative

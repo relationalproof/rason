@@ -1,5 +1,10 @@
 # Rason benchmarks
 
+The [decimal scale study](SCALE.md) moves the point through 19-digit
+coefficients and tests sign order at 20 digits. Use `--scale` with
+`scans.py`, `peers.py` or `counters.py`. The report also covers
+the two Canada documents and both sides of the eight-digit boundary.
+
 The [large integer study](INTEGERS.md) measures conversion of integer
 tokens to binary64 across the exact integer and signed 64-bit boundaries.
 Use `--integers` with `scans.py`, `peers.py` or `counters.py`.

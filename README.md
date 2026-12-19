@@ -114,6 +114,13 @@ End-to-end parsing and writing are covered by tests.
 
 ### Direct polygon decoding
 
+The [decimal scale benchmark](bench/SCALE.md) compares `892e651`
+with `3b2aee7`. Direct used **42.6–43.9% fewer CPU cycles** on
+generated positive decimals with 20 significant digits and random
+point positions. With alternating signs, the reduction was 8.3–27.2%.
+Canada showed no consistent throughput gain. When 19 digits preceded
+the point and only one followed, sonic-rs used fewer cycles than Direct.
+
 The [integer benchmark](bench/INTEGERS.md) compares Rason `d7a232c`
 with `b4ab894`. On generated polygons whose integer magnitudes ranged
 from `2^53 + 1` through `2^64 − 1`, Direct used **56–69% fewer CPU
