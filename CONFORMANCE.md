@@ -98,7 +98,7 @@ functional contracts go further.
   `10^11`. Any remaining digits use the scalar loop.
 
   With a full lookahead and nonzero leading digit, the
-  [integer reader](bench/COMPACT.md) can append two groups after
+  [integer reader](bench/INTGROUPS.md) can append two groups after
   the first three digits. The [integer proof](proofs/Tail.antt)
   checks that each successful reduction leaves the state at Integer,
   preserves a zero fractional count and appends the exact digits.

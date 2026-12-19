@@ -1,5 +1,10 @@
 # Rason benchmarks
 
+The [short integer study](INTGROUPS.md) compares four readers and
+reports both integer gains and fractional regressions. Use `--compact`
+with `scans.py`, `counters.py` or `peers.py` to vary integer width,
+shuffle the same values or move the point in a nine-digit coefficient.
+
 The [nine-place decimal study](NINE.md) compares eight revisions
 and reports the gains and regressions across all 17 fractional
 widths. Use `--cutoffs` with `scans.py`, `peers.py` or `counters.py`
