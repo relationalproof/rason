@@ -50,26 +50,49 @@ def fixed_positions():
                 center = (((1 << 53) + step) * den << max(power - 53, 0)) >> max(53 - power, 0)
                 cases.update(range(max(0, center - 1), center + 3))
         for n in sorted(cases):
-            digits = str(n).zfill(places + 1)
-            text = digits[:-places] + "." + digits[-places:] if places else digits
-            bits = 0
-            if n:
-                exponent = n.bit_length() - den.bit_length()
-                if n << max(0, -exponent) < den << max(0, exponent):
-                    exponent -= 1
-                divisor = den << max(0, exponent - 52)
-                sig, rem = divmod(n << max(0, 52 - exponent), divisor)
-                sig += 2 * rem > divisor or (2 * rem == divisor and sig & 1)
-                bits = ((exponent + 1022) << 52) + sig
-            yield f"[{text},-{text}]", struct.pack("<QQ", bits, bits | (1 << 63))
+            yield fixed_pair(n, places)
+
+
+def fixed_pair(n, places):
+    # All nonzero ratios generated here are in the normal binary64 range.
+    den = 10 ** places
+    digits = str(n).zfill(places + 1)
+    text = digits[:-places] + "." + digits[-places:] if places else digits
+    bits = 0
+    if n:
+        exponent = n.bit_length() - den.bit_length()
+        if n << max(0, -exponent) < den << max(0, exponent):
+            exponent -= 1
+        divisor = den << max(0, exponent - 52)
+        sig, rem = divmod(n << max(0, 52 - exponent), divisor)
+        sig += 2 * rem > divisor or (2 * rem == divisor and sig & 1)
+        bits = ((exponent + 1022) << 52) + sig
+    return f"[{text},-{text}]", struct.pack("<QQ", bits, bits | (1 << 63))
+
+
+def midpoint_pairs(rng, places):
+    # An odd 54-bit n times 2**-shift is an exact binary64 midpoint.
+    # Keep both neighboring decimal coefficients below 10**19.
+    den = 10 ** places
+    for _ in range(12500):
+        n = rng.randrange(1 << 53, 1 << 54) | 1
+        shift = rng.randrange(max(0, den.bit_length() - 9), den.bit_length() + 53)
+        below = n * den >> shift
+        yield fixed_pair(below, places)
+        yield fixed_pair(below + 1, places)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--peers", action="store_true", help="check typed drivers on generated polygons")
+    parser.add_argument("--stress", action="store_true", help="check a million more signed decimals")
     args = parser.parse_args()
     check_positions(positions(), "signed quarter, halfway and three-quarter values")
     check_positions(fixed_positions(), "signed fixed-point values")
+    if args.stress:
+        rng = random.Random(0xF64)
+        for places in range(20):
+            check_positions(midpoint_pairs(rng, places), f"values near midpoints at scale {places}")
     check_structure()
     if args.peers:
         check_peers()
