@@ -127,6 +127,12 @@ def comparison(case, engine, reference):
     return ratio, pairs
 
 
+def run_labels(reports):
+    settings = [item["settings"] for item in reports]
+    multiple_cpus = len({s.get("cpu") for s in settings}) > 1
+    return [(f"CPU {s.get('cpu', '?')} " if multiple_cpus else "") + f"seed {s['seed']}" for s in settings]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reports", nargs="+", type=Path)
@@ -148,12 +154,13 @@ def main():
     names = [n for n in cases if not args.group or n.startswith(args.group + "/")]
     if not names:
         parser.error("no cases match the requested group")
+    labels = run_labels(reports)
     if args.throughput or args.latency:
         if args.throughput and reports[0]["settings"]["only"] == "stages":
             parser.error("prepared stage inputs have no JSON byte throughput, use --latency")
         unit = "µs/document" if args.latency else "Input MB/s"
-        for report in reports:
-            print(f"{unit}, seed {report['settings']['seed']}")
+        for report, label in zip(reports, labels):
+            print(f"{unit}, {label}")
             order = []
             for name in names:
                 rows = report["cases"][name]["measurements"]
@@ -172,15 +179,15 @@ def main():
             if not {args.engine, args.reference} <= row["measurements"].keys():
                 parser.error("the requested pair must be available for every case")
     print(f"Throughput of {args.engine} relative to {args.reference}")
-    labels = [f"seed {item['settings']['seed']}" for item in reports]
-    print(f"{'case':22}", *(f"{label:>10}" for label in labels), "    pair min     median        max   ≥10x")
+    print(f"{'case':22}", *(f"{label:>10}" for label in labels), "    pair min     median        max    wins    ≥10x")
     for name in names:
         rows = [comparison(item["cases"][name], args.engine, args.reference) for item in reports]
-        ratios = [f"{ratio:9.2f}x" for ratio, _ in rows]
+        ratios = [f"{ratio:.2f}x".rjust(max(10, len(label))) for label, (ratio, _) in zip(labels, rows)]
         pairs = [p for _, samples in rows for p in samples]
+        wins = sum(p > 1 for p in pairs)
         hits = sum(p >= 10 for p in pairs)
         print(f"{name:22}", *ratios, f"{min(pairs):11.2f}x {median(pairs):9.2f}x"
-              f" {max(pairs):9.2f}x {hits:3}/{len(pairs)}")
+              f" {max(pairs):9.2f}x {wins:3}/{len(pairs)} {hits:3}/{len(pairs)}")
 
 
 if __name__ == "__main__":
