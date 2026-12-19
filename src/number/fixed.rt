@@ -1,4 +1,4 @@
-//! Short fixed-point numbers for direct binary64 decoding.
+//! Fixed-point numbers for direct binary64 decoding.
 use super::{State, step};
 use std::simd::prelude::{i8x32, u8x8, u8x32, u32x8, SimdPartialOrd, SimdUint};
 use State::{Integer, Minus, Invalid};
@@ -30,7 +30,8 @@ fn read(bytes: &[u8], hint: usize) -> Option<(u64, usize, usize)>
     }
 {
     let mut i = 0usize;
-    if i < bytes.len() && bytes[i] == b'-' { i += 1; }
+    // Convert the sign test to a digit offset without branching on its value.
+    if i < bytes.len() { i = (bytes[i] == b'-') as usize; }
     if i == bytes.len() { return None; }
     let state = step(Minus, bytes[i]);
     if let Invalid = state { return None; }
@@ -214,15 +215,17 @@ pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
             32 + boundary(u8x32::from_slice(&bytes[32..]))?
         };
         if exponent_marker(bytes[n]) { return None; }
-        // A sign and "0." leave all 19 coefficient digits available.
-        if n > 21 && (n != 22 || bytes[0] != b'-' || bytes[1] != b'0' || bytes[2] != b'.') {
-            return extended(bytes, n);
-        }
+        // Both bytes are readable. A leading "-0" leaves room for all
+        // 19 fractional digits. read still checks the point and digits.
+        let extra = ((bytes[0] == b'-') & (bytes[1] == b'0')) as usize;
+        if n > 21 + extra { return extended(bytes, n); }
         n
     } else { bytes.len() };
     let (value, places, n) = read(bytes, hint)?;
     let x = magnitude(value, places)?;
-    Some((if bytes[0] == b'-' { -x } else { x }, n))
+    // Toggle only the binary64 sign bit, including for a zero magnitude.
+    let sign = ((bytes[0] == b'-') as u64) << 63;
+    Some((f64::from_bits(x.to_bits() ^ sign), n))
 }
 
 // Keep 19 coefficient digits. The rest must all be fractional digits,
@@ -234,11 +237,12 @@ fn extended(bytes: &[u8], end: usize) -> Option<(f64, usize)>
     requires { (21 < end) × (end < length bytes.now) }
     ensures {
         (p : _) → result ≡ Some p → (p.1 ≡ end)
+        × (0 < p.1) × (p.1 ≤ length bytes.now)
         × (specs.valid_number (take end bytes.now) ≡ true)
     }
 {
     let negative = bytes[0] == b'-';
-    let start = if negative { 1usize } else { 0usize };
+    let start = negative as usize;
     let keep = start + if bytes[start] == b'0' { 21 } else { 20 };
     let (value, places, n) = read(bytes, keep)?;
     if n != keep || places == 0 { return None; }
@@ -248,7 +252,8 @@ fn extended(bytes: &[u8], end: usize) -> Option<(f64, usize)>
         let y = magnitude(value.checked_add(1)?, places)?;
         if x.to_bits() != y.to_bits() { return None; }
     }
-    Some((if negative { -x } else { x }, end))
+    let sign = (start as u64) << 63;
+    Some((f64::from_bits(x.to_bits() ^ sign), end))
 }
 
 #[inline(always)]
