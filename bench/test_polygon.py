@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 import polygon
 from check_floats import fixed_pair, precision_reference
-from peers import coordinate_drivers, dom
-from report import audit
+from peers import coordinate_cases, coordinate_drivers, dom
+from report import audit, fixtures
 from run import measure
 
 
@@ -50,6 +50,16 @@ class PolygonTest(unittest.TestCase):
             self.assertTrue(mode.endswith("coordinates"))
             peer = "document" if name == "rason" else name
             self.assertEqual(path, dom("serde-canada")[peer][0])
+
+    def test_suffix_peers_use_the_revision_fixtures_and_all_polygon_drivers(self):
+        peers = coordinate_drivers("polygon")
+        cases = coordinate_cases("suffixes", 8259)
+        scans = fixtures(dict(only="scans", suite="suffixes", seed=8259))
+        reports = fixtures(dict(only="suffixes", seed=8259))
+        for (name, data, drivers), scan, report in zip(cases, scans, reports, strict=True):
+            self.assertEqual(drivers, peers)
+            self.assertEqual((name, data), scan)
+            self.assertEqual((name, data), report)
 
     def test_stage_controls_do_not_enter_peer_rankings(self):
         stages = coordinate_drivers("stages")

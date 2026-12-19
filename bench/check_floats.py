@@ -9,7 +9,7 @@ import subprocess
 import polygon
 from peers import coordinate_drivers
 from run import RASON, invoke
-from scans import precision_inputs, sign_inputs
+from scans import precision_inputs, sign_inputs, suffix_inputs
 
 
 def neighbors(field, fraction):
@@ -106,18 +106,22 @@ def precision_reference(data):
     return b"".join(x for ring in rings for point in ring for x in point)
 
 
-def check_precision(fixtures):
+def check_precision(fixtures, *, peers=False):
+    drivers = coordinate_drivers("polygon") if peers else {
+        mode: (RASON, mode) for mode in ("coordinates", "polygon")
+    }
     for seed in (42, 8259):
         count = 0
         for label, data in fixtures(seed):
             expected = precision_reference(data)
             if polygon.reference(data) != expected:
                 raise ValueError(f"reference rounding mismatch for {label} at seed {seed}")
-            for mode in ("coordinates", "polygon"):
-                if invoke((RASON, mode), data) != expected:
+            for mode, driver in drivers.items():
+                if invoke(driver, data) != expected:
                     raise ValueError(f"{mode} rounding mismatch for {label} at seed {seed}")
             count += len(expected) // 8
-        print(f"Both readers and the timing reference matched {count:,} components at seed {seed}.")
+        print(f"{fixtures.__name__} at seed {seed} matched {count:,} components "
+              f"across {len(drivers)} drivers and the timing reference.")
 
 
 def main():
@@ -130,6 +134,7 @@ def main():
     if args.stress:
         check_precision(precision_inputs)
         check_precision(sign_inputs)
+        check_precision(suffix_inputs, peers=args.peers)
         rng = random.Random(0xF64)
         for places in range(30):
             check_positions(midpoint_pairs(rng, places), f"values near midpoints at scale {places}")

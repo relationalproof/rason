@@ -11,7 +11,7 @@ from statistics import median
 import polygon
 from documents import inputs
 from github import layouts
-from peers import cases as peer_cases, coordinate_cases, coordinate_drivers, dom, typed
+from peers import COORDINATE_SUITES, cases as peer_cases, coordinate_cases, coordinate_drivers, dom, typed
 from run import arrays, trees
 from scans import POLYGON_SUITES, cases as scan_cases
 
@@ -26,8 +26,8 @@ def fixtures(settings):
     if mode == "scans":
         legacy = "strings" if settings.get("strings") else "numbers"
         yield from scan_cases(seed, suite=settings.get("suite", legacy))
-    if mode in ("coordinates", "polygon", "stages"):
-        for label, data, _ in coordinate_cases(mode):
+    if mode in COORDINATE_SUITES:
+        for label, data, _ in coordinate_cases(mode, seed):
             yield label, data
     if mode == "peers":
         for label, data, _ in peer_cases(seed):
@@ -59,7 +59,7 @@ def audit(report):
         if len(data) != case["input_bytes"] or hashlib.sha256(data).hexdigest() != case["sha256"]:
             raise ValueError(f"{name} input does not match this checkout")
         expected = {"rason", "serde", "go"}
-        if settings["only"] in ("coordinates", "polygon", "stages"):
+        if settings["only"] in COORDINATE_SUITES:
             expected = set(coordinate_drivers(settings["only"]))
             rounds = settings["cycles"] * len(expected)
             signs = settings["negative_zero"]
@@ -76,7 +76,7 @@ def audit(report):
             rounds = settings["rounds"]
         if settings["only"] == "scans":
             expected = {"rason", "before"}
-        if settings["only"] in ("coordinates", "polygon", "stages") or (
+        if settings["only"] in COORDINATE_SUITES or (
                 settings["only"] == "scans" and settings.get("suite") in POLYGON_SUITES):
             for key, value in polygon.metadata(polygon.reference(data)).items():
                 if case[key] != value:
