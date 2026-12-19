@@ -38,11 +38,25 @@ functional contracts go further.
   Contracts cover the required escape set, decoding short escapes, the inverse
   for emitted short codes, and the code point and bounds of a surrogate pair.
 - [Whitespace recognition](src/parser.rt) is total and checks exactly four
-  byte values.
+  byte values. A successful vector comparison establishes that all 32 bytes
+  in the skipped block are ASCII spaces.
+- [Direct byte decoding](src/parser/byte_array.rt) has a total SIMD kernel.
+  [Its proof](proofs/ByteArray.antt) covers each lane of any successful
+  block, including wrapping subtraction. Output lane `i` is below 10,
+  input byte `2*i` is 48 plus that value, and byte `2*i+1` is 44.
+  This implication covers successful blocks. Fallback and the enclosing
+  array grammar have differential tests.
+- [The structural model](specs/Structure.antt) defines a serializer and
+  a right-to-left stack parser over JSON tokens. [Structural induction](proofs/RoundTrip.antt)
+  proves `parse (serialize t) ≡ Some t` for every finite model tree.
+  It covers grouping, delimiters, payloads and order, including ordered
+  field lists. Strings are already decoded and numbers are token payloads.
+  The model has no depth limit or duplicate-key elimination.
 
 These statements are relative to the written AnTT definitions. Matching
-those definitions to the RFC is a review task. There is no end-to-end proof
-of parser completeness, generator correctness, or tree round trips. The
+those definitions to the RFC is a review task. Connecting the model to the
+Rattle UTF-8 lexer, recursive parser, B-tree and writer remains open. Runtime
+round trips, typed conversions and parser completeness rely on tests. The
 [Rattle trust model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md)
 also applies, including resource limits.
 
@@ -52,6 +66,9 @@ Run `./test.sh` from this repository.
 
 1. [Native Rattle tests](src/tests.rt) exercise construction, reading, writing,
    duplicates, error paths, short writes and both sides of the depth limit.
+   They check long whitespace runs, byte literals 0 through 999 and every
+   byte substitution at a digit and comma in a second SIMD block.
+   [Typed tests](src/typed_tests.rt) cover a custom record and schema errors.
    Bazel runs the tests and builds the library and CLI with proofs enabled.
 2. [Generated cases](tests/properties.py) compare 1,260 distinct number strings
    to an independent regular expression. They also cover every ASCII control
