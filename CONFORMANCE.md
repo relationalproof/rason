@@ -66,6 +66,11 @@ functional contracts go further.
   proof boundary. A successful prefix is nonempty, in bounds and accepted
   by the number automaton. Its [loop invariants](proofs/Invariants.antt)
   establish the exact unsigned coefficient and fractional digit count.
+  The [eight-digit proofs](proofs/Eight.antt) show that the SIMD check
+  accepts every eight-digit block and that a successful reduction consumes
+  eight decimal digits. For any initial coefficient `v`, the scalar fold
+  produces `v * 100000000 + result`. The caller checks the input bound
+  and limits `v` to eleven digits before updating the accumulator.
   The [arithmetic proofs](proofs/Fixed.antt) check all 20 reciprocal rows
   and the normalization shift. For a nonzero fractional scale, the exact
   scaled magnitude lies strictly between the high product word `h` and
