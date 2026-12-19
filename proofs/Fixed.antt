@@ -6,7 +6,7 @@ from Prim.Native.Nat use ◌%◌, log2, suc, zero, ℕ, ◌*◌, ◌<◌, ◌-�
 from native.List use get_elem?
 from native.Bits use bit_and-two-pow-sub-one, log2_self-le, lt-log2_self, two-pow-pos
 from native.Bool use eqb, leb, ltb
-from native.Nat use pow-add, mul-le-mul_right, mul-lt-mul_of_pos_right, mul-lt-mul_of_pos_left
+from native.Nat use pow-add, pow-le-pow_right, mul-le-mul_right, mul-lt-mul_of_pos_right, mul-lt-mul_of_pos_left
 from std.Bool use Bool, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Option use some
@@ -58,14 +58,26 @@ number-fixed-rounded-returns-clause-span it m ok wide =
 -- Normalizing the coefficient brings its highest bit to bit 63 without
 -- discarding any digit in the shift.
 normalized_top : (n z : ℕ) → 0 < n → log2 n + 1 + z ≡ 64 →
-    2 ^ 63 ≤ (n * 2 ^ z) % (2 ^ 64)
+    (2 ^ 63 ≤ (n * 2 ^ z) % (2 ^ 64)) × ((n * 2 ^ z) % (2 ^ 64) ≡ n * 2 ^ z)
 normalized_top n z positive size =
     let lo : log2 n + z ≡ 63 = omega only size in
     let hi : suc (log2 n) + z ≡ 64 = omega only size in
     let a = rw lo at (pow-add 2 (log2 n) z) in
     let b = rw hi at (pow-add 2 (suc (log2 n)) z) in
-    omega only (a, b, mul-le-mul_right (2 ^ z) (log2_self-le n positive),
-        mul-lt-mul_of_pos_right (lt-log2_self n) (two-pow-pos z))
+    let lower = mul-le-mul_right (2 ^ z) (log2_self-le n positive) in
+    let upper = mul-lt-mul_of_pos_right (lt-log2_self n) (two-pow-pos z) in
+    (omega only (a, b, lower, upper), omega only (b, upper))
+
+pub number-fixed-scaled-prove : needs.number-fixed-scaled-prove-goal
+number-fixed-scaled-prove it =
+    let zeros = it.leading_zeros-zeros in
+    let exact = normalized_top it.args.value zeros.result it.requires.0
+        (zeros.ensures.value.above_one it.requires.0) in
+    (omega only (it.normalized.is, exact.1),
+     λ wide.
+        let bound : zeros.result ≤ 4 = grind_qf only (wide, it.not-then-wide.branch) in
+        let two : 0 < 2 = omega in
+        omega only (it.normalized.is, exact.1, pow-le-pow_right two bound))
 
 pub number-fixed-scaled-product-high-requires-clause-full :
     needs.number-fixed-scaled-product-high-requires-clause-full-goal
@@ -79,7 +91,7 @@ pub number-fixed-large_integer-rounded_integer-significand-requires-clause-full 
 number-fixed-large_integer-rounded_integer-significand-requires-clause-full it =
     let positive : 0 < it.args.value = omega only it.requires in
     let zeros = it.leading_zeros-zeros in
-    normalized_top it.args.value zeros.result positive (zeros.ensures.value.above_one positive)
+    (normalized_top it.args.value zeros.result positive (zeros.ensures.value.above_one positive)).0
 
 -- Truncating the reciprocal and then the product costs strictly less
 -- than two units of the high word. Nonzero decimal scales make the

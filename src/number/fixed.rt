@@ -281,6 +281,10 @@ fn scaled(value: u64, places: usize, wide: bool) -> Option<f64>
     let zeros = value.leading_zeros();
     if wide && zeros > 4 { return None; }
     let normalized = value << zeros;
+    prove! {
+        (normalized ≡ value * 2 ^ zeros)
+        × (wide ≡ true → (value + 1) * 2 ^ zeros ≤ normalized + 16)
+    };
     let (high, bias) = product(normalized, places);
 
     let top = high >> 63;
