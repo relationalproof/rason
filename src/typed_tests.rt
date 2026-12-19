@@ -451,6 +451,33 @@ fn direct_twenty_digit_fraction_uses_the_same_window_for_both_signs() {
 }
 
 #[test]
+fn direct_twenty_digit_fraction_defers_midpoints_and_exponents() {
+    use crate::number::fixed::prefix;
+    // The midpoint above 1 is 1 + 2^-53. The retained interval
+    // straddles it, so the twentieth digit changes the rounded value.
+    for (text, bits) in [("1.0000000000000001110", 0x3ff0000000000000u64),
+                         ("1.0000000000000001111", 0x3ff0000000000001u64)] {
+        for (sign, mask) in [("", 0u64), ("-", 0x8000000000000000)] {
+            let token = format!("{}{}", sign, text);
+            let padded = format!("{}                                ", token);
+            assert!(prefix(padded.as_bytes()).is_none());
+            for data in [token.as_bytes(), padded.as_bytes()] {
+                let x = crate::direct::from_slice::<f64>(data).unwrap();
+                assert!(x.to_bits() == (bits | mask));
+            }
+        }
+    }
+    for text in ["1.0000000000000000001", "-1.0000000000000000001"] {
+        for suffix in ["e2", "E-1", "e+", "E", "/", ".", "-"] {
+            let token = format!("{}{}                                ", text, suffix);
+            assert!(prefix(token.as_bytes()).is_none());
+            assert!(crate::direct::from_slice::<f64>(token.as_bytes()).is_ok()
+                == (suffix == "e2" || suffix == "E-1"));
+        }
+    }
+}
+
+#[test]
 fn direct_fraction_capacity_across_two_blocks() {
     // With room for nineteen digits, 999 can take two full blocks
     // and 99999999999 can take one. Cross each limit by one.
