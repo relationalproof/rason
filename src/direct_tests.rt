@@ -123,3 +123,19 @@ fn direct_key_reuse_checks_boundaries_and_decoded_names() {
         assert!(from_slice::<Vec<Row>>(bad.as_bytes()).is_err());
     }
 }
+
+#[test]
+fn direct_u64_spelling_limits_and_delimiters() {
+    for bad in ["", "00", "01", "-0", "-1", "+1", "0.0", "1e0", "10E-1", "1e+",
+                "0 0", "18446744073709551616", "9999999999999999999999999999"] {
+        assert!(from_slice::<u64>(bad.as_bytes()).is_err());
+        let array = format!("[{} ,0]", bad);
+        assert!(from_slice::<Vec<u64>>(array.as_bytes()).is_err());
+    }
+    let xs = from_slice::<Vec<u64>>(b" [0, 1, 18446744073709551615, 17] ").unwrap();
+    assert!(xs == vec![0, 1, u64::MAX, 17]);
+    for value in [0u64, 9, 10, 99, 100, 4294967296, 9007199254740993, u64::MAX - 1, u64::MAX] {
+        let text = value.to_string();
+        assert!(from_slice::<u64>(text.as_bytes()).unwrap() == value);
+    }
+}

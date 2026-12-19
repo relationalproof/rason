@@ -228,6 +228,23 @@ macro_rules! integer {
 
 integer!(u8);
 integer!(u32);
-integer!(u64);
 integer!(i32);
 integer!(i64);
+
+// Avoid validating an integer, converting it to UTF-8, then reparsing it.
+// On failure the full scanner still distinguishes non-integer JSON numbers
+// and out-of-range integers from a malformed token.
+impl<'a> Decode<'a> for u64 {
+    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
+        let p = input.parser;
+        if p.pos >= p.input.len() { return Err(Error::Syntax(p.pos)); }
+        let rest = &p.input[p.pos..];
+        let Some((value, n)) = number::unsigned(rest) else {
+            number::scan(rest).ok_or(Error::Syntax(p.pos))?;
+            return Err(Error::Type("u64"));
+        };
+        p.pos += n;
+        *input.complete = true;
+        Ok(value)
+    }
+}

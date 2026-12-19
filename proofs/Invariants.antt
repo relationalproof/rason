@@ -1,10 +1,10 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.rason.crate.given use number-scan-given
-from Rattle.rason.specs use run
-from Rattle.rason.types use Start
-from RattleGenerated.Prelude use drop, length, take, ◌-◌, ◌≤◌, ◌≡◌
+from Rattle.rason.crate.given use number-scan-given, number-unsigned-given
+from Rattle.rason.specs use decimal, run
+from Rattle.rason.types use Start, Integer, ZeroInt
+from RattleGenerated.Prelude use cond, eqb, drop, length, take, ◌-◌, ◌≤◌, ◌≡◌
 
 abbrev pub number-scan {𝓁} : number-scan-given {𝓁, _}
 number-scan = record {
@@ -12,5 +12,15 @@ number-scan = record {
     (now.i ≤ length now.bytes.now)
     × (run Start (take now.i now.bytes.now) ≡ now.state)
     × (run now.state (drop now.i now.bytes.now) ≡ run Start now.bytes.now);
+  loop-i-measure = λ now. length now.bytes - now.i;
+}
+
+abbrev pub number-unsigned {𝓁} : number-unsigned-given {𝓁, _}
+number-unsigned = record {
+  loop-i = λ now.
+    let prefix = take now.i now.bytes.now in
+    (now.i ≤ length now.bytes.now)
+    × (decimal 0 prefix ≡ now.value)
+    × (run Start prefix ≡ cond (eqb now.i 0) Start (cond (eqb now.value 0) ZeroInt Integer));
   loop-i-measure = λ now. length now.bytes - now.i;
 }

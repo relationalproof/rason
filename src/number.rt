@@ -106,3 +106,30 @@ pub(crate) fn scan(bytes: &[u8]) -> Option<usize>
     }
     if accepts(state) { Some(i) } else { None }
 }
+
+/// Recognize an unsigned integer prefix while computing its numeric value.
+/// The caller handles other token kinds, overflow and document delimiters.
+#[total]
+pub(crate) fn unsigned(bytes: &[u8]) -> Option<(u64, usize)>
+    ensures sound {
+        (pair : _) → result ≡ Some pair →
+        (0 < pair.1) × (pair.1 ≤ length bytes.now)
+        × (specs.valid_number (take pair.1 bytes.now) ≡ true)
+        × (pair.0 ≡ specs.decimal 0 (take pair.1 bytes.now))
+    }
+{
+    let mut value = 0u64;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let byte = bytes[i];
+        if byte < b'0' || byte > b'9' { break; }
+        if i != 0 && value == 0 { break; }
+        let wide = (value as u128) * 10 + (byte - b'0') as u128;
+        if wide > u64::MAX as u128 { return None; }
+        value = wide as u64;
+        i += 1;
+    }
+    if i == 0 { return None; }
+    if i < bytes.len() && matches!(bytes[i], b'.' | b'e' | b'E') { return None; }
+    Some((value, i))
+}

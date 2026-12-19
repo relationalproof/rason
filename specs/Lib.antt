@@ -6,7 +6,7 @@ pub mod Strings
 from Rattle.rason.types use
     number-State as State, Start, Minus, ZeroInt, Integer, Dot, Fraction, Exp, ExpSign, Exponent, Invalid
 from RattleGenerated.Prelude use
-    Bool, List, [], cond, eqb, false, leb, true, ℕ, ◌&&◌, ◌||◌, ◌∷◌
+    Bool, List, [], cond, eqb, false, leb, true, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌&&◌, ◌||◌, ◌∷◌
 
 abbrev pub digit : ℕ → Bool
 digit b = leb 48 b && leb b 57
@@ -45,3 +45,7 @@ accepts _ = false
 
 abbrev pub valid_number : List ℕ → Bool
 valid_number bytes = accepts (run Start bytes)
+
+abbrev pub decimal : ℕ → List ℕ → ℕ
+decimal acc [] = acc
+decimal acc (byte ∷ rest) = decimal (10 * acc + (byte - 48)) rest
