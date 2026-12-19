@@ -114,17 +114,17 @@ End-to-end parsing and writing are covered by tests.
 
 ### Direct polygon decoding
 
-The [typed polygon benchmark](bench/EIGHT.md) reads a known schema
-and collects 111,126 binary64 components into one vector. On the two
-Canada files, the eight-digit SIMD reader gained **15–18% throughput**
-over [the previous revision](bench/FIXED.md). Both files encode the same
-geometry. Separate six- and seven-digit controls lost 2–7% throughput.
+The [typed polygon benchmark](bench/FOUR.md) extracts 111,126 binary64
+components from each Canada file. In two runs on logical CPU 8 of a
+shared Ryzen AI MAX+ 395, Rason reached **1,883–2,071 MB/s**. Its
+median throughput was **1.03–1.13× simdjson On-Demand** and **2.03–2.96×
+serde_json** with `float_roundtrip`. All seven paths matched every output
+bit on both files. The inputs describe the same geometry with different
+decimal spellings. This comparison covers one known schema.
 
-In two runs per file, Rason ranked second at **1,644–1,758 MB/s**,
-reaching 92.6–99.3% of simdjson On-Demand throughput, 1.86–2.66× that
-of serde_json and 1.58–1.63× that of sonic-rs. All seven paths matched
-every output bit on the timed inputs. These results apply to typed
-coordinate extraction on a shared Ryzen AI MAX+ 395.
+The four-digit SIMD reduction improved Canada throughput by 13–17%
+over [the eight-digit reader](bench/EIGHT.md). Six- and seven-digit
+fractions gained 8–10%. Random mixtures of widths lost 4–8%.
 
 ### Collecting floating-point coordinates through a DOM
 

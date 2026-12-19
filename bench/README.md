@@ -1,6 +1,12 @@
 # Rason benchmarks
 
-The [eight-digit SIMD comparison](EIGHT.md) covers the Canada files,
+The [four-digit SIMD comparison](FOUR.md) measures typed polygon
+decoding across libraries and two Rason revisions. Use
+`bench/scans.py --tails --before PATH` for widths 1–17, two mixtures
+and controls. Add `--misses` to `bench/counters.py` to collect branch
+mispredictions as well as instructions and branches.
+
+The [earlier eight-digit SIMD comparison](EIGHT.md) covers the Canada files,
 seven fixed widths, a mixed-width input and four controls. Use
 `bench/scans.py --fractions --before PATH` for paired timings and
 `bench/counters.py` for Linux instruction and branch counts.
