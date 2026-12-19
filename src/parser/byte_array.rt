@@ -21,9 +21,11 @@ fn decode(input: &[u8], blocks: bool) -> Result<Vec<u8>, Error> {
     p.space();
     let mut out = Vec::with_capacity(input.len() / 2);
     if !p.eat(b']') {
+        // Stop probing at the first irregular block. Rechecking nearly the
+        // same 64 bytes at every scalar element penalizes mixed-width data.
+        if blocks { p.digit_runs(&mut out); }
         loop {
             p.space();
-            if blocks { p.digit_runs(&mut out); }
             out.push(p.byte()?);
             p.space();
             if p.eat(b']') { break; }
@@ -51,7 +53,6 @@ impl<'a> Parser<'a> {
             out.extend_from_bytes(&values.to_array());
             self.pos += 64;
         }
-        self.space();
     }
 
     fn byte(&mut self) -> Result<u8, Error> {
