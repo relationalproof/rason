@@ -322,6 +322,13 @@ impl<'a> Decode<'a> for u64 {
 impl<'a> Decode<'a> for f64 {
     fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
         let p = input.parser;
+        if p.pos < p.input.len() {
+            if let Some((x, n)) = number::fixed::prefix(&p.input[p.pos..]) {
+                p.pos += n;
+                *input.complete = true;
+                return Ok(x);
+            }
+        }
         let (text, end) = number::number_at(p.input, p.pos)?;
         let value = number::finite(text).ok_or(Error::Type("f64"))?;
         p.pos = end;

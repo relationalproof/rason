@@ -1,5 +1,6 @@
 //! Short fixed-point numbers for direct binary64 decoding.
 use super::{State, step};
+use std::simd::prelude::{u8x32, SimdPartialOrd};
 use State::{Integer, Minus, Invalid};
 
 #[inline(always)]
@@ -117,6 +118,14 @@ pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
         × (specs.valid_number (take p.1 bytes.now) ≡ true)
     }
 {
+    // A hint only. Outside '-'..='9' we expect a delimiter or exponent.
+    // Skip speculative accumulation on long runs and scientific notation.
+    if bytes.len() >= 32 {
+        let v = u8x32::from_slice(bytes);
+        let end = v.simd_lt(u8x32::splat(b'-')) | v.simd_gt(u8x32::splat(b'9'));
+        let n = end.first_set()?;
+        if n > 21 || matches!(bytes[n], b'e' | b'E') { return None; }
+    }
     let (value, places, n) = read(bytes)?;
     let x = magnitude(value, places)?;
     Some((if bytes[0] == b'-' { -x } else { x }, n))
