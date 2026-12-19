@@ -72,8 +72,8 @@ functional contracts go further.
   The reader tries a second block only if the first has no boundary
   and at least 64 bytes are available. The [same proof](proofs/Boundary.antt)
   also checks that setting the ASCII case bit recognizes exactly the two
-  exponent markers. The lookahead range includes punctuation. Only validated digits advance the
-  coefficient. A successful tail reaching the boundary can return early
+  exponent markers. The lookahead range includes punctuation.
+  Only validated digits advance the coefficient. A successful tail reaching the boundary can return early
   because the caller has already excluded exponent markers there.
   The [SIMD proof](proofs/Tail.antt) checks each width `w` from 1 to 8
   against the actual validation and weight tables. Every valid prefix
@@ -101,11 +101,13 @@ functional contracts go further.
   `k` places and leaves the number automaton in its fraction state.
   The reader requires identical binary64 bits at both endpoints.
   The final bit assembly, rounding of the endpoints, sign application,
-  path selection and cursor update are tested. The optimized reader has no end-to-end equivalence
-  proof against `float_of`. [Bitwise checks](bench/check_floats.py)
+  path selection and cursor update are tested. The optimized reader
+  has no end-to-end equivalence proof against `float_of`. [Bitwise checks](bench/check_floats.py)
   cover 351,022 signed fixed-point inputs and 24,564 signed values at
   and around binary64 ties, with expected bits computed using integers.
-  The stress run adds 1.5 million signed decimals near midpoints.
+  The stress run adds 1.5 million signed decimals near midpoints and
+  checks both readers and the timing reference against the integer oracle
+  on all 1,081,344 components in the two precision sweeps.
 - The [indexed](src/parser/document.rt) and [direct](src/parser/direct.rt)
   readers share the total `number_at` helper in [number.rt](src/number.rt).
   On success, the returned cursor is strictly greater than the
