@@ -2,13 +2,18 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.core.specs.Lemmas.Unsafe.Elements use take_next
+from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, take_next
 from Rattle.rason.specs use run, step
-from Rattle.rason.types use number-State as State
+from Rattle.rason.types use Invalid, number-State as State
+from native.List use drop-length, take-length
 from RattleGenerated.Prelude use List, [], refl, ℕ, ◌++◌, ◌∷◌, ◌≡◌
 
 pub run_next : (s : State) (xs : List ℕ) (b : ℕ) → run s (xs ++ [ b ]) ≡ step (run s xs) b
 run_next _ [] _ = refl
 run_next s (x ∷ xs) b = run_next (step s x) xs b
 
-pub ruleset default_tactic = (auto, take_next, run_next)
+pub invalid_stays : (xs : List ℕ) → run Invalid xs ≡ Invalid
+invalid_stays [] = refl
+invalid_stays (_ ∷ xs) = invalid_stays xs
+
+pub ruleset default_tactic = (auto, take_next, run_next, drop_next, drop-length, take-length, invalid_stays)

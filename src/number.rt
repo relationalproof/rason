@@ -1,4 +1,4 @@
-//! The only constructor stores the exact bytes recognized by the number automaton.
+//! A Number stores the exact bytes recognized by the number automaton.
 use crate::Error;
 
 #[derive(Drop)]
@@ -9,23 +9,33 @@ pub struct Number {
 
 impl Number {
     /// Accept exactly one number, without surrounding whitespace.
-    pub fn from_str(text: &str) -> Result<Number, Error> {
-        let (number, used) = prefix(text.as_bytes()).ok_or(Error::Syntax(0))?;
+    #[total]
+    pub fn from_str(text: &str) -> Result<Number, Error>
+        ensures {
+            elim result [
+              Ok number ↦ (number.spelling ≡ text.now) × (specs.valid_number text.now ≡ true)
+            | Err _ ↦ specs.valid_number text.now ≡ false
+            ]
+        }
+    {
+        let used = scan(text.as_bytes()).ok_or(Error::Syntax(0))?;
         if used != text.len() {
             return Err(Error::Syntax(used));
         }
-        Ok(number)
+        Ok(Number { spelling: String::from(text) })
     }
 
     pub fn as_str(&self) -> &str
-        ensures { specs.valid_number result.now ≡ true }
+        ensures valid { specs.valid_number result.now ≡ true }
+        ensures exact { result.now ≡ self.now.spelling }
     {
         self.spelling.as_str()
     }
 }
 
 pub(crate) fn prefix(bytes: &[u8]) -> Option<(Number, usize)>
-    ensures { (pair : _) → result ≡ Some pair → pair.1 ≤ length bytes.now }
+    ensures size { (pair : _) → result ≡ Some pair → pair.1 ≤ length bytes.now }
+    ensures exact { (pair : _) → result ≡ Some pair → pair.0.spelling ≡ take pair.1 bytes.now }
 {
     let used = scan(bytes)?;
     let text = std::str::from_utf8(&bytes[..used]).ok()?;
@@ -80,7 +90,8 @@ fn accepts(state: State) -> bool
 /// checks the delimiter or EOF, so '01' cannot be accepted as a document.
 #[total]
 fn scan(bytes: &[u8]) -> Option<usize>
-    ensures {
+    ensures complete { specs.valid_number bytes.now ≡ true → result ≡ Some (length bytes.now) }
+    ensures sound {
         (n : ℕ) → result ≡ Some n →
         (n ≤ length bytes.now) × (specs.valid_number (take n bytes.now) ≡ true)
     }
