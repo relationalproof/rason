@@ -44,6 +44,14 @@ functional contracts go further.
   [SIMD digit scans](proofs/Digits.antt) count consecutive ASCII digits
   and preserve the state of the automaton in the integer, fraction and
   exponent loops. The leading-zero state cannot take this shortcut.
+  The integer reader proves that the consumed prefix reaches either
+  the zero or nonzero integer state. The remaining bytes resume in
+  that state. The scanner can return before a comma or closing bracket
+  or brace after a complete integer or fraction. The enclosing parser
+  checks whether that delimiter belongs there. The contracts establish
+  acceptance of the returned prefix and full consumption of a valid
+  standalone number. Tests also check the exact stopping offset when
+  a valid prefix has a suffix.
   Every non-ASCII byte forces rejection. The [UTF-8 proof](proofs/Lib.antt)
   uses this to discharge the precondition of `from_utf8_unchecked` in the
   private `spelling` helper for an accepted numeric prefix. Untrusted strings
@@ -132,6 +140,9 @@ Run `./test.sh` from this repository.
    duplicates, error paths, short writes and both sides of the depth limit.
    They check long whitespace runs, byte literals 0 through 999 and every
    byte substitution at a digit and comma in a second SIMD block.
+   Another 8,192 substitutions check the exact prefix length after
+   zero, a nonzero integer, a fraction or an exponent. Each of 256
+   bytes precedes a run of 1, 15, 16, 17, 31, 32, 33 or 64 digits.
    [Document tests](src/document_tests.rt) cover preorder offsets, duplicate
    keys, empty siblings, escapes, bounds and nesting. Both the indexed
    reader and validator check the depth limit with alternating arrays
