@@ -98,6 +98,23 @@ def integer_ties():
                 yield fixed_pair(tie + delta, 0)
 
 
+def whole_midpoints():
+    # All five binades intersecting [10^18, 10^19). Exercise both
+    # tie directions and a carry across every internal power of two.
+    for exponent in range(59, 64):
+        step = 1 << (exponent - 52)
+        first = max(10**18, 1 << exponent)
+        limit = min(10**19, 1 << (exponent + 1))
+        for lower in (first, first + step, limit - step):
+            midpoint = lower + step // 2
+            # Place the deciding digit on either side of the initial
+            # lookahead and subsequent 32-byte fraction scan boundaries.
+            for places in (1, 2, 10, 11, 12, 13, 32, 33, 34, 64, 65, 66, 2048):
+                center = midpoint * 10**places
+                for delta in (-1, 0, 1):
+                    yield fixed_pair(center + delta, places)
+
+
 def midpoint_pairs(rng, places):
     # An odd 54-bit n times 2**-shift is an exact binary64 midpoint.
     # Keep both neighboring decimal coefficients below 10**19.
@@ -167,6 +184,7 @@ def main():
     args = parser.parse_args()
     check_positions(positions(), "signed quarter, halfway and three-quarter values")
     check_positions(integer_ties(), "signed integer midpoint neighbors")
+    check_positions(whole_midpoints(), "signed midpoint neighbors with 19 whole digits")
     check_positions(fixed_positions(), "signed fixed-point values")
     if args.stress:
         check_positions(distant_midpoints(), "signed midpoint neighbors at scale 2048")

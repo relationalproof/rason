@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import polygon
-from check_floats import distant_midpoints, fixed_pair, integer_ties, precision_reference
+from check_floats import distant_midpoints, fixed_pair, integer_ties, precision_reference, whole_midpoints
 from peers import coordinate_cases, coordinate_drivers, dom
 from report import audit, fixtures
 from run import measure
@@ -43,6 +43,20 @@ class PolygonTest(unittest.TestCase):
                 data = polygon_bytes(text[1:-1].split(","))
                 self.assertEqual(precision_reference(data), bits)
                 self.assertEqual(polygon.reference(data)[:16], bits)
+
+    def test_whole_midpoint_neighbors_keep_the_decimal_point_and_both_signs(self):
+        cases = list(whole_midpoints())
+        self.assertEqual(len(cases), 5 * 3 * 13 * 3)
+        for i in range(0, len(cases), 3):
+            group = cases[i:i + 3]
+            low, equal, high = [struct.unpack("<QQ", bits)[0] for _, bits in group]
+            self.assertEqual(high, low + 1)
+            self.assertEqual(equal, low + (low & 1))
+            for text, bits in group:
+                positive, negative = text[1:-1].split(",")
+                self.assertEqual(positive.index("."), 19)
+                self.assertEqual(negative, "-" + positive)
+                self.assertEqual(struct.pack("<dd", float(positive), float(negative)), bits)
 
     def test_distant_neighbors_straddle_binary64_ties(self):
         cases = list(distant_midpoints())
