@@ -1,11 +1,21 @@
-# Where Rason reaches 10× the throughput of serde_json
+# Rason benchmarks
 
-See [full document benchmarks](DOCUMENTS.md) for the two tree formats and
-[typed GitHub benchmarks](GITHUB.md) for decoding into application structs.
-The [repeated key comparison](HEADERS.md) covers the latest typed decoder
-and its behavior when keys move between entries.
-The [derive comparison](DERIVE.md) measures generated and handwritten schemas.
-The results below describe the earlier benchmark revision listed under measured environment.
+Start with the [six-library comparison](PEERS.md). It covers seven files
+from the Canada, CITM Catalog and Twitter suites plus typed Git Tree
+decoding. The report compares Rason, serde_json, simdjson, sonic-rs,
+simd-json and Go on the same host, with complete output checks.
+
+## Earlier experiments
+
+- [Full document parsing](DOCUMENTS.md) compares the two Rason tree formats.
+- [Typed GitHub benchmarks](GITHUB.md) introduce the Git Tree schema.
+- [Derives](DERIVE.md) compare generated and handwritten schemas.
+- [Repeated keys](HEADERS.md) measure field order and prefix caching.
+
+## Where Rason reaches 10× the throughput of serde_json
+
+The results below describe the earlier benchmark revision listed under
+[measured environment](#measured-environment).
 
 Two input patterns cleared 10× on this machine. Long runs of single digits
 and commas can be decoded directly into a byte vector. A small JSON object

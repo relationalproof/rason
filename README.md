@@ -109,22 +109,28 @@ End-to-end parsing and writing are covered by tests.
 
 ## Benchmarks
 
-The [Git Tree benchmark](bench/HEADERS.md) decodes 929 entries into typed
-records. Each implementation reads the same fields. The runner checks the
-serialized results before timing. The table shows median input throughput
-in decimal MB/s across 20 rounds with seed 42 on one logical CPU of a
-Ryzen AI MAX+ 395.
+The [six-library comparison](bench/PEERS.md) covers Canada, CITM Catalog
+and Twitter from four upstream benchmark suites, plus a typed Git Tree
+response with 929 entries. Each row uses identical bytes across drivers.
+The table shows median input MB/s for seed 42 on one logical CPU of a
+Ryzen AI MAX+ 395. Both runs and their raw samples are in the report.
 
-| Input and string storage | Rason | serde_json | Go encoding/json |
-|---|---:|---:|---:|
-| Original, owned | 3,143 | 1,006 | 524 |
-| Original, borrowed | 3,514 | 1,459 | — |
-| Compact, owned | 2,792 | 886 | 432 |
-| Shuffled keys, owned | 2,045 | 705 | 365 |
+| Workload | Rason | serde_json | simdjson | sonic-rs | simd-json | Go |
+|---|---:|---:|---:|---:|---:|---:|
+| Canada DOM | 547 | 324 | 1,782 | 1,586 | 584 | 89 |
+| CITM DOM | 1,261 | 834 | 6,635 | 4,116 | 1,153 | 182 |
+| Twitter DOM | 1,143 | 550 | 6,555 | 3,463 | 861 | 136 |
+| Git Tree, owned | 3,189 | 1,053 | 2,685 | 1,570 | 1,642 | 539 |
+| Git Tree, borrowed | 3,541 | 1,488 | 5,425 | 2,443 | 2,149 | — |
 
-On the original response in this run, Rason reached 3.12× the throughput
-of serde_json with owned strings and 2.41× with borrowing. Go was measured
-only with owned strings. These results cover typed decoding on this machine.
-See the [full document comparison](bench/DOCUMENTS.md) for dynamic trees and the
-[parse and write benchmarks](bench/README.md) for the specialized inputs
-that exceeded 10×, the raw samples and reproduction commands.
+The DOM rows use the Serde corpus and each library's native representation.
+Rason and simd-json use owned trees here. simdjson reuses parser-owned
+storage. The [full results](bench/PEERS.md#results) also include Rason's
+indexed document, simd-json's borrowed tree and in-place controls. The
+Git Tree rows measure decoding to structs, including all required fields.
+
+The main simd-json timings include restoring mutable input. Canada uses
+serde_json's `float_roundtrip` feature to match the reference coordinates.
+The [correctness checks](bench/PEERS.md#correctness-checks) explain the
+numeric and ownership differences. See the [benchmark guide](bench/README.md)
+for writing, specialized arrays and earlier comparisons.
