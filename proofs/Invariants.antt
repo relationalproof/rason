@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.rason.crate.given use utf8-bulk-given, parser-ascii_prefix-given, number-scan-given, number-unsigned-given
+from Rattle.rason.crate.given use utf8-find_end-given, utf8-bulk-given, parser-ascii_prefix-given, number-scan-given, number-unsigned-given
 from Rattle.rason.specs use decimal, run
 from Rattle.rason.specs.Utf8 use Tail
 from Rattle.core.specs.Text.Str use is_utf8
@@ -57,4 +57,12 @@ utf8-bulk = record {
     × ((end : ℕ) → now.i ≤ end →
        Tail now.carry (drop now.i (take end now.bytes.now)) → is_utf8 (take end now.bytes.now) ≡ true);
   loop-carry-measure = λ now. length now.bytes - now.i;
+}
+
+abbrev pub utf8-find_end {𝓁} : utf8-find_end-given {𝓁, _}
+utf8-find_end = record {
+  loop-i = λ now. now.i ≤ length now.bytes.now;
+  loop-i-measure = λ now. length now.bytes - now.i;
+  loop-i-2 = λ now. now.i ≤ length now.bytes.now;
+  loop-i-2-measure = λ now. length now.bytes - now.i;
 }

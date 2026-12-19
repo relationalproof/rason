@@ -262,26 +262,27 @@ impl<'a> Parser<'a> {
             self.pos += prefix.len();
             if crate::strings::must_escape(self.peek()) { return Some(prefix); }
         }
-        // Continue scanning at the first unprocessed byte. Check UTF-8
-        // over the whole run so the borrowed result includes the prefix.
         self.string_tail(start)
     }
 
     fn string_tail(&mut self, start: usize) -> Option<&'a str> {
-        while self.pos < self.input.len() {
-            if self.input.len() - self.pos < 32 { break; }
+        // Most keys and values fit in one vector. Check the delimiter
+        // before paying for the long-run validator.
+        if self.pos < self.input.len() && self.input.len() - self.pos >= 32 {
             let block = u8x32::from_slice(&self.input[self.pos..]);
             if let Some(i) = crate::strings::string_stop(block) {
                 self.pos += i;
-                return crate::utf8::read(self.input.get(start..self.pos)?);
+                return std::str::from_utf8(self.input.get(start..self.pos)?).ok();
             }
-            self.pos += 32;
+            let (n, text) = crate::utf8::run(self.input.get(start..)?);
+            self.pos = start + n;
+            return text;
         }
         while self.pos < self.input.len() {
             if crate::strings::must_escape(self.input[self.pos]) { break; }
             self.pos += 1;
         }
-        crate::utf8::read(self.input.get(start..self.pos)?)
+        std::str::from_utf8(self.input.get(start..self.pos)?).ok()
     }
 
     fn string(&mut self) -> Option<String> {

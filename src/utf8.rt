@@ -74,7 +74,10 @@ fn bulk(bytes: &[u8]) -> usize
 }
 
 #[inline]
-pub(crate) fn read(bytes: &[u8]) -> Option<&str>
+#[total]
+fn read(bytes: &[u8], used: usize) -> Option<&str>
+    requires fits { used ≤ length bytes.now }
+    requires valid { IsUtf8 (take used bytes.now) }
     ensures {
         elim result [
           Some text ↦ (text.now ≡ bytes.now) × IsUtf8 bytes.now
@@ -82,14 +85,45 @@ pub(crate) fn read(bytes: &[u8]) -> Option<&str>
         ]
     }
 {
-    if bytes.len() >= 64 {
-        let used = bulk(bytes);
-        if used != 0 && std::str::from_utf8(&bytes[used..]).is_ok() {
-            // The suffix check and bulk's contract establish UTF-8 for the full run.
-            return Some(unsafe { std::str::from_utf8_unchecked(bytes) });
-        }
+    if used != 0 && std::str::from_utf8(&bytes[used..]).is_ok() {
+        // Both slices are valid UTF-8 and together cover the exact input.
+        return Some(unsafe { std::str::from_utf8_unchecked(bytes) });
     }
     std::str::from_utf8(bytes).ok()
+}
+
+// Normally only the last vector remains. On a failed probe, find the
+// same end as the ordinary scanner so errors retain their byte offset.
+#[total]
+fn find_end(bytes: &[u8]) -> usize
+    ensures { result ≤ length bytes.now }
+{
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes.len() - i < 32 { break; }
+        let block = u8x32::from_slice(&bytes[i..]);
+        if let Some(n) = crate::strings::string_stop(block) { return i + n; }
+        i += 32;
+    }
+    while i < bytes.len() && !crate::strings::must_escape(bytes[i]) { i += 1; }
+    i
+}
+
+#[total]
+#[inline(never)]
+pub(crate) fn run(bytes: &[u8]) -> (usize, Option<&str>)
+    ensures fits { result.0 ≤ length bytes.now }
+    ensures exact {
+        let raw = take result.0 bytes.now in
+        elim result.1 [
+          Some text ↦ (text.now ≡ raw) × IsUtf8 raw
+        | None ↦ ¬ (IsUtf8 raw)
+        ]
+    }
+{
+    let used = bulk(bytes);
+    let end = used + find_end(&bytes[used..]);
+    (end, read(&bytes[..end], used))
 }
 
 #[cfg(test)]

@@ -25,6 +25,9 @@ from RattleGenerated.Prelude use Bool, List, [], refl, ℕ, ◌∷◌, ◌≡◌
 
 from Rattle.core.specs.Text.Utf8 use IsUtf8
 from Rattle.core.specs.Lemmas.Text.Utf8 use utf8_append
+from native.List use take-take
+from native.Nat use min-eq_left
+from Rattle.rason.crate.needs use utf8-run-read-requires-clause-valid-goal
 from native.List use take-add, take-append-drop
 from Rattle.rason.specs.Strings use needs_escape
 from RattleGenerated.Prelude use ◌++◌
@@ -165,9 +168,17 @@ join xs i front back = subst IsUtf8 (take-append-drop i xs) (utf8_append front b
 
 pub utf8-read-from_utf8_unchecked-requires {𝓁} : utf8-read-from_utf8_unchecked-requires-goal {𝓁}
 utf8-read-from_utf8_unchecked-requires known =
-    join known.args.bytes.now known.bulk-used.result known.bulk-used.ensures.sound (grind_qf)
+    join known.args.bytes.now known.args.used known.requires.valid (grind_qf)
 
 pub utf8-read-returns-then-is_ok {𝓁} : utf8-read-returns-then-is_ok-goal {𝓁}
 utf8-read-returns-then-is_ok known =
     (known.from_utf8_unchecked.ensures.value,
-     join known.args.bytes.now known.bulk-used.result known.bulk-used.ensures.sound (grind_qf))
+     join known.args.bytes.now known.args.used known.requires.valid (grind_qf))
+
+pub utf8-run-read-requires-clause-valid {𝓁} : utf8-run-read-requires-clause-valid-goal {𝓁}
+utf8-run-read-requires-clause-valid known =
+    let i = known.bulk-used.result in
+    let end = known.end.result in
+    let fits : i ≤ end = omega only known.end.is in
+    grind_qf only (known.index-2.ensures.value, take-take i end known.args.bytes.now, min-eq_left fits,
+        known.bulk-used.ensures.sound)
