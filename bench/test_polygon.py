@@ -5,7 +5,9 @@ import unittest
 from unittest.mock import patch
 
 import polygon
-from check_floats import distant_midpoints, fixed_pair, integer_ties, precision_reference, whole_midpoints, whole_residues
+from check_floats import (
+    distant_midpoints, fixed_pair, integer_ties, normalization_edges, precision_reference, whole_midpoints, whole_residues,
+)
 from peers import coordinate_cases, coordinate_drivers, dom
 from report import audit, fixtures
 from run import measure
@@ -30,6 +32,19 @@ class PolygonTest(unittest.TestCase):
                 b'[[0.0,-0.0]],[[0.50000000000000005551,-0.50000000000000005552]]]}}]}')
         self.assertEqual(precision_reference(data), struct.pack(
             "<4Q", 0, 1 << 63, 0x3fe0000000000000, 0xbfe0000000000001))
+
+    def test_normalization_edges_cover_both_sides_of_each_shift(self):
+        seen = set()
+        for text, bits in normalization_edges():
+            data = polygon_bytes(text[1:-1].split(","))
+            self.assertEqual(polygon.reference(data), bits)
+            whole, fraction = text[1:].split(",")[0].split(".")
+            digits = whole.lstrip("0") + fraction
+            prefix, tail = int(digits[:19]), digits[19:]
+            self.assertIn(len(tail), (1, 33))
+            self.assertIn(set(tail), ({"0"}, {"9"}))
+            seen.add(prefix)
+        self.assertEqual(seen, {(1 << e) + d for e in range(59, 64) for d in (-1, 0, 1)})
 
     def test_integer_ties_match_round_to_nearest_even(self):
         cases = list(integer_ties())

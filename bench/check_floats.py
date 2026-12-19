@@ -126,6 +126,19 @@ def whole_residues():
                 yield fixed_pair(whole * 1000 + fraction, 3)
 
 
+def normalization_edges():
+    # Move between normalization shifts, including the four-shift cutoff
+    # at 2**59. The first discarded digit is either zero or nine.
+    for power in range(59, 64):
+        for places in range(19 if power == 59 else 1, 20):
+            for delta in (-1, 0, 1):
+                prefix = (1 << power) + delta
+                for extra in (1, 33):
+                    scale = 10 ** extra
+                    for suffix in (0, scale - 1):
+                        yield fixed_pair(prefix * scale + suffix, places + extra)
+
+
 def midpoint_pairs(rng, places):
     # An odd 54-bit n times 2**-shift is an exact binary64 midpoint.
     # Keep both neighboring decimal coefficients below 10**19.
@@ -197,6 +210,7 @@ def main():
     check_positions(integer_ties(), "signed integer midpoint neighbors")
     check_positions(whole_midpoints(), "signed midpoint neighbors with 19 whole digits")
     check_positions(whole_residues(), "signed values across all 19-digit integer remainders")
+    check_positions(normalization_edges(), "signed suffixes across normalization shifts")
     check_positions(fixed_positions(), "signed fixed-point values")
     if args.stress:
         check_positions(distant_midpoints(), "signed midpoint neighbors at scale 2048")
