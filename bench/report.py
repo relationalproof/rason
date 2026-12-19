@@ -8,12 +8,15 @@ from pathlib import Path
 import random
 from statistics import median
 
+from documents import inputs
 from run import arrays, trees
 
 
 def fixtures(settings):
     seed = settings["seed"]
     mode = settings["only"]
+    if mode == "documents":
+        yield from inputs(seed)
     if mode in (None, "bytes"):
         for name, data, _ in arrays(random.Random(seed)):
             yield "bytes/" + name, data
@@ -34,6 +37,10 @@ def audit(report):
         if len(data) != case["input_bytes"] or hashlib.sha256(data).hexdigest() != case["sha256"]:
             raise ValueError(f"{name} input does not match this checkout")
         expected = {"rason", "serde", "go"}
+        if settings["only"] == "documents":
+            expected.add("document")
+            if settings["before"]:
+                expected.add("before")
         if name.startswith("bytes/"):
             expected.update(("scalar", "rust_simd"))
         if set(case["measurements"]) != expected:
@@ -60,9 +67,20 @@ def audit(report):
             raise ValueError("digit input mismatch between modes")
 
 
+def comparison(case, engine, reference):
+    rows = case["measurements"]
+    baseline, candidate = rows[reference], rows[engine]
+    ratio = baseline["ns_doc"] / candidate["ns_doc"]
+    pairs = [(b / baseline["iterations"]) / (c / candidate["iterations"])
+             for b, c in zip(baseline["ns"], candidate["ns"])]
+    return ratio, pairs
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reports", nargs="+", type=Path)
+    parser.add_argument("--engine", choices=("rason", "document"), default="rason")
+    parser.add_argument("--reference", choices=("serde", "go", "before", "rason"), default="serde")
     args = parser.parse_args()
     reports = [json.loads(path.read_text()) for path in args.reports]
     for report in reports:
@@ -70,12 +88,17 @@ def main():
     cases = reports[0]["cases"]
     if any(item["cases"].keys() != cases.keys() for item in reports):
         parser.error("choose reports with the same cases")
+    for report in reports:
+        for row in report["cases"].values():
+            if not {args.engine, args.reference} <= row["measurements"].keys():
+                parser.error("the requested pair must be available for every case")
+    print(f"Throughput of {args.engine} relative to {args.reference}")
     labels = [f"seed {item['settings']['seed']}" for item in reports]
     print(f"{'case':22}", *(f"{label:>10}" for label in labels), "    pair min     median        max   ≥10x")
     for name in cases:
-        rows = [item["cases"][name] for item in reports]
-        ratios = [f"{row['speedup']:9.2f}x" for row in rows]
-        pairs = [p for row in rows for p in row["paired_speedups"]]
+        rows = [comparison(item["cases"][name], args.engine, args.reference) for item in reports]
+        ratios = [f"{ratio:9.2f}x" for ratio, _ in rows]
+        pairs = [p for _, samples in rows for p in samples]
         hits = sum(p >= 10 for p in pairs)
         print(f"{name:22}", *ratios, f"{min(pairs):11.2f}x {median(pairs):9.2f}x"
               f" {max(pairs):9.2f}x {hits:3}/{len(pairs)}")
