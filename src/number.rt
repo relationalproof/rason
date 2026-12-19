@@ -112,11 +112,9 @@ fn digits(block: u8x32) -> usize
     (!valid).first_set().unwrap_or(32)
 }
 
-// Probe one block in the common path. Only the tail loop repeats the
-// probe so that long digit runs keep their SIMD throughput.
 #[inline(always)]
 #[total]
-fn extend(bytes: &[u8], start: usize, state: State, repeat: bool) -> usize
+fn extend(bytes: &[u8], start: usize, state: State) -> usize
     requires bound { start ≤ length bytes.now }
     requires prefix { specs.run Start (take start bytes.now) ≡ state }
     requires suffix { specs.run state (drop start bytes.now) ≡ specs.run Start bytes.now }
@@ -130,8 +128,12 @@ fn extend(bytes: &[u8], start: usize, state: State, repeat: bool) -> usize
         let mut full = true;
         while full && bytes.len() - i >= 32 {
             let n = digits(u8x32::from_slice(&bytes[i..]));
-            i += n;
-            full = repeat && n == 32;
+            if n == 32 {
+                i += 32;
+            } else {
+                i += n;
+                full = false;
+            }
         }
     }
     i
@@ -157,7 +159,7 @@ fn integer(bytes: &[u8]) -> Option<(State, usize)>
     let state = step(Minus, bytes[i]);
     if let Invalid = state { return None; }
     i += 1;
-    i = extend(bytes, i, state, false);
+    i = extend(bytes, i, state);
     Some((state, i))
 }
 
@@ -178,7 +180,7 @@ pub(crate) fn scan(bytes: &[u8]) -> Option<usize>
         state = step(Dot, bytes[i]);
         if let Invalid = state { return None; }
         i += 1;
-        i = extend(bytes, i, state, false);
+        i = extend(bytes, i, state);
     }
     if i < bytes.len() && matches!(bytes[i], b',' | b']' | b'}') { return Some(i); }
     finish(bytes, i, state)
@@ -204,7 +206,7 @@ fn finish(bytes: &[u8], start: usize, initial: State) -> Option<usize>
         if let Invalid = next { break; }
         state = next;
         i += 1;
-        i = extend(bytes, i, state, true);
+        i = extend(bytes, i, state);
     }
     if accepts(state) { Some(i) } else { None }
 }
