@@ -1,0 +1,22 @@
+use crate::{Value, parse};
+
+#[test]
+fn one_document() {
+    assert!(matches!(parse(b" \r\n true\t"), Some(Value::Bool(true))));
+    assert!(matches!(parse(b"null"), Some(Value::Null)));
+    assert!(parse(b"null false").is_none());
+    assert!(parse(b"").is_none());
+    assert!(parse(b"[1,]").is_none());
+    assert!(parse(b"{\"a\":}").is_none());
+}
+
+#[test]
+fn unicode() {
+    match parse(b"\"\\uD83D\\uDE80\"") {
+        Some(Value::Text(s)) => assert!(s.as_str() == "🚀"),
+        _ => panic!(),
+    }
+    assert!(parse(b"\"\\uD800\"").is_none());
+    assert!(parse(b"\"\\uDFFF\"").is_none());
+    assert!(parse(b"\"\xff\"").is_none());
+}
