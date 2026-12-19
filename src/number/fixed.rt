@@ -1,11 +1,11 @@
 //! Fixed-point numbers for direct binary64 decoding.
 use super::{State, step};
-use std::simd::prelude::{i8x8, i8x32, u8x8, u8x32, u32x8, SimdPartialOrd, SimdUint};
+use std::simd::prelude::{i8x8, i8x32, mask8x8, u8x8, u8x32, u32x8, SimdPartialOrd, SimdUint};
 use State::{Integer, Minus, Invalid, Fraction};
 ghost { from Rattle.rason.types use Start, Dot, Fraction, Integer };
 ghost { from native.List use get_or };
 ghost { from Prim.Native.Nat use ◌%◌ };
-ghost { from Rattle.core.specs.Numbers.Simd use any, leading_unset };
+ghost { from Rattle.core.specs.Numbers.Simd use any, bools, leading_unset };
 ghost { from std.List use map };
 ghost { from native.Bool use ltb };
 
@@ -660,9 +660,11 @@ fn paired(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
         × (specs.coefficient 0 xs ≡ n)
     }
 {
-    let upper = eight(u8x8::from_slice(&bytes[start..]))?;
-    let lower = tail(u8x8::from_slice(&bytes[start + 8..]), width - 8)?;
-    Some((value * 100_000_000 + upper) * lower.1 + lower.0)
+    let upper = group(u8x8::from_slice(&bytes[start..]), 8);
+    let lower = group(u8x8::from_slice(&bytes[start + 8..]), width - 8);
+    if (upper.2 | lower.2).any() { return None; }
+    prove! { (any (bools upper.2) ≡ false) × (any (bools lower.2) ≡ false) };
+    Some((value * 100_000_000 + upper.0) * lower.1 + lower.0)
 }
 
 // Append one fractional digit after the point or a complete group.
@@ -745,6 +747,35 @@ const POWERS: &[u32; 16] = &[
     100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10, 1, 0, 0, 0, 0, 0, 0, 0,
 ];
 
+// Compute the weighted digits and keep the validation mask in SIMD
+// lanes. The numeric fields are usable only after checking the mask.
+#[inline(always)]
+#[total]
+fn group(block: u8x8, width: usize) -> (u64, u64, mask8x8)
+    requires width { (0 < width) × (width ≤ 8) }
+    ensures lanes { length (bools result.2) ≡ 8 }
+    ensures complete {
+        ((i : ℕ) → i < width → specs.digit (get_or block i 0) ≡ true) → any (bools result.2) ≡ false
+    }
+    ensures sound {
+        any (bools result.2) ≡ false →
+        (result.0 < result.1) × (result.1 ≡ 10 ^ width) × (result.1 ≤ 100000000)
+        × ((p : ℕ) → specs.run (cond (eqb p 0) Dot Fraction) (take width block) ≡ Fraction)
+        × ((p : ℕ) → specs.after_point (p + 1) (take width block) ≡ p + width + 1)
+        × ((v : ℕ) → specs.coefficient v (take width block) ≡ v * result.1 + result.0)
+    }
+{
+    let offset = 8 - width;
+    let digits = block - u8x8::splat(b'0');
+    // Bias ASCII digits to -128..=-119 for one signed comparison.
+    let shifted = block + u8x8::splat(128 - b'0');
+    let limits = i8x8::from_slice(&LIMITS[offset..]);
+    let bad = shifted.cast_signed().simd_gt(limits);
+    let weights = u32x8::from_slice(&POWERS[offset + 1..]);
+    let value = (digits.cast::<u32>() * weights).reduce_sum();
+    (value as u64, POWERS[offset] as u64, bad)
+}
+
 #[inline(always)]
 #[total]
 fn tail(block: u8x8, width: usize) -> Option<(u64, u64)>
@@ -760,15 +791,9 @@ fn tail(block: u8x8, width: usize) -> Option<(u64, u64)>
         × ((v : ℕ) → specs.coefficient v (take width block) ≡ v * d.1 + d.0)
     }
 {
-    let offset = 8 - width;
-    let digits = block - u8x8::splat(b'0');
-    // Bias ASCII digits to -128..=-119 for one signed comparison.
-    let shifted = block + u8x8::splat(128 - b'0');
-    let limits = i8x8::from_slice(&LIMITS[offset..]);
-    if shifted.cast_signed().simd_gt(limits).any() { return None; }
-    let weights = u32x8::from_slice(&POWERS[offset + 1..]);
-    let value = (digits.cast::<u32>() * weights).reduce_sum();
-    Some((value as u64, POWERS[offset] as u64))
+    let digits = group(block, width);
+    if digits.2.any() { return None; }
+    Some((digits.0, digits.1))
 }
 
 #[cfg(test)]
