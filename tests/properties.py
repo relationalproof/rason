@@ -7,6 +7,9 @@ import re
 
 from interop import decode, round_trip, run
 
+# Integer SIMD starts after four digits. Fraction and exponent SIMD start
+# after one. Cover both sides of each transition through three full blocks.
+NUMBER_WIDTHS = (*range(1, 6), *range(30, 38), *range(63, 70), *range(96, 102), 256, 4096)
 NUMBER = re.compile(rb"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
 
 
@@ -33,9 +36,9 @@ def number_boundaries():
     # Leave unread data after each token so even a short final run can use
     # the SIMD path. Separately check the same token right at EOF.
     cases = 0
-    for n in (1, 30, 31, 32, 33, 34, 63, 64, 65, 66, 96, 97, 256, 4096):
+    for n in NUMBER_WIDTHS:
         digits = b"7" * n
-        for token in (digits, b"-0." + digits, b"1E-" + digits,
+        for token in (digits, b"-" + digits + b".7", b"-0." + digits, b"1E-" + digits,
                       digits + b".1e+0", digits + b"e", digits + b".",
                       b"0" + digits, b"1.0" + digits + b"E+",
                       digits + b"\xff", b"1e-" + digits + b".0"):

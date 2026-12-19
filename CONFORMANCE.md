@@ -154,7 +154,7 @@ Run `./test.sh` from this repository.
    escaped aliases, defaults, duplicate detection and serialization.
    Bazel runs the tests and builds the library and CLI with proofs enabled.
 2. [Generated cases](tests/properties.py) compare 1,260 distinct number strings
-   to an independent regular expression. Another 280 documents check number
+   to an independent regular expression. Another 616 documents check number
    boundaries at EOF and inside arrays through 4,096 digits. Four layouts
    of a nested tree and 784 truncations or delimiter mutations check
    container transitions against Python. Other cases exercise ASCII
