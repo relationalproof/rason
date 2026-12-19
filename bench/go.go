@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,6 +16,18 @@ func check(err error) {
 	if err != nil {
 		os.Exit(1)
 	}
+}
+
+// Preserve numeric spelling for API documents with IDs beyond binary64.
+func exact(input []byte) any {
+	d := json.NewDecoder(bytes.NewReader(input))
+	d.UseNumber()
+	var v any
+	check(d.Decode(&v))
+	if err := d.Decode(new(any)); err != io.EOF {
+		os.Exit(1)
+	}
+	return v
 }
 
 func main() {
@@ -40,6 +53,16 @@ func main() {
 			var result []byte
 			check(json.Unmarshal(input, &result))
 			runtime.KeepAlive(result)
+		}
+	case "exact":
+		warm := exact(input)
+		if count == 0 {
+			check(json.NewEncoder(os.Stdout).Encode(warm))
+			return
+		}
+		start = time.Now()
+		for range count {
+			runtime.KeepAlive(exact(input))
 		}
 	case "parse", "write":
 		var tree any
