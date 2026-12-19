@@ -165,6 +165,25 @@ impl<'a> Sink<'a> for Discard {
     fn close(&mut self, _index: usize, _object: bool) -> Result<(), Error> { Ok(()) }
 }
 
+/// Return a borrowed numeric spelling and the offset immediately after it.
+#[inline(always)]
+#[total]
+fn number_at(input: &[u8], pos: usize) -> Result<(&str, usize), Error>
+    ensures extent {
+        (p : _) → result ≡ Ok p →
+        (pos < p.1) × (p.1 ≤ length input.now) × (p.1 ≡ pos + length p.0.now)
+    }
+    ensures exact {
+        (p : _) → result ≡ Ok p →
+        (p.0.now ≡ take (length p.0.now) (drop pos input.now)) × (specs.valid_number p.0.now ≡ true)
+    }
+{
+    if pos >= input.len() { return Err(Error::Syntax(pos)); }
+    let rest = &input[pos..];
+    let n = number::scan(rest).ok_or(Error::Syntax(pos))?;
+    Ok((number::spelling(&rest[..n]), pos + n))
+}
+
 impl<'a> Parser<'a> {
     pub(super) fn discard(&mut self, depth: u8) -> Result<(), Error> {
         let mut sink = Discard;
@@ -182,12 +201,9 @@ impl<'a> Parser<'a> {
             b'f' => { self.literal(b"false")?; Node::Bool(false) }
             b'"' => doc.string(self).ok_or(Error::Syntax(self.pos))?,
             b'-' | b'0'..=b'9' => {
-                if self.pos >= self.input.len() { return Err(Error::Syntax(self.pos)); }
-                let rest = &self.input[self.pos..];
-                let n = number::scan(rest).ok_or(Error::Syntax(self.pos))?;
-                self.pos += n;
-                let text = number::spelling(&rest[..n]);
-                Node::Number(text)
+                let (token, end) = number_at(self.input, self.pos)?;
+                self.pos = end;
+                Node::Number(token)
             }
             b'[' => return self.index_array(doc, depth),
             b'{' => return self.index_object(doc, depth),
