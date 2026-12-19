@@ -44,6 +44,11 @@ def run(data, *, pretty=False, reject=False):
             f"expected status {expected}, got {proc.returncode}, "
             f"stdout={proc.stdout[:120]!r}, stderr={proc.stderr[:120]!r}"
         )
+    if not pretty:
+        indexed = subprocess.run([CLI, "--document"], input=data, capture_output=True, timeout=5)
+        if (indexed.returncode, indexed.stdout, indexed.stderr) != (proc.returncode, proc.stdout, proc.stderr):
+            raise AssertionError(f"document mismatch for {data[:120]!r}: "
+                                 f"{proc.stderr[:100]!r} vs {indexed.stderr[:100]!r}")
     return proc.stdout
 
 
