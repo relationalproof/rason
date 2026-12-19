@@ -69,12 +69,16 @@ functional contracts go further.
   of the retained prefix.
   The [lookahead proof](proofs/Boundary.antt) identifies the first byte
   outside `'-'..='9'` across 32 lanes, or proves that none was found.
-  The reader tries a second block only if the first has no boundary
-  and at least 64 bytes are available. The [same proof](proofs/Boundary.antt)
-  also checks that setting the ASCII case bit recognizes exactly the two
-  exponent markers. The lookahead range includes punctuation.
-  Only validated digits advance the coefficient. A successful tail reaching the boundary can return early
-  because the caller has already excluded exponent markers there.
+  A boundary within the first window caps the input to the extended
+  reader. Its [prefix proof](proofs/Lib.antt) transfers validity from
+  that slice to the original input. If no boundary is found, the reader
+  checks the retained prefix and scans for the first non-digit.
+  The [same proof](proofs/Boundary.antt) also checks that setting
+  the ASCII case bit recognizes exactly the two exponent markers.
+  The lookahead range includes punctuation.
+  Only validated digits advance the coefficient. A successful tail
+  reaching the boundary can return early because the caller has
+  already excluded exponent markers there.
   The [SIMD proof](proofs/Tail.antt) checks each width `w` from 1 to 8
   against the actual validation and weight tables. Every valid prefix
   passes. A successful reduction consumes exactly `w` decimal digits,
@@ -95,11 +99,16 @@ functional contracts go further.
   `h + 2`. The rounding helper only returns a significand when that open
   interval fits between consecutive midpoints. Otherwise the decoder
   restarts at the original cursor with `number_at` and `finite`.
-  For longer fractions, a [loop proof](proofs/Lib.antt) checks that
-  appending `k` digits to a retained coefficient `a` yields a coefficient
+  For longer fractions, the reader reuses the verified
+  [SIMD digit scanner](proofs/Digits.antt). A [proof by induction](proofs/FractionRun.antt)
+  covers all complete windows. The [scalar loop proof](proofs/Lib.antt)
+  extends the same invariant through the last partial window. Appending
+  `k` digits to a retained coefficient `a` yields a coefficient
   in `[a × 10^k, (a + 1) × 10^k)`, increases the fractional scale by
   `k` places and leaves the number automaton in its fraction state.
-  The reader requires identical binary64 bits at both endpoints.
+  The suffix ends at the slice boundary or a non-digit. The reader
+  defers exponents and requires identical binary64 bits at both
+  endpoints whenever any fractional digits were discarded.
   The final bit assembly, rounding of the endpoints, sign application,
   path selection and cursor update are tested. The optimized reader
   has no end-to-end equivalence proof against `float_of`. [Bitwise checks](bench/check_floats.py)
@@ -108,7 +117,11 @@ functional contracts go further.
   The stress run adds 1.5 million signed decimals near midpoints and
   checks both readers and the timing reference against the integer oracle
   on all 1,081,344 components in the two precision sweeps and 589,824
-  components in the [sign-order sweeps](bench/COMPACT.md). The
+  components in the [sign-order sweeps](bench/COMPACT.md). It also checks
+  240 signed neighbors of exact midpoints at 2048 fractional places,
+  including subnormal inputs. With `--peers --stress`, all seven
+  drivers are checked against integer rounding on 201,224 components
+  in the [long fraction sweeps](bench/SUFFIXES.md). The
   [native tests](src/typed_tests.rt) mix positive and negative zeros
   across both SIMD boundaries and try every byte before a negative
   number after a comma.

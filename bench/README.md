@@ -1,5 +1,11 @@
 # Rason benchmarks
 
+The [fraction suffix study](SUFFIXES.md) compares two versions of the
+SIMD digit scan with the previous reader and five other libraries.
+Use `--suffixes` with `scans.py` for revision comparisons or `peers.py`
+for all seven polygon readers. `counters.py --suffixes --rotate` uses
+the same generated documents for independent CPU measurements.
+
 The [sign-order study](COMPACT.md) measures the effect of grouping,
 alternating or shuffling minus signs while holding the number of signs,
 input length and magnitudes fixed. Use `--signs` with either `scans.py`

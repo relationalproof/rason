@@ -114,6 +114,15 @@ End-to-end parsing and writing are covered by tests.
 
 ### Direct polygon decoding
 
+The [latest polygon benchmark](bench/SUFFIXES.md) measured Rason
+Direct at **2,243–2,563 MB/s** on two Canada files. For decoding
+111,126 binary64 coordinates to a flat vector, this was **2.57–3.83×**
+the throughput of serde_json and **1.29–1.47×** that of simdjson
+On-Demand. Each file was measured twice with seven drivers in
+rotating order on a shared Ryzen AI MAX+ 395.
+
+#### Earlier throughput measurements
+
 The [sign-order benchmarks](bench/COMPACT.md) measure Rason `b4162a2`
 on a shared Ryzen AI MAX+ 395. The task is to decode a complete JSON
 document with a known schema and collect 111,126 binary64 coordinates.
