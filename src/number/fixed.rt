@@ -141,7 +141,8 @@ fn product(normalized: u64, places: usize) -> (u64, u64)
 #[inline(always)]
 #[total]
 fn rounded_integer(normalized: u64) -> u64
-    ensures fits { result ≤ 2 ^ 53 }
+    requires full { 2 ^ 63 ≤ normalized }
+    ensures fits { (2 ^ 52 ≤ result) × (result ≤ 2 ^ 53) }
     ensures nearest {
         (result * 2048 ≤ normalized + 1024)
         × (normalized + 1024 ≤ (result + 1) * 2048)

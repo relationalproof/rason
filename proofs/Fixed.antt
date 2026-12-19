@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget, ◌⊎◌
 mod Fixed {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.rason.crate.contracts {𝓁} as contracts
 use Rattle.rason.crate.needs {𝓁} as needs
-from Prim.Native.Nat use log2, suc, zero, ℕ, ◌*◌, ◌<◌, ◌-◌, ◌+◌, ◌/◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use ◌%◌, log2, suc, zero, ℕ, ◌*◌, ◌<◌, ◌-◌, ◌+◌, ◌/◌, ◌^◌, ◌≤◌
 from native.List use get_elem?
 from native.Bits use bit_and-two-pow-sub-one, log2_self-le, lt-log2_self, two-pow-pos
 from native.Bool use eqb, leb, ltb
@@ -50,19 +50,30 @@ number-fixed-rounded-returns-clause-interval it m ok =
 
 -- Normalizing the coefficient brings its highest bit to bit 63 without
 -- discarding any digit in the shift.
-pub number-fixed-magnitude-product-high-requires-clause-full :
-    needs.number-fixed-magnitude-product-high-requires-clause-full-goal
-number-fixed-magnitude-product-high-requires-clause-full it =
-    let n = it.args.value in
-    let z = it.leading_zeros-zeros.result in
-    let positive : 0 < n = omega only it.if-value-eq0.is in
-    let size = it.leading_zeros-zeros.ensures.value.above_one positive in
+normalized_top : (n z : ℕ) → 0 < n → log2 n + 1 + z ≡ 64 →
+    2 ^ 63 ≤ (n * 2 ^ z) % (2 ^ 64)
+normalized_top n z positive size =
     let lo : log2 n + z ≡ 63 = omega only size in
     let hi : suc (log2 n) + z ≡ 64 = omega only size in
     let a = rw lo at (pow-add 2 (log2 n) z) in
     let b = rw hi at (pow-add 2 (suc (log2 n)) z) in
-    omega only (it.normalized.is, a, b, mul-le-mul_right (2 ^ z) (log2_self-le n positive),
+    omega only (a, b, mul-le-mul_right (2 ^ z) (log2_self-le n positive),
         mul-lt-mul_of_pos_right (lt-log2_self n) (two-pow-pos z))
+
+pub number-fixed-magnitude-product-high-requires-clause-full :
+    needs.number-fixed-magnitude-product-high-requires-clause-full-goal
+number-fixed-magnitude-product-high-requires-clause-full it =
+    let positive : 0 < it.args.value = omega only it.if-value-eq0.is in
+    let zeros = it.leading_zeros-zeros in
+    grind_qf only (it.normalized.is, normalized_top it.args.value zeros.result positive
+        (zeros.ensures.value.above_one positive))
+
+pub number-fixed-large_integer-rounded_integer-significand-requires-clause-full :
+    needs.number-fixed-large_integer-rounded_integer-significand-requires-clause-full-goal
+number-fixed-large_integer-rounded_integer-significand-requires-clause-full it =
+    let positive : 0 < it.args.value = omega only it.requires in
+    let zeros = it.leading_zeros-zeros in
+    normalized_top it.args.value zeros.result positive (zeros.ensures.value.above_one positive)
 
 -- Truncating the reciprocal and then the product costs strictly less
 -- than two units of the high word. Nonzero decimal scales make the
