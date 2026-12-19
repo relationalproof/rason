@@ -3,6 +3,8 @@ mod coordinates;
 mod github;
 #[cfg(feature = "peers")]
 mod peers;
+#[cfg(feature = "peers")]
+mod polygon;
 use serde_json::{Value, from_slice, to_vec};
 use std::hint::black_box;
 use std::io::{self, Read, Write};
@@ -57,7 +59,8 @@ fn main() {
             }
         }
         #[cfg(feature = "peers")]
-        "coordinates" | "simd-coordinates" | "sonic-coordinates" => {
+        "coordinates" | "simd-coordinates" | "sonic-coordinates" | "polygon" | "sonic-polygon"
+        | "simd-polygon" => {
             return coordinates::run(&mode, input, count);
         }
         #[cfg(feature = "peers")]

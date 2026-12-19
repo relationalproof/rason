@@ -1,4 +1,5 @@
-//! Parse an entire DOM and return a contiguous vector of polygon components.
+//! Extract polygon components through the DOM or a typed sequence visitor.
+use crate::polygon::Collection;
 use std::hint::black_box;
 use std::io::{self, Write};
 use std::time::Instant;
@@ -38,6 +39,22 @@ fn measure(mut read: impl FnMut() -> Vec<f64>, count: usize) {
 
 pub fn run(mode: &str, data: &[u8], count: usize) {
     match mode {
+        "polygon" => measure(
+            || {
+                serde_json::from_slice::<Collection>(black_box(data))
+                    .unwrap()
+                    .components()
+            },
+            count,
+        ),
+        "sonic-polygon" => measure(
+            || {
+                sonic_rs::from_slice::<Collection>(black_box(data))
+                    .unwrap()
+                    .components()
+            },
+            count,
+        ),
         "coordinates" => measure(
             || {
                 let root: serde_json::Value = serde_json::from_slice(black_box(data)).unwrap();
@@ -53,13 +70,21 @@ pub fn run(mode: &str, data: &[u8], count: usize) {
             },
             count,
         ),
-        "simd-coordinates" => {
+        "simd-coordinates" | "simd-polygon" => {
             use simd_json::prelude::*;
             let mut input = data.to_vec();
             let mut buffers = simd_json::Buffers::new(data.len());
             measure(
                 || {
                     input.copy_from_slice(black_box(data));
+                    if mode == "simd-polygon" {
+                        return simd_json::serde::from_slice_with_buffers::<Collection>(
+                            &mut input,
+                            &mut buffers,
+                        )
+                        .unwrap()
+                        .components();
+                    }
                     let root =
                         simd_json::to_owned_value_with_buffers(&mut input, &mut buffers).unwrap();
                     collect_polygon!(root, cast_f64)
