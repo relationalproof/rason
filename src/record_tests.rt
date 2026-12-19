@@ -102,3 +102,27 @@ fn derived_writer_prevents_silent_field_loss() {
     let bad = Collision { id: 1, other: 2 };
     assert!(crate::typed::to_vec(&bad).is_err());
 }
+
+#[derive(Drop, crate::Decode, crate::Serialize)]
+struct Revision {
+    #[json_name("rev")]
+    #[json_default(Some(7))]
+    revision: Option<u64>,
+}
+
+#[derive(Drop, crate::Decode)]
+struct Required {
+    revision: Option<u64>,
+}
+
+#[test]
+fn derived_single_field_defaults_only_for_absent_keys() {
+    let missing = from_slice::<Revision>(b"{}").unwrap();
+    assert!(crate::typed::to_string(&missing).unwrap().as_str() == r#"{"rev":7}"#);
+    let null = from_slice::<Revision>(br#"{"rev":null}"#).unwrap();
+    assert!(null.revision.is_none());
+    let present = from_slice::<Revision>(br#"{"r\u0065v":0}"#).unwrap();
+    assert!(present.revision == Some(0));
+    assert!(from_slice::<Required>(b"{}").is_err());
+    assert!(from_slice::<Required>(br#"{"revision":null}"#).unwrap().revision.is_none());
+}
