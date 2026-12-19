@@ -425,6 +425,28 @@ fn direct_fraction_preserves_each_tail_width_and_delimiter() {
 }
 
 #[test]
+fn direct_fraction_capacity_across_two_blocks() {
+    // With room for nineteen digits, 999 can take two full blocks
+    // and 99999999999 can take one. Cross each limit by one.
+    for integer in ["0", "999", "1000", "99999999999", "100000000000"] {
+        for digit in ['0', '9'] {
+            let mut text = format!("{}.", integer);
+            for _ in 0..18 {
+                text.push(digit);
+                let bits = crate::Number::from_str(text.as_str()).unwrap().as_f64().unwrap().to_bits();
+                for padding in ["", "                                "] {
+                    let data = format!("[{},-{}]{}", text, text, padding);
+                    let pair = crate::direct::from_slice::<Vec<f64>>(data.as_bytes()).unwrap();
+                    assert!(pair.len() == 2);
+                    assert!(pair[0].to_bits() == bits);
+                    assert!(pair[1].to_bits() == (bits | 0x8000000000000000));
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn direct_fraction_stops_at_damaged_lane() {
     for bad in ["0.123/", "0.12.4", "0.1234e-", "1.23456789/", "1.234567890-",
                 "1.2345678901.", "1.23456789012/", "1.234567890123e+", "0.1234567/",
