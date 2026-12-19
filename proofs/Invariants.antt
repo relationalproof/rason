@@ -5,7 +5,7 @@ from Rattle.rason.crate.given use utf8-find_end-given, utf8-bulk-given, parser-a
 from Rattle.rason.specs use decimal, run
 from Rattle.rason.specs.Utf8 use Tail
 from Rattle.core.specs.Text.Str use is_utf8
-from Rattle.rason.specs.Strings use plain, needs_escape
+from Rattle.rason.specs.Strings use plain, needs_escape, run_length
 from Rattle.core.specs.Numbers.Simd use any
 from std.List use map
 from Rattle.rason.types use Start, Integer, ZeroInt
@@ -61,8 +61,12 @@ utf8-bulk = record {
 
 abbrev pub utf8-find_end {𝓁} : utf8-find_end-given {𝓁, _}
 utf8-find_end = record {
-  loop-i = λ now. now.i ≤ length now.bytes.now;
+  loop-i = λ now.
+    (now.i ≤ length now.bytes.now)
+    × (run_length now.bytes.now ≡ now.i + run_length (drop now.i now.bytes.now));
   loop-i-measure = λ now. length now.bytes - now.i;
-  loop-i-2 = λ now. now.i ≤ length now.bytes.now;
+  loop-i-2 = λ now.
+    (now.i ≤ length now.bytes.now)
+    × (run_length now.bytes.now ≡ now.i + run_length (drop now.i now.bytes.now));
   loop-i-2-measure = λ now. length now.bytes - now.i;
 }

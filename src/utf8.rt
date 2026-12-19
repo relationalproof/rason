@@ -4,7 +4,7 @@ ghost { from Rattle.rason.specs.Utf8 use actual, expected, bad };
 ghost { from Rattle.core.specs.Numbers.Simd use any };
 ghost { from std.List use map, zip_with };
 ghost { from Rattle.core.specs.Text.Utf8 use IsUtf8 };
-ghost { from Rattle.rason.specs.Strings use needs_escape };
+ghost { from Rattle.rason.specs.Strings use needs_escape, run_length };
 
 const RADIX: u64 = 1u64 << 32;
 
@@ -96,7 +96,8 @@ fn read(bytes: &[u8], used: usize) -> Option<&str>
 // same end as the ordinary scanner so errors retain their byte offset.
 #[total]
 fn find_end(bytes: &[u8]) -> usize
-    ensures { result ≤ length bytes.now }
+    ensures fits { result ≤ length bytes.now }
+    ensures first { result ≡ run_length bytes.now }
 {
     let mut i = 0;
     while i < bytes.len() {
@@ -113,6 +114,7 @@ fn find_end(bytes: &[u8]) -> usize
 #[inline(never)]
 pub(crate) fn run(bytes: &[u8]) -> (usize, Option<&str>)
     ensures fits { result.0 ≤ length bytes.now }
+    ensures first { result.0 ≡ run_length bytes.now }
     ensures exact {
         let raw = take result.0 bytes.now in
         elim result.1 [

@@ -1,3 +1,5 @@
+from Rattle.core.specs.Numbers.Simd use leading_unset
+from std.List use map
 -- RFC 8259 §7. Values are Unicode code points, equal to bytes for ASCII.
 from RattleGenerated.Prelude use Bool, List, [], ◌∷◌, false, true, None, Option, Some, cond, eqb, ltb, ℕ, ◌||◌
 
@@ -22,3 +24,7 @@ stop_ascii b = needs_escape b || ltb 127 b
 abbrev pub plain : List ℕ → Bool
 plain [] = true
 plain (b ∷ xs) = cond (stop_ascii b) false (plain xs)
+
+-- Number of bytes before the first quote, backslash or unescaped control.
+abbrev pub run_length : List ℕ → ℕ
+run_length xs = leading_unset (map needs_escape xs)

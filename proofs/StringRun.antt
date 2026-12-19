@@ -1,0 +1,47 @@
+from RattleGenerated.Prelude use ThisTarget
+mod StringRun ⦃this_target : ThisTarget⦄ where
+from Rattle.rason.crate.needs use
+    utf8-find_end-returns-in-Some-clause-first-goal, utf8-find_end-loop-i-preserved-goal,
+    utf8-run-returns-clause-first-goal
+from Rattle.rason.specs.Strings use needs_escape, run_length
+from Rattle.core.specs.Numbers.Simd use any
+from Prim.Native.Nat use suc, zero
+from native.List use take, drop, drop-drop, length, length-drop
+from std.List use map
+from RattleGenerated.Prelude use List, ℕ, [], ◌∷◌, ◌≡◌, ◌≤◌, ◌+◌, cond
+
+-- A block either contains the first delimiter, or all its lanes can
+-- be skipped. The same rule applies to the validated UTF-8 prefix.
+split : (n : ℕ) (xs : List ℕ) → n ≤ length xs →
+    run_length xs ≡ cond (any (map needs_escape (take n xs)))
+        (run_length (take n xs)) (n + run_length (drop n xs))
+unfolding map
+split zero xs _ = grind_qf
+split (suc n) [] h = absurd (omega only h)
+split (suc n) (x ∷ xs) h = grind_qf only (split n xs (omega only h))
+
+pub utf8-find_end-returns-in-Some-clause-first {𝓁} : utf8-find_end-returns-in-Some-clause-first-goal {𝓁}
+utf8-find_end-returns-in-Some-clause-first known =
+    let xs = known.args.bytes.now in
+    let i = known.loop-i.i in
+    let fits : 32 ≤ length (drop i xs) =
+        omega only (length-drop i xs, known.if-len-lt32.is, known.len-2.ensures.value) in
+    grind_qf only (known.loop-i.invariant.1, split 32 (drop i xs) fits, known.in-Some.is,
+        known.index.ensures.value, known.from_slice-block.ensures.value, known.string_stop.ensures.first)
+
+pub utf8-find_end-loop-i-preserved {𝓁} : utf8-find_end-loop-i-preserved-goal {𝓁}
+utf8-find_end-loop-i-preserved known =
+    let xs = known.args.bytes.now in
+    let i = known.loop-i.i in
+    let fits : 32 ≤ length (drop i xs) =
+        omega only (length-drop i xs, known.if-len-lt32.is, known.len-2.ensures.value) in
+    grind_qf only (known.loop-i.invariant, split 32 (drop i xs) fits, known.in-None.is,
+        known.index.ensures.value, known.from_slice-block.ensures.value, known.string_stop.ensures.first,
+        known.i.is, drop-drop 32 i xs, known.if-len-lt32.is, known.len-2.ensures.value)
+
+pub utf8-run-returns-clause-first {𝓁} : utf8-run-returns-clause-first-goal {𝓁}
+utf8-run-returns-clause-first known =
+    let xs = known.args.bytes.now in
+    let i = known.bulk-used.result in
+    grind_qf only (split i xs known.bulk-used.ensures.fits, known.bulk-used.ensures.clean,
+        known.index.ensures.value, known.find_end.ensures.first, known.end.is)
