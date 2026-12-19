@@ -52,6 +52,42 @@ For example, the 4,096-digit input has only 64 numbers. Shorter tokens,
 many strings, and allocating containers leave less work for these
 optimizations to remove.
 
+## Six-library follow-up
+
+A single [follow-up run](results/scans-peers-42.json) used the same new
+Rason binary as the paired runs. All four external binary hashes match
+the [earlier suite](PEERS.md), including both Rust builds.
+The table gives median input MB/s for complete document construction.
+The first Rason column builds an owned tree, as does simd-json here.
+The [driver descriptions](PEERS.md#what-the-drivers-do) explain the
+ownership, scratch storage and conversion differences.
+
+| Input | Rason | Rason Document | serde_json | simdjson | sonic-rs | simd-json | Go |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| serde-canada | 772 | 1,925 | 333 | 1,769 | 1,583 | 579 | 92 |
+| serde-citm_catalog | 1,705 | 3,423 | 831 | 6,600 | 4,076 | 1,145 | 177 |
+| serde-twitter | 1,157 | 2,287 | 552 | 6,494 | 3,417 | 852 | 131 |
+| sonic-canada | 724 | 1,834 | 356 | 1,745 | 1,487 | 553 | 86 |
+| sonic-citm_catalog | 614 | 1,457 | 297 | 2,525 | 1,909 | 364 | 52 |
+| sonic-twitter | 945 | 2,215 | 446 | 5,182 | 3,212 | 636 | 99 |
+| cpp-twitter | 1,134 | 2,216 | 522 | 6,451 | 3,342 | 837 | 128 |
+
+The indexed document had the highest median on both Canada variants in
+this run. Rason retains validated number spellings. simdjson converts
+coordinates to doubles and reuses parser-owned storage. Applications that
+need doubles would pay an additional conversion cost in Rason. simdjson
+had the highest median on both CITM files and all three Twitter files.
+
+This is a cross-check with one full rotation, 10 samples per DOM driver,
+7 per owned Git Tree driver and 6 per borrowed Git Tree driver. It retained
+1,125 timings with 66 retries. Follow the [peer build instructions](PEERS.md#reproduce)
+and run these commands for all drivers and typed results.
+
+```sh
+python3 bench/peers.py --cpu 8 --max-busy 16 --cycles 1 --ms 30 --seed 42 --out build/scans-peers-42.json
+python3 bench/report.py --throughput build/scans-peers-42.json
+```
+
 ## What changed
 
 A cycle profile of the old indexed parser put about 37% of the Serde CITM

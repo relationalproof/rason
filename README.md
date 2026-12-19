@@ -115,25 +115,24 @@ separates indexed parsing from building an owned tree. Indexed Canada
 improved 2.12–2.20×. None of the seven upstream inputs reached 10×.
 Long decimal fractions and mixed padding exceeded 10× in stress tests.
 
-The earlier [six-library comparison](bench/PEERS.md) at `898b821` covers Canada, CITM Catalog
-and Twitter from four upstream benchmark suites, plus a typed Git Tree
-response with 929 entries. Each row uses identical bytes across drivers.
-The table shows median input MB/s for seed 42 on one logical CPU of a
-Ryzen AI MAX+ 395. Both runs and their raw samples are in the report.
+The [six-library follow-up](bench/SCANS.md#six-library-follow-up) covers
+Canada, CITM Catalog and Twitter from four upstream benchmark suites,
+plus a typed Git Tree response with 929 entries. The table shows median
+input MB/s in one run on one logical CPU of a Ryzen AI MAX+ 395.
 
-| Workload | Rason | serde_json | simdjson | sonic-rs | simd-json | Go |
-|---|---:|---:|---:|---:|---:|---:|
-| Canada DOM | 547 | 324 | 1,782 | 1,586 | 584 | 89 |
-| CITM DOM | 1,261 | 834 | 6,635 | 4,116 | 1,153 | 182 |
-| Twitter DOM | 1,143 | 550 | 6,555 | 3,463 | 861 | 136 |
-| Git Tree, owned | 3,189 | 1,053 | 2,685 | 1,570 | 1,642 | 539 |
-| Git Tree, borrowed | 3,541 | 1,488 | 5,425 | 2,443 | 2,149 | — |
+| Input | Rason | Rason Document | serde_json | simdjson | sonic-rs | simd-json | Go |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Canada | 772 | 1,925 | 333 | 1,769 | 1,583 | 579 | 92 |
+| CITM | 1,705 | 3,423 | 831 | 6,600 | 4,076 | 1,145 | 177 |
+| Twitter | 1,157 | 2,287 | 552 | 6,494 | 3,417 | 852 | 131 |
+| Git Tree, owned | 2,949 | — | 1,026 | 2,569 | 1,535 | 1,612 | 521 |
+| Git Tree, borrowed | 3,141 | — | 1,431 | 4,533 | 2,373 | 2,074 | — |
 
-The DOM rows use the Serde corpus and each library's native representation.
-Rason and simd-json use owned trees here. simdjson reuses parser-owned
-storage. The [full results](bench/PEERS.md#results) also include Rason's
-indexed document, simd-json's borrowed tree and in-place controls. The
-Git Tree rows measure decoding to structs, including all required fields.
+The first three rows use the Serde corpus. Rason's first column and
+simd-json build owned trees in those rows. Rason Document borrows
+unescaped strings and retains number spellings. simdjson uses parser-owned
+storage and converts coordinates to doubles. The Git Tree rows measure
+decoding to structs, including all required fields.
 
 The main simd-json timings include restoring mutable input. Canada uses
 serde_json's `float_roundtrip` feature to match the reference coordinates.

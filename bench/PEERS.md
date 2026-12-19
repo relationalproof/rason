@@ -1,5 +1,8 @@
 # Comparing six JSON libraries on the same bytes
 
+This report covers revision `898b821`. The [scanner follow-up](SCANS.md#six-library-follow-up)
+reruns the same suite after the number and whitespace changes.
+
 This benchmark asks two questions. How quickly can each library build its
 native document representation? How quickly can it decode a complete Git
 Tree into application records? The first test uses established benchmark
