@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.rason.crate.given use utf8-find_end-given, utf8-bulk-given, parser-ascii_prefix-given, number-finish-given, number-integer-given, number-extend-given, number-unsigned-given, number-fixed-read-given, number-fixed-fraction_tail-given, number-fixed-nonzero_tail-given
+from Rattle.rason.crate.given use utf8-find_end-given, utf8-bulk-given, parser-ascii_prefix-given, number-finish-given, number-integer-given, number-extend-given, number-unsigned-given, number-fixed-integer_rest-given, number-fixed-read-given, number-fixed-fraction_tail-given, number-fixed-nonzero_tail-given
 from Rattle.rason.specs use decimal, run, coefficient, after_point, nonzero_tail
 from Rattle.rason.specs.Utf8 use Tail
 from Rattle.core.specs.Text.Str use is_utf8
@@ -84,20 +84,24 @@ utf8-find_end = record {
   loop-i-2-measure = λ now. length now.bytes - now.i;
 }
 
+abbrev pub number-fixed-integer_rest {𝓁} : number-fixed-integer_rest-given {𝓁, _}
+number-fixed-integer_rest = record {
+  loop-i = λ now.
+    let prefix = take now.i now.bytes.now in
+    (now.start ≤ now.i) × (now.i ≤ length now.bytes.now)
+    × (coefficient 0 prefix ≡ now.value) × (after_point 0 prefix ≡ 0)
+    × (run Start prefix ≡ Integer);
+  loop-i-measure = λ now. length now.bytes - now.i;
+}
+
 abbrev pub number-fixed-read {𝓁} : number-fixed-read-given {𝓁, _}
 number-fixed-read = record {
   loop-i = λ now.
     let prefix = take now.i now.bytes.now in
-    (0 < now.i) × (now.i ≤ length now.bytes.now)
-    × (coefficient 0 prefix ≡ now.value) × (after_point 0 prefix ≡ 0)
-    × (run Start prefix ≡ Integer);
-  loop-i-measure = λ now. length now.bytes - now.i;
-  loop-i-then-bytes-eq46 = λ now.
-    let prefix = take now.i now.bytes.now in
     (now.places < now.i) × (now.i ≤ length now.bytes.now)
     × (coefficient 0 prefix ≡ now.value) × (after_point 0 prefix ≡ now.places + 1)
     × (run Start prefix ≡ cond (eqb now.places 0) Dot Fraction);
-  loop-i-then-bytes-eq46-measure = λ now. length now.bytes - now.i;
+  loop-i-measure = λ now. length now.bytes - now.i;
 }
 
 abbrev pub number-fixed-fraction_tail {𝓁} : number-fixed-fraction_tail-given {𝓁, _}

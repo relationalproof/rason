@@ -45,14 +45,14 @@ pub number-fixed-rounded-returns-clause-interval : needs.number-fixed-rounded-re
 number-fixed-rounded-returns-clause-interval it m ok =
     let h = it.args.high in
     let cases : (it.args.top ≡ 0) ⊎ (it.args.top ≡ 1) = omega only it.requires in
-    grind_qf only (cases, ok, it.half.is, it.gap.is, it.low.is, it.if-low-low.is,
+    grind_qf only (cases, ok, it.half.is, it.low.is, it.if-wide.branch,
         bit_and-two-pow-sub-one 10 h, bit_and-two-pow-sub-one 11 h)
 
 pub number-fixed-rounded-returns-clause-span : needs.number-fixed-rounded-returns-clause-span-goal
 number-fixed-rounded-returns-clause-span it m ok wide =
     let h = it.args.high in
     let cases : (it.args.top ≡ 0) ⊎ (it.args.top ≡ 1) = omega only it.requires in
-    grind_qf only (cases, ok, wide, it.half.is, it.gap.is, it.low.is, it.if-low-low.is,
+    grind_qf only (cases, ok, wide, it.half.is, it.low.is, it.if-wide.branch,
         bit_and-two-pow-sub-one 10 h, bit_and-two-pow-sub-one 11 h)
 
 -- Normalizing the coefficient brings its highest bit to bit 63 without

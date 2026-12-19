@@ -17,12 +17,12 @@ fn exponent_marker(byte: u8) -> bool
     (byte | 32) == b'e'
 }
 
-// A nonzero leading digit and two complete groups fit in 17 digits.
+// Two leading digits and two complete groups fit in 18 digits.
 // If a group contains punctuation, resume before it for the scalar loop.
 #[inline(always)]
 #[total]
 fn integer_groups(bytes: &[u8], start: usize, head: u64) -> (u64, usize)
-    requires bound { (start + 16 ≤ length bytes.now) × (head < 10) }
+    requires bound { (start + 16 ≤ length bytes.now) × (head < 100) }
     requires prefix {
         let xs = take start bytes.now in
         (specs.run Start xs ≡ Integer) × (specs.after_point 0 xs ≡ 0)
@@ -44,6 +44,55 @@ fn integer_groups(bytes: &[u8], start: usize, head: u64) -> (u64, usize)
     };
     let Some(b) = eight(u8x8::from_slice(&bytes[start + 8..])) else { return (value, start + 8); };
     (value * 100_000_000 + b, start + 16)
+}
+
+// Consume a second digit without the overflow checks needed for
+// arbitrary integers. A point here finishes the common two-digit case.
+#[inline(always)]
+#[total]
+fn integer_rest(bytes: &[u8], start: usize, head: u64, hint: usize) -> Option<(u64, usize)>
+    requires bound { (start ≤ length bytes.now) × (hint ≤ length bytes.now) × (head < 10) }
+    requires prefix {
+        let xs = take start bytes.now in
+        (specs.run Start xs ≡ Integer) × (specs.after_point 0 xs ≡ 0)
+        × (specs.coefficient 0 xs ≡ head)
+    }
+    ensures bound {
+        (p : _) → result ≡ Some p → (start ≤ p.1) × (p.1 ≤ length bytes.now)
+    }
+    ensures prefix {
+        (p : _) → result ≡ Some p →
+        let xs = take p.1 bytes.now in
+        (specs.run Start xs ≡ Integer) × (specs.after_point 0 xs ≡ 0)
+        × (specs.coefficient 0 xs ≡ p.0)
+    }
+{
+    if start == bytes.len() { return Some((head, start)); }
+    let second = bytes[start];
+    if second < b'0' || second > b'9' { return Some((head, start)); }
+    let mut value = head * 10 + (second - b'0') as u64;
+    let mut i = start + 1;
+    if i < bytes.len() && bytes[i] != b'.' {
+        if i + 16 <= hint {
+            let group = integer_groups(bytes, i, value);
+            value = group.0;
+            i = group.1;
+        }
+        while i < bytes.len() {
+            let digit = bytes[i];
+            if digit < b'0' || digit > b'9' { break; }
+            // Nineteen digits always fit. Check both operations when
+            // another integer digit could cross the u64 boundary.
+            let next = (digit - b'0') as u64;
+            value = if value >= 1_000_000_000_000_000_000 {
+                value.checked_mul(10)?.checked_add(next)?
+            } else {
+                10 * value + next
+            };
+            i += 1;
+        }
+    }
+    Some((value, i))
 }
 
 #[inline(always)]
@@ -68,24 +117,14 @@ fn read(bytes: &[u8], hint: usize) -> Option<(u64, usize, usize)>
     let mut value = (bytes[i] - b'0') as u64;
     i += 1;
     if let Integer = state {
-        if hint >= 20 && bytes[i] != b'.' {
-            let group = integer_groups(bytes, i, value);
-            value = group.0;
-            i = group.1;
-        }
-        while i < bytes.len() {
-            let digit = bytes[i];
-            if digit < b'0' || digit > b'9' { break; }
-            // Nineteen digits always fit. Check both operations when
-            // another integer digit could cross the u64 boundary.
-            let next = (digit - b'0') as u64;
-            value = if value >= 1_000_000_000_000_000_000 {
-                value.checked_mul(10)?.checked_add(next)?
-            } else {
-                10 * value + next
-            };
-            i += 1;
-        }
+        let rest = integer_rest(bytes, i, value, hint)?;
+        value = rest.0;
+        i = rest.1;
+        prove! {
+            let xs = take i bytes.now in
+            (specs.run Start xs ≡ Integer) × (specs.after_point 0 xs ≡ 0)
+            × (specs.coefficient 0 xs ≡ value)
+        };
     }
     let mut places = 0usize;
     if i < bytes.len() && bytes[i] == b'.' {
@@ -253,8 +292,8 @@ fn scaled(value: u64, places: usize, wide: bool) -> Option<f64>
 }
 
 // Before undoing the binary scale, the exact result lies strictly between
-// high and high + 2 (high + 18 with a suffix). Require that entire open interval to round to one
-// significand. A midpoint at either endpoint is harmless.
+// high and high + 2 (high + 18 with a suffix). Require the open interval
+// to round to one significand. A midpoint at either endpoint is harmless.
 #[inline(always)]
 #[total]
 fn rounded(high: u64, top: u64, wide: bool) -> Option<u64>
@@ -273,8 +312,11 @@ fn rounded(high: u64, top: u64, wide: bool) -> Option<u64>
     // Exclude midpoints strictly inside the open interval.
     let half = 512u64 << top;
     let low = high & (2 * half - 1);
-    let gap = 1 + 16 * (wide as u64);
-    if (low < half) & (low >= half - gap) { return None; }
+    if wide {
+        if (low < half) & (low >= half - 17) { return None; }
+    } else if low == half - 1 {
+        return None;
+    }
     // If high itself is halfway, the true value is strictly above it.
     Some(((high >> (9 + top)) + 1) >> 1)
 }
@@ -433,9 +475,9 @@ fn endpoints(value: u64, places: usize, suffix: bool) -> Option<f64> {
     Some(x)
 }
 
-// Keep 19 coefficient digits. If the point is inside the retained
-// prefix, matching endpoint conversions certify the whole interval.
-// Otherwise validate the fraction and round the whole part once.
+// Keep 19 coefficient digits. Certify the interval with a single
+// product when possible. A point after all 19 digits uses the
+// whole-part rounding rule instead.
 #[inline(never)]
 #[total]
 fn extended(bytes: &[u8]) -> Option<(f64, usize)>
@@ -638,8 +680,8 @@ mod tests {
     #[test]
     fn integer_groups_match_scalar_for_every_byte_and_lane() {
         for sign in ["", "-"] {
-            let start = sign.len() + 1;
-            let source = format!("{}12345678901234567.89", sign);
+            let start = sign.len() + 2;
+            let source = format!("{}123456789012345678.9", sign);
             for pos in 0..16 {
                 for byte in 0..256u32 {
                     let mut bytes = source.as_bytes().to_vec();
@@ -647,13 +689,13 @@ mod tests {
                     let parsed = super::read(&bytes, bytes.len());
                     if byte >= 48 && byte <= 57 {
                         let (value, places, end) = parsed.unwrap();
-                        let mut expected = 1u64;
+                        let mut expected = 12u64;
                         for i in 0..16 {
                             let digit = bytes[start + i].checked_sub(b'0').unwrap();
                             expected = expected.checked_mul(10).unwrap().checked_add(digit as u64).unwrap();
                         }
-                        expected = expected.checked_mul(100).unwrap().checked_add(89).unwrap();
-                        assert!(end == bytes.len() && places == 2 && value == expected);
+                        expected = expected.checked_mul(10).unwrap().checked_add(9).unwrap();
+                        assert!(end == bytes.len() && places == 1 && value == expected);
                     } else if let Some((_, _, end)) = parsed {
                         // A point can start a valid fraction, but the second point must stop it.
                         assert!(end == if byte == 46 { start + 16 } else { start + pos });
