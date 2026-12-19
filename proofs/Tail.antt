@@ -3,6 +3,7 @@ mod Tail {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.rason.crate.contracts {𝓁} as contracts
 use Rattle.rason.crate.needs {𝓁} as needs
 from Rattle.rason.crate.proofs.Digits use run_append, coefficient_append, point_append
+from Rattle.rason.crate.proofs.FractionRun use integer_digits
 from Rattle.rason.specs use coefficient, after_point, digit, run
 from Rattle.rason.types use Start, Dot, Fraction
 from Rattle.core.specs.Numbers.Simd use unsigned, any
@@ -12,7 +13,7 @@ from native.Bool use eqb, ltb
 from std.List use foldl, map, zip_with
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
-    Bool, List, [], refl, cond, false, true, ℕ, ◌∷◌, ◌<◌, ◌≤◌, ◌+◌, ◌-◌, ◌*◌, ◌^◌, ◌≡◌
+    Bool, List, [], inl, refl, cond, false, true, ℕ, ◌∷◌, ◌<◌, ◌≤◌, ◌+◌, ◌-◌, ◌*◌, ◌^◌, ◌≡◌
 
 abbrev decoded : List ℕ → List ℕ
 decoded xs = zip_with (unsigned 8).sub xs (replicate 8 48)
@@ -181,3 +182,17 @@ number-fixed-short-returns-clause-prefix it n found =
         take-add i w xs, take-take w 8 (drop i xs), min-eq_left fit,
         run_append Start before block, point_append 0 before block, coefficient_append 0 before block,
         got.3 0, got.4 0, got.5 it.args.value)
+
+pub number-fixed-integer_tail-returns-clause-prefix : needs.number-fixed-integer_tail-returns-clause-prefix-goal
+number-fixed-integer_tail-returns-clause-prefix it n found =
+    let xs = it.args.bytes.now in
+    let i = it.args.start in
+    let w = it.args.width in
+    let before = take i xs in
+    let block = take w (drop i xs) in
+    let got = it.tail-digits.ensures.sound _ it.in_ok-digits.is in
+    let fit : w ≤ 8 = it.requires.bound.3 in
+    grind_qf only (found, it.requires.prefix, it.from_slice.ensures.value, it.index.ensures.value,
+        take-add i w xs, take-take w 8 (drop i xs), min-eq_left fit,
+        run_append Start before block, point_append 0 before block, coefficient_append 0 before block,
+        integer_digits (take w it.from_slice.result) (inl (got.3 0)), got.5 it.args.value)

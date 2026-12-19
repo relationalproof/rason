@@ -46,6 +46,28 @@ fn integer_groups(bytes: &[u8], start: usize, head: u64) -> (u64, usize)
     (value * 100_000_000 + b, start + 16)
 }
 
+// Try one SIMD group after the leading integer digits. A decimal
+// point within this group leaves the scalar reader at the same cursor.
+#[inline(always)]
+#[total]
+fn integer_tail(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
+    requires bound { (start + 8 ≤ length bytes.now) × (value < 1000) × (0 < width) × (width ≤ 8) }
+    requires prefix {
+        let xs = take start bytes.now in
+        (specs.run Start xs ≡ Integer) × (specs.after_point 0 xs ≡ 0)
+        × (specs.coefficient 0 xs ≡ value)
+    }
+    ensures prefix {
+        (n : ℕ) → result ≡ Some n →
+        let xs = take (start + width) bytes.now in
+        (specs.run Start xs ≡ Integer) × (specs.after_point 0 xs ≡ 0)
+        × (specs.coefficient 0 xs ≡ n)
+    }
+{
+    let digits = tail(u8x8::from_slice(&bytes[start..]), width)?;
+    Some(value * digits.1 + digits.0)
+}
+
 #[inline(always)]
 #[total]
 fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)>
@@ -101,6 +123,12 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                     last_digit(bytes, start + 16, prefix, 16)?
                 };
                 return Some((digits, width, hint));
+            }
+            if i == hint { return Some((value, 0, i)); }
+            if i < hint && hint <= i + 8 {
+                if let Some(n) = integer_tail(bytes, i, value, hint - i) {
+                    return Some((n, 0, hint));
+                }
             }
         }
         if extended && hint >= 20 && bytes[i] != b'.' {
@@ -781,6 +809,31 @@ mod tests {
                     let upper = (high + width - 1 + half) / spacing;
                     let expected = if lower == upper { Some(lower) } else { None };
                     assert!(super::rounded(high, top, wide) == expected);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn compact_integer_and_embedded_point_match_short_input() {
+        // Keep the token and hint fixed. Only the padded slice gets
+        // the full lookahead. Move the point through every suffix lane.
+        for sign in ["", "-"] {
+            let source = format!("{}9876543210123456789,12345678901234567890123456789012", sign);
+            let start = sign.len();
+            for width in 1..20 {
+                let end = start + width;
+                for lane in 0..width {
+                    for byte in [b'0', b'1', b'9', b'.'] {
+                        if byte == b'.' && (lane == 0 || lane + 1 == width) { continue; }
+                        if byte == b'0' && lane == 0 && width > 1 { continue; }
+                        let mut input = source.as_bytes().to_vec();
+                        input[start + lane] = byte;
+                        input[end] = b',';
+                        let scalar = super::read(&input[..end], end, false).unwrap();
+                        let padded = super::read(&input, end, false).unwrap();
+                        assert!(scalar.2 == end && padded == scalar);
+                    }
                 }
             }
         }
