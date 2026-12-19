@@ -1,5 +1,12 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Eight ⦃this_target : ThisTarget⦄ where
+from Rattle.rason.crate.proofs.Digits use run_append
+from Rattle.rason.crate.needs use number-fixed-append_eight-returns-clause-prefix-goal
+from RattleGenerated.Prelude use cond, refl, ◌++◌, ◌-◌
+from native.List use take, drop, take-add
+from native.Bool use eqb
+from Rattle.rason.specs use digit
+from Rattle.rason.types use Start
 from Rattle.rason.crate.needs use number-fixed-eight-returns-goal
 from Rattle.rason.specs use coefficient, after_point, run
 from Rattle.rason.types use Dot, Fraction
@@ -53,3 +60,26 @@ number-fixed-eight-returns it n found =
         grind_qf only (digits, found, it.from_array-weights.ensures.value, it.cast.ensures.value,
             it.mul.ensures.value, it.reduce_sum.ensures.value) in
     rw value (correct xs it.ranges.block-length it.ranges.block-lanes ok)
+
+coefficient_append : (v : ℕ) (xs ys : List ℕ) →
+    coefficient v (xs ++ ys) ≡ coefficient (coefficient v xs) ys
+coefficient_append _ [] _ = refl
+coefficient_append v (x ∷ xs) ys =
+    coefficient_append (cond (digit x) (10 * v + (x - 48)) v) xs ys
+
+point_append : (n : ℕ) (xs ys : List ℕ) →
+    after_point n (xs ++ ys) ≡ after_point (after_point n xs) ys
+point_append _ [] _ = refl
+point_append n (x ∷ xs) ys =
+    point_append (cond (eqb x 46) 1 (cond (eqb n 0) 0 (n + 1))) xs ys
+
+pub number-fixed-append_eight-returns-clause-prefix {𝓁} : number-fixed-append_eight-returns-clause-prefix-goal {𝓁}
+number-fixed-append_eight-returns-clause-prefix it n found =
+    let xs = it.args.bytes.now in
+    let i = it.args.start in
+    let before = take i xs in
+    let block = take 8 (drop i xs) in
+    let got = it.eight-digits.ensures.value _ it.in_ok-digits.is in
+    grind_qf only (found, it.requires.prefix, it.from_slice.ensures.value, it.index.ensures.value,
+        take-add i 8 xs, run_append Start before block, point_append 0 before block,
+        coefficient_append 0 before block, got.1, got.2, got.3 it.args.value)

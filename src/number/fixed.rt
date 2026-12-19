@@ -2,7 +2,7 @@
 use super::{State, step};
 use std::simd::prelude::{u8x8, u8x32, u32x8, SimdPartialOrd, SimdUint};
 use State::{Integer, Minus, Invalid};
-ghost { from Rattle.rason.types use Dot, Fraction };
+ghost { from Rattle.rason.types use Start, Dot, Fraction };
 
 #[inline(always)]
 #[total]
@@ -34,6 +34,11 @@ fn read(bytes: &[u8]) -> Option<(u64, usize, usize)>
     let mut places = 0usize;
     if i < bytes.len() && bytes[i] == b'.' {
         i += 1;
+        if let Some(next) = append_eight(bytes, i, value) {
+            value = next;
+            i += 8;
+            places = 8;
+        }
         while i < bytes.len() {
             let digit = bytes[i];
             if digit < b'0' || digit > b'9' { break; }
@@ -166,6 +171,30 @@ pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
     let (value, places, n) = read(bytes)?;
     let x = magnitude(value, places)?;
     Some((if bytes[0] == b'-' { -x } else { x }, n))
+}
+
+// Keep the same 19-digit limit as the scalar accumulator. A short
+// fraction or a non-digit leaves both the value and cursor untouched.
+#[inline(always)]
+#[total]
+fn append_eight(bytes: &[u8], start: usize, value: u64) -> Option<u64>
+    requires bound { start ≤ length bytes.now }
+    requires prefix {
+        let xs = take start bytes.now in
+        (specs.run Start xs ≡ Dot) × (specs.after_point 0 xs ≡ 1)
+        × (specs.coefficient 0 xs ≡ value)
+    }
+    ensures bound { (n : ℕ) → result ≡ Some n → start + 8 ≤ length bytes.now }
+    ensures prefix {
+        (n : ℕ) → result ≡ Some n →
+        let xs = take (start + 8) bytes.now in
+        (specs.run Start xs ≡ Fraction) × (specs.after_point 0 xs ≡ 9)
+        × (specs.coefficient 0 xs ≡ n)
+    }
+{
+    if bytes.len() - start < 8 || value >= 100_000_000_000 { return None; }
+    let digits = eight(u8x8::from_slice(&bytes[start..]))?;
+    Some(value * 100_000_000 + digits)
 }
 
 // Multiply the eight digits by their decimal place values in parallel.

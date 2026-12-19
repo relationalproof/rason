@@ -99,7 +99,9 @@ number-fixed-read-loop-i-then-bytes-eq46-init known =
     let xs = known.args.bytes.now in
     let i = known.after-match-state-2.i in
     let b = known.element-bytes-2.value in
-    grind_qf (take_next xs i known.element-bytes-2.is, run_next Start (take i xs) b,
+    grind_qf (known.append_eight.ensures.bound known.after-match-append_eight.value,
+        known.append_eight.ensures.prefix known.after-match-append_eight.value,
+        take_next xs i known.element-bytes-2.is, run_next Start (take i xs) b,
         point_next 0 (take i xs) b, coefficient_next 0 (take i xs) b)
 
 pub number-fixed-read-loop-i-then-bytes-eq46-preserved {𝓁} : number-fixed-read-loop-i-then-bytes-eq46-preserved-goal {𝓁}

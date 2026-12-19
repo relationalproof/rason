@@ -34,7 +34,7 @@ number-digits-returns-clause-count known =
         known.simd_ge.ensures.value, known.simd_le.ensures.value, known.bitand-valid.ensures.value,
         known.not.ensures.value, known.first_set.ensures.first, known.unwrap_or.ensures.chooses)
 
-run_append : (s : State) (xs ys : List ℕ) → run s (xs ++ ys) ≡ run (run s xs) ys
+pub run_append : (s : State) (xs ys : List ℕ) → run s (xs ++ ys) ≡ run (run s xs) ys
 run_append _ [] _ = refl
 run_append s (b ∷ xs) ys = run_append (step s b) xs ys
 
