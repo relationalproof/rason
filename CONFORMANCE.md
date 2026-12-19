@@ -23,6 +23,10 @@ recommends unique names. When names repeat, round trips preserve the final
 mapping and lose earlier values. Rason makes no claim of compliance with the
 stricter [I-JSON profile](https://www.rfc-editor.org/rfc/rfc7493.html).
 
+The [read-only document](src/parser/document.rt) follows the same input
+profile. It retains every object member in source order. Lookup and
+conversion to `Value` select the last occurrence of each decoded key.
+
 ## Proof boundary
 
 A normal Bazel build checks the Rattle safety obligations. The following
@@ -37,6 +41,10 @@ functional contracts go further.
 - [String helpers](src/strings.rt) share an [escape table](specs/Strings.antt).
   Contracts cover the required escape set, decoding short escapes, the inverse
   for emitted short codes, and the code point and bounds of a surrogate pair.
+- [String scanning](proofs/StringScan.antt) proves that the 32-byte SIMD
+  mask computes the shared escape predicate lane by lane. `string_stop`
+  returns the first flagged index or none. A run may span several vectors
+  before UTF-8 validation. Tests cover UTF-8 and escapes at every alignment.
 - [Whitespace recognition](src/parser.rt) is total and checks exactly four
   byte values. A successful vector comparison establishes that all 32 bytes
   in the skipped block are ASCII spaces.
@@ -68,6 +76,8 @@ Run `./test.sh` from this repository.
    duplicates, error paths, short writes and both sides of the depth limit.
    They check long whitespace runs, byte literals 0 through 999 and every
    byte substitution at a digit and comma in a second SIMD block.
+   [Document tests](src/document_tests.rt) cover preorder offsets, duplicate
+   keys, escapes, bounds and nesting.
    [Typed tests](src/typed_tests.rt) cover a custom record and schema errors.
    Bazel runs the tests and builds the library and CLI with proofs enabled.
 2. [Generated cases](tests/properties.py) compare 1,260 distinct number strings
@@ -81,7 +91,10 @@ Run `./test.sh` from this repository.
 4. For accepted corpus and generated documents, [the test driver](tests/interop.py)
    decodes the input and both writer formats with Python. It compares trees
    while retaining numeric spelling, rejects duplicate output keys and checks
-   that reparsing either output gives identical compact bytes.
+   that reparsing either output gives identical compact bytes. Every compact
+   invocation also runs the document parser and materializes its tree. Exit
+   status, output bytes and error text must match the owned path, including
+   syntax error offsets for rejected inputs.
 
 To iterate on contracts, run `./build.sh run //:rason.dev`. Use `./test.sh`
 for a verdict and executable checks. As a negative control, temporarily
