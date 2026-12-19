@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import random
 
+import polygon
 from common import corpus
 from documents import documents
 from load_guard import LoadGuard
@@ -117,7 +118,31 @@ def array_inputs(seed):
     yield "alternating", b"[" + b",".join(x + b",null" for x in numbers) + b"]"
 
 
+def float_inputs(seed):
+    for name, data in corpus():
+        if name.endswith("-canada"):
+            yield name, data
+    # The three decimal forms give identical binary64 values. Use the same
+    # polygon shape for integers, short fractions and two fallback controls.
+    rng = random.Random(seed)
+    coefficients = [rng.randrange(-90_000_000, 90_000_000) for _ in range(16384)]
+    fixed = [f"{n / 1e6:.6f}" for n in coefficients]
+    for name, values in [
+        ("integer", list(map(str, coefficients))),
+        ("fixed", fixed),
+        ("exponent", [f"{n}e-6" for n in coefficients]),
+        ("long", [x + "0" * 32 for x in fixed]),
+    ]:
+        points = (f"[{x},{y}]" for x, y in zip(values[::2], values[1::2]))
+        yield name, (b'{"features":[{"geometry":{"coordinates":[['
+                     + ",".join(points).encode("ascii") + b']]}}]}')
+
+
 def cases(seed, *, suite="numbers"):
+    if suite == "floats":
+        for name, data in float_inputs(seed):
+            yield "polygon/" + name, data
+        return
     source = {
         "numbers": inputs,
         "strings": string_inputs,
@@ -159,6 +184,8 @@ def main():
                           help="vary digit run lengths in integers, fractions and exponents")
     fixtures.add_argument("--arrays", dest="suite", action="store_const", const="arrays",
                           help="vary row width, spacing and transitions between numbers and nulls")
+    fixtures.add_argument("--floats", dest="suite", action="store_const", const="floats",
+                          help="compare direct binary64 extraction with bitwise output checks")
     parser.set_defaults(suite="numbers")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--max-busy", type=int)
@@ -189,14 +216,19 @@ def main():
     for label, data in cases(args.seed, suite=args.suite):
         mode = label.split("/")[0]
         group = {k: (p, mode) for k, p in paths.items()}
-        expected = invoke(group["before"], data)
-        if tokens(expected) != tokens(data):
-            raise ValueError(f"{label} baseline changed the input value or number spelling")
+        if mode == "polygon":
+            expected = polygon.reference(data)
+        else:
+            expected = invoke(group["before"], data)
+            if tokens(expected) != tokens(data):
+                raise ValueError(f"{label} baseline changed the input value or number spelling")
         retries = guard.retries if guard else 0
         result = measure(group, data, expected, settings["rounds"], args.ms,
                          reference="before", sample=guard or invoke)
         if guard:
             result["load_retries"] = guard.retries - retries
+        if mode == "polygon":
+            result.update(polygon.metadata(expected))
         report["cases"][label] = result
         rows = result["measurements"]
         print(f"{label:26} {rows['before']['MB_s']:9.1f} {rows['rason']['MB_s']:8.1f}"

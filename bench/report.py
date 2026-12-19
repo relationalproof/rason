@@ -65,9 +65,6 @@ def audit(report):
             signs = settings["negative_zero"]
             if set(signs) != expected or set(signs.values()) - {"preserved", "positive"}:
                 raise ValueError("invalid negative zero probe")
-            for key, value in polygon.metadata(polygon.reference(data)).items():
-                if case[key] != value:
-                    raise ValueError(f"{name} inconsistent {key}")
         elif settings["only"] == "peers":
             kind, layout = name.split("/", 1)
             group = dom(layout) if kind == "dom" else typed(kind)
@@ -79,6 +76,11 @@ def audit(report):
             rounds = settings["rounds"]
         if settings["only"] == "scans":
             expected = {"rason", "before"}
+        if settings["only"] in ("coordinates", "polygon", "stages") or (
+                settings["only"] == "scans" and settings.get("suite") == "floats"):
+            for key, value in polygon.metadata(polygon.reference(data)).items():
+                if case[key] != value:
+                    raise ValueError(f"{name} inconsistent {key}")
         if settings["only"] == "github":
             if name.startswith("borrowed/"):
                 expected.remove("go")

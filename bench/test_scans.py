@@ -2,6 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 
+import polygon
 from report import audit, fixtures
 from run import measure
 from scans import (
@@ -128,6 +129,17 @@ class ScansTest(unittest.TestCase):
                     list(fixtures(dict(only="scans", seed=42, **settings))),
                     [("document/" + name, data), ("parse/" + name, data)],
                 )
+
+    @patch("scans.corpus", return_value=[])
+    def test_float_controls_preserve_all_bits(self, _):
+        settings = dict(only="scans", seed=42, suite="floats")
+        data = dict(fixtures(settings))
+        self.assertEqual(set(data), {"polygon/" + k for k in ("fixed", "integer", "long", "exponent")})
+        expected = polygon.reference(data["polygon/fixed"])
+        self.assertEqual(len(expected), 16384 * 8)
+        for case in ("long", "exponent"):
+            self.assertEqual(polygon.reference(data["polygon/" + case]), expected)
+        self.assertNotEqual(polygon.reference(data["polygon/integer"]), expected)
 
     @patch("scans.inputs", return_value=[("sample", b"[1]")])
     def test_revision_ratio_and_audit(self, _):
