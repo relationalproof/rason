@@ -170,6 +170,9 @@ impl<'a> Parser<'a> {
         self.index_value(&mut sink, depth)
     }
 
+    // Only a container needs a recursive call. Scalars can be appended
+    // directly in the loop that reads their parent.
+    #[inline(always)]
     fn index_value<S: Sink<'a>>(&mut self, doc: &mut S, depth: u8) -> Result<(), Error> {
         self.space();
         let node = match self.peek() {
@@ -185,32 +188,35 @@ impl<'a> Parser<'a> {
                 let text = number::spelling(&rest[..n]);
                 Node::Number(text)
             }
-            b'[' | b'{' => {
-                if depth == 0 { return Err(Error::DepthLimit); }
-                let object = self.next() == Some(b'{');
-                let close = if object { b'}' } else { b']' };
-                let index = doc.push(Node::Null);
-                self.space();
-                if !self.eat(close) {
-                    loop {
-                        if object {
-                            self.space();
-                            let key = doc.string(self).ok_or(Error::Syntax(self.pos))?;
-                            doc.push(key);
-                            self.space();
-                            if !self.eat(b':') { return Err(Error::Syntax(self.pos)); }
-                        }
-                        self.index_value(doc, depth - 1)?;
-                        self.space();
-                        if self.eat(close) { break; }
-                        if !self.eat(b',') { return Err(Error::Syntax(self.pos)); }
-                    }
-                }
-                return doc.close(index, object);
-            }
+            b'[' | b'{' => return self.index_container(doc, depth),
             _ => return Err(Error::Syntax(self.pos)),
         };
         doc.push(node);
         Ok(())
+    }
+
+    #[inline(never)]
+    fn index_container<S: Sink<'a>>(&mut self, doc: &mut S, depth: u8) -> Result<(), Error> {
+        if depth == 0 { return Err(Error::DepthLimit); }
+        let object = self.next() == Some(b'{');
+        let close = if object { b'}' } else { b']' };
+        let index = doc.push(Node::Null);
+        self.space();
+        if !self.eat(close) {
+            loop {
+                if object {
+                    self.space();
+                    let key = doc.string(self).ok_or(Error::Syntax(self.pos))?;
+                    doc.push(key);
+                    self.space();
+                    if !self.eat(b':') { return Err(Error::Syntax(self.pos)); }
+                }
+                self.index_value(doc, depth - 1)?;
+                self.space();
+                if self.eat(close) { break; }
+                if !self.eat(b',') { return Err(Error::Syntax(self.pos)); }
+            }
+        }
+        doc.close(index, object)
     }
 }
