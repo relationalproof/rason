@@ -16,9 +16,14 @@ serde_json used at least ten times the cycles of Direct in 8 of 14 rounds.
 At 512, 1,024 and 2,048 places it did so in all 42 rounds, compared
 with zero of 28 rounds on Canada. At 2,048 places each of the five
 external libraries crossed that threshold in all 14 rounds.
-These long numbers exercise a
-specialized conversion path. The experiment says little about DOM
-construction, writing or typical JSON payloads.
+These long numbers exercise a specialized conversion path. The
+experiment says little about DOM construction, writing or typical JSON
+payloads.
+
+**Timing limit.** Both Canada runs finished. The separate timed
+sweep of generated decimals stopped at 256 places after the host
+exceeded the load guard for 300 seconds. We excluded the incomplete
+run. The 10× comparisons above describe user-space CPU cycles only.
 
 ## Elapsed time on Canada
 
