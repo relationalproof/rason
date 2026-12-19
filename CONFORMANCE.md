@@ -107,7 +107,11 @@ functional contracts go further.
   and around binary64 ties, with expected bits computed using integers.
   The stress run adds 1.5 million signed decimals near midpoints and
   checks both readers and the timing reference against the integer oracle
-  on all 1,081,344 components in the two precision sweeps.
+  on all 1,081,344 components in the two precision sweeps and 589,824
+  components in the [sign-order sweeps](bench/COMPACT.md). The
+  [native tests](src/typed_tests.rt) mix positive and negative zeros
+  across both SIMD boundaries and try every byte before a negative
+  number after a comma.
 - The [indexed](src/parser/document.rt) and [direct](src/parser/direct.rt)
   readers share the total `number_at` helper in [number.rt](src/number.rt).
   On success, the returned cursor is strictly greater than the

@@ -1,5 +1,10 @@
 # Rason benchmarks
 
+The [sign-order study](COMPACT.md) measures the effect of grouping,
+alternating or shuffling minus signs while holding the number of signs,
+input length and magnitudes fixed. Use `--signs` with either `scans.py`
+or `counters.py`. It also compares the seven polygon drivers on Canada.
+
 The [long decimal study](PROBE.md) compares positive, negative and
 alternating signs at 11 widths with identical decimal prefixes.
 Use `bench/scans.py --precision --before PATH` for throughput,
