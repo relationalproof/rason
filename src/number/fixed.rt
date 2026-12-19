@@ -253,12 +253,13 @@ pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
             return extended(bytes);
         };
         if exponent_marker(bytes[n]) { return None; }
-        // The interval reader keeps 19 coefficient digits plus the
-        // point. Neither the sign nor the zero before a point counts.
-        // A 20-digit integer still fits the ordinary reader's window.
-        let sign = (bytes[0] == b'-') as usize;
-        let extra = sign + (bytes[sign] == b'0') as usize;
-        if n > 20 + extra { return extended(&bytes[..n]); }
+        // Up to 20 bytes even an unsigned token fits. Inspect the
+        // sign and leading zero only at the edge of the window.
+        if n > 20 {
+            let sign = (bytes[0] == b'-') as usize;
+            let extra = sign + (bytes[sign] == b'0') as usize;
+            if n > 20 + extra { return extended(&bytes[..n]); }
+        }
         n
     } else { bytes.len() };
     let (value, places, n) = read(bytes, hint)?;
