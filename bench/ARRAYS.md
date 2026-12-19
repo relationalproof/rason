@@ -207,3 +207,98 @@ for input in build/acount/*.json; do
   done
 done
 ```
+
+## Six-library comparison
+
+**Does Rason reach 10× the throughput of serde_json?** On Serde Canada
+the indexed reader reached 9.72× in the first run and 10.83× in the second.
+Each ratio divides the two drivers' median throughputs in one run.
+We also paired samples from the same round as the ten drivers rotated.
+Twelve of 20 pairs reached 10×. The median across all 20 was 10.14×.
+
+Both drivers slowed down in the second run. Rason Document went from
+3,144.0 to 3,079.3 MB/s (−2%) and serde_json went from 323.4 to
+284.4 MB/s (−12%). The larger drop for serde_json explains the higher
+ratio. On sonic-rs Canada the two ratios were 8.18× and 8.72×. Across
+all seven documents, 13 of 140 pairs reached 10×. These measurements
+do not establish a consistent tenfold advantage.
+
+Across all seven full documents the owned tree reached **1.76–2.31×**
+and the read-only index reached **4.93–10.83×** the throughput of
+serde_json. These ranges use the two within-run ratios for each file.
+
+In both runs Rason Document led on the two Canada files and simdjson
+led on the five CITM and Twitter files. For the typed Git Tree workload,
+Rason led on all five layouts with owned strings and simdjson led on
+all five with borrowed strings.
+
+The first seven rows measure full document parsing. The last ten measure
+decoding 929 Git Tree entries to typed records. Values are ranges of two
+run medians in decimal input MB/s. A single number means both medians
+round to the same value. A dash marks an unavailable driver. Compare
+within a row. The shuffled layout depends on the seed.
+
+Rason's first column and simd-json both build an owned tree on the full
+documents. Rason Document indexes the input and borrows unescaped strings.
+Both Rason representations keep validated numeric tokens. simdjson reuses
+parser storage. The main simd-json column includes restoring the mutable
+input. The raw results include borrowed DOMs and in-place controls.
+
+**Canada requires special care.** Rason defers converting coordinates
+to binary64. A consumer that needs doubles would pay that cost after this
+benchmark. The serde_json driver enables `float_roundtrip` on Canada.
+The default build produced 11,975 and 9,468 different binary64 leaves on
+the two fixtures. The timed drivers matched the reference after decoding
+their full outputs. See the [driver descriptions](PEERS.md#what-the-drivers-do)
+and [correctness checks](PEERS.md#correctness-checks).
+
+The [first](results/arrays-peers-42.json) and
+[second](results/arrays-peers-8259.json) runs use the same Rason executable
+as the revision experiment. The other four executables match the
+[previous comparison](results/numbers-peers-42.json). The starting
+order was reversed for the second run. Each run rotated through all
+drivers once per input, with 10 samples per full document driver, 7 per
+owned typed driver and 6 per borrowed typed driver. The target was 30 ms
+per sample with the same CPU and load guard. All decoders matched 840
+field orders and 4,342 unsigned values. All non-Go typed drivers rejected
+62 invalid inputs in each ownership mode.
+We retained 1,125 samples per run. The load guard triggered 26 retries
+in the first run and 61 in the second.
+
+| Input | Rason | Rason Document | serde_json | simdjson | sonic-rs | simd-json | Go |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| serde-canada | 518–573 | 3,079–3,144 | 284–323 | 1,737–1,761 | 1,547–1,568 | 557–570 | 87–91 |
+| serde-citm_catalog | 1,766–1,842 | 3,990–4,060 | 769–824 | 6,477–6,561 | 4,019–4,053 | 1,128–1,131 | 172–178 |
+| serde-twitter | 1,226–1,273 | 2,925–2,979 | 537–551 | 6,462–6,531 | 3,357–3,396 | 831–860 | 126–136 |
+| sonic-canada | 563–792 | 2,790–2,931 | 320–358 | 1,717–1,752 | 1,432–1,494 | 534–558 | 86–87 |
+| sonic-citm_catalog | 641–652 | 1,921–1,941 | 298–303 | 2,508–2,535 | 1,895–1,919 | 364–369 | 54–55 |
+| sonic-twitter | 994–1,022 | 3,345–3,426 | 436–450 | 5,172–5,245 | 3,160–3,246 | 620–652 | 99–107 |
+| cpp-twitter | 1,226–1,256 | 2,865–2,946 | 534–546 | 6,405–6,434 | 3,344–3,374 | 834–848 | 126–132 |
+| owned/original | 3,159–3,318 | — | 989–996 | 2,345–2,578 | 1,402–1,485 | 1,434–1,577 | 473–504 |
+| owned/compact | 3,009–3,046 | — | 883–905 | 1,795–1,797 | 1,369–1,376 | 1,312–1,329 | 419–422 |
+| owned/shuffled | 2,035–2,041 | — | 683–698 | 1,462–1,486 | 1,089–1,091 | 1,031–1,058 | 344–348 |
+| owned/escaped | 2,202–2,219 | — | 808–810 | 1,772–1,785 | 1,281–1,284 | 1,315–1,326 | 335–336 |
+| owned/extended | 2,401–2,415 | — | 893–906 | 1,988–1,991 | 1,337–1,345 | 1,178–1,188 | 401–405 |
+| borrowed/original | 3,848–3,860 | — | 1,432–1,446 | 5,274–5,295 | 2,455–2,457 | 2,078–2,088 | — |
+| borrowed/compact | 3,403–3,540 | — | 1,234–1,319 | 3,762–3,896 | 2,333–2,463 | 1,750–1,770 | — |
+| borrowed/shuffled | 2,155–2,178 | — | 1,046–1,055 | 4,092–4,144 | 2,013–2,025 | 1,720–1,750 | — |
+| borrowed/escaped | 2,300–2,384 | — | 980–981 | 3,420–3,501 | 1,799–1,841 | 1,675–1,687 | — |
+| borrowed/extended | 2,701–2,723 | — | 1,200–1,202 | 3,133–3,146 | 1,864–1,920 | 1,463–1,467 | — |
+
+After [building the peer drivers](PEERS.md#reproduce), reproduce both
+runs with the following commands.
+
+```sh
+python3 bench/peers.py --cpu 8 --max-busy 16 --busy-timeout 1800 --cycles 1 --ms 30 --seed 42 --out build/arrays-peers-42.json
+python3 bench/peers.py --cpu 8 --max-busy 16 --busy-timeout 1800 --cycles 1 --ms 30 --seed 8259 --reverse --out build/arrays-peers-8259.json
+python3 bench/report.py --throughput build/arrays-peers-42.json build/arrays-peers-8259.json
+```
+
+To audit the published samples or compare the two Rason representations
+with serde_json, run
+
+```sh
+python3 bench/report.py --throughput bench/results/arrays-peers-42.json bench/results/arrays-peers-8259.json
+python3 bench/report.py --group dom bench/results/arrays-peers-42.json bench/results/arrays-peers-8259.json
+python3 bench/report.py --group dom --engine document bench/results/arrays-peers-42.json bench/results/arrays-peers-8259.json
+```
