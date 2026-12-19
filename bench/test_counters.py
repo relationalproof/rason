@@ -1,10 +1,11 @@
 import hashlib
 import io
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import polygon
-from counters import COLUMNS, audit, collect, counters
+from counters import COLUMNS, audit, collect, counters, workloads
 
 
 class CounterTest(unittest.TestCase):
@@ -26,6 +27,15 @@ class CounterTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "disagrees"):
             collect(("unused", "polygon"), b"{}", b"good", 0, 1)
         run.assert_not_called()
+
+    @patch("counters.fraction_inputs", return_value=[("width-4", polygon.PROBE)])
+    def test_tail_counters_require_two_revisions(self, source):
+        with self.assertRaises(ValueError):
+            list(workloads(None, 42, tails=True))
+        [(label, data, drivers)] = workloads(Path("old"), 42, tails=True)
+        source.assert_called_once_with(42, tails=True)
+        self.assertEqual((label, data), ("polygon/width-4", polygon.PROBE))
+        self.assertEqual(set(drivers), {"rason", "before"})
 
     def test_archive_integrity(self):
         data = polygon.PROBE

@@ -38,12 +38,14 @@ def collect(driver, data, expected, cpu, count):
     return counters(result.stderr.decode())
 
 
-def workloads(before, seed):
+def workloads(before, seed, *, tails=False):
     if before is None:
+        if tails:
+            raise ValueError("tail widths require a revision comparison")
         yield from coordinate_cases("polygon")
     else:
         drivers = {"before": (before.resolve(), "polygon"), "rason": (RASON, "polygon")}
-        for name, data in fraction_inputs(seed):
+        for name, data in fraction_inputs(seed, tails=tails):
             yield "polygon/" + name, data, drivers
 
 
@@ -51,7 +53,7 @@ COLUMNS = ("fixture", "driver", "cpu", "iterations", "binary_sha256", "input_sha
            "output_sha256", "instructions_u", "branches_u")
 
 
-def audit(source, seed):
+def audit(source, seed, *, tails=False):
     """Rebuild the fixtures and check that each comparison uses consistent binaries."""
     reader = csv.DictReader(source)
     if tuple(reader.fieldnames or ()) != COLUMNS:
@@ -70,7 +72,7 @@ def audit(source, seed):
         raise ValueError("expected one CPU and iteration count")
     before = Path("before") if any(driver == "before" for _, driver in rows) else None
     binaries = {}
-    for name, data, drivers in workloads(before, seed):
+    for name, data, drivers in workloads(before, seed, tails=tails):
         inputs = hashlib.sha256(data).hexdigest()
         output = hashlib.sha256(polygon.reference(data)).hexdigest()
         for driver, (exe, _) in drivers.items():
@@ -91,17 +93,20 @@ def main():
     parser.add_argument("--iterations", type=int, default=120)
     parser.add_argument("--before", type=Path, help="compare revisions on the fraction suite instead of peers")
     parser.add_argument("--seed", type=int, default=42, help="generated inputs in revision mode")
+    parser.add_argument("--tails", action="store_true", help="use the expanded width sweep with --before or --audit")
     args = parser.parse_args()
+    if args.tails and not (args.before or args.audit):
+        parser.error("--tails needs --before or --audit")
     if args.audit:
         with args.audit.open(newline="") as source:
-            audit(source, args.seed)
+            audit(source, args.seed, tails=args.tails)
         print(f"Checked {args.audit}")
         return
     if args.iterations < 1 or args.cpu not in os.sched_getaffinity(0):
         parser.error("choose a positive iteration count and an available CPU")
     out = csv.writer(sys.stdout, lineterminator="\n")
     out.writerow(COLUMNS)
-    for name, data, drivers in workloads(args.before, args.seed):
+    for name, data, drivers in workloads(args.before, args.seed, tails=args.tails):
         expected = polygon.reference(data)
         for engine, driver in drivers.items():
             counts = collect(driver, data, expected, args.cpu, args.iterations)
