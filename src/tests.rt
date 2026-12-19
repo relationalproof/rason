@@ -182,3 +182,35 @@ fn long_whitespace_preserves_token_boundaries() {
         }
     }
 }
+
+#[test]
+fn byte_array_range_and_simd_substitutions() {
+    use crate::byte_array::{from_slice, from_slice_scalar};
+    for n in 0u16..1000 {
+        let text = format!("[{}]", n);
+        let result = from_slice(text.as_bytes());
+        if n <= 255 {
+            assert!(result.unwrap() == vec![n as u8]);
+        } else {
+            assert!(result.is_err());
+        }
+    }
+
+    // Mutate a digit and a separator in the second block. This also tests
+    // fallback with an already populated output and high-bit input bytes.
+    let mut text = String::from("[");
+    for _ in 0..64 { text.push_str("8,"); }
+    text.push_str("9]");
+    for index in [65usize, 66] {
+        let mut input = text.as_bytes().to_vec();
+        for c in 0u16..256 {
+            if index < input.len() {
+                input[index] = c as u8;
+                match from_slice_scalar(&input) {
+                    Ok(bytes) => assert!(from_slice(&input).unwrap() == bytes),
+                    Err(_) => assert!(from_slice(&input).is_err()),
+                }
+            }
+        }
+    }
+}
