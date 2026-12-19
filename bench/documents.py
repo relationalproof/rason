@@ -32,6 +32,10 @@ def documents():
         else:
             with urlopen(url, timeout=30) as response:
                 data = response.read(2_000_000)
+            if name == "github":
+                # The API may vary whitespace by client. Reproduce the original
+                # two-space HTTP response, including its trailing newline.
+                data = (json.dumps(json.loads(data), indent=2) + "\n").encode()
         if hashlib.sha256(data).hexdigest() != digest:
             raise ValueError(f"fixture mismatch for {name} from {url}")
         if not path.exists():
