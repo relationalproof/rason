@@ -192,3 +192,26 @@ fn direct_fraction_stops_at_damaged_lane() {
         }
     }
 }
+
+#[test]
+fn direct_fraction_rejects_lookahead_punctuation_in_every_lane() {
+    // The lookahead treats '-' through '9' as possible number bytes.
+    // These three bytes can never occur inside a valid fraction.
+    let mut fraction = "".to_string();
+    for width in 1..17 {
+        fraction.push('5');
+        for suffix in [",0]", ",0,123456789012345678901234567890123456789]"] {
+            let text = format!("[1.{}{}", fraction, suffix);
+            for i in 0..width {
+                for bad in [b'-', b'.', b'/'] {
+                    let mut data = text.as_bytes().to_vec();
+                    assert!(3 + i < data.len());
+                    data[3 + i] = bad;
+                    let Err(Error::Syntax(expected)) = crate::from_slice(&data) else { panic!(); };
+                    let Err(Error::Syntax(actual)) = crate::direct::from_slice::<Vec<f64>>(&data) else { panic!(); };
+                    assert!(actual == expected);
+                }
+            }
+        }
+    }
+}
