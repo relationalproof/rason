@@ -5,15 +5,19 @@ pub mod ByteArray
 pub mod StringScan
 pub mod Digits
 
-from Rattle.rason.crate.needs use parser-direct-same_header-returns-goal
+from Rattle.rason.crate.needs use parser-direct-same_header-returns-goal, number-spelling-from_utf8_unchecked-requires-goal
 from Rattle.core.specs.Lemmas.Traits.CmpLists use same_if_list_eq
+from Rattle.core.specs.Lemmas.Text.Utf8 use encode_ascii, utf8_before, utf8_empty
+from Rattle.core.specs.Text.Utf8 use IsUtf8
+from std.Logic use inl
+from std.Path use ap, sym
 from native.Bool use eqb
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, take_next
-from Rattle.rason.specs use decimal, run, step
-from Rattle.rason.types use Invalid, number-State as State
+from Rattle.rason.specs use accepts, decimal, run, step
+from Rattle.rason.types use Start, Minus, ZeroInt, Integer, Dot, Fraction, Exp, ExpSign, Exponent, Invalid, number-State as State
 from native.List use drop-length, take-length
-from RattleGenerated.Prelude use List, [], refl, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌++◌, ◌∷◌, ◌≡◌
+from RattleGenerated.Prelude use true, ◌<◌, ◌≤◌, List, [], refl, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌++◌, ◌∷◌, ◌≡◌
 
 pub run_next : (s : State) (xs : List ℕ) (b : ℕ) → run s (xs ++ [ b ]) ≡ step (run s xs) b
 run_next _ [] _ = refl
@@ -35,3 +39,27 @@ parser-direct-same_header-returns known matched =
     same_if_list_eq eqb known.args.bytes.now known.args.header.now
         (grind_qf only (matched, known.eq.ensures.value))
         (λ x y equal. grind_qf only equal)
+
+-- Every high byte takes the automaton to its absorbing rejection state.
+non_ascii : (s : State) (b : ℕ) → 128 ≤ b → step s b ≡ Invalid
+non_ascii Start b high = grind_qf only high
+non_ascii Minus b high = grind_qf only high
+non_ascii ZeroInt b high = grind_qf only high
+non_ascii Integer b high = grind_qf only high
+non_ascii Dot b high = grind_qf only high
+non_ascii Fraction b high = grind_qf only high
+non_ascii Exp b high = grind_qf only high
+non_ascii ExpSign b high = grind_qf only high
+non_ascii Exponent b high = grind_qf only high
+non_ascii Invalid _ _ = refl
+
+accepted_utf8 : (s : State) (xs : List ℕ) → accepts (run s xs) ≡ true → IsUtf8 xs
+accepted_utf8 _ [] _ = utf8_empty
+accepted_utf8 s (b ∷ xs) ok =
+    let small : b < 128 = grind_qf only (ok, non_ascii s b, invalid_stays xs) in
+    utf8_before b xs (inl (omega only small), ap (λ it. it ++ xs) (sym (encode_ascii small)))
+        (accepted_utf8 (step s b) xs ok)
+
+pub number-spelling-from_utf8_unchecked-requires {𝓁} : number-spelling-from_utf8_unchecked-requires-goal {𝓁}
+number-spelling-from_utf8_unchecked-requires known =
+    accepted_utf8 Start known.args.bytes.now known.requires

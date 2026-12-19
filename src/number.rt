@@ -37,12 +37,23 @@ impl Number {
     }
 }
 
+/// The number automaton accepts only ASCII. The proof of the conversion
+/// precondition applies to the consumed prefix, never to the rest of the input.
+#[inline(always)]
+#[total]
+pub(crate) fn spelling(bytes: &[u8]) -> &str
+    requires { specs.valid_number bytes.now ≡ true }
+    ensures { result.now ≡ bytes.now }
+{
+    unsafe { std::str::from_utf8_unchecked(bytes) }
+}
+
 pub(crate) fn prefix(bytes: &[u8]) -> Option<(Number, usize)>
     ensures size { (pair : _) → result ≡ Some pair → pair.1 ≤ length bytes.now }
     ensures exact { (pair : _) → result ≡ Some pair → pair.0.spelling ≡ take pair.1 bytes.now }
 {
     let used = scan(bytes)?;
-    let text = std::str::from_utf8(&bytes[..used]).ok()?;
+    let text = spelling(&bytes[..used]);
     Some((Number { spelling: String::from(text) }, used))
 }
 

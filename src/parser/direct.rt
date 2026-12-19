@@ -267,7 +267,7 @@ macro_rules! integer {
                 if p.pos >= p.input.len() { return Err(Error::Syntax(p.pos)); }
                 let rest = &p.input[p.pos..];
                 let n = number::scan(rest).ok_or(Error::Syntax(p.pos))?;
-                let text = std::str::from_utf8(&rest[..n]).map_err(|_| Error::Encoding)?;
+                let text = number::spelling(&rest[..n]);
                 let value = text.parse::<$t>().map_err(|_| Error::Type(stringify!($t)))?;
                 p.pos += n;
                 *input.complete = true;

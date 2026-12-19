@@ -44,6 +44,10 @@ functional contracts go further.
   [SIMD digit scans](proofs/Digits.antt) count consecutive ASCII digits
   and preserve the state of the automaton in the integer, fraction and
   exponent loops. The leading-zero state cannot take this shortcut.
+  Every non-ASCII byte forces rejection. The [UTF-8 proof](proofs/Lib.antt)
+  uses this to discharge the precondition of `from_utf8_unchecked` in the
+  private `spelling` helper for an accepted numeric prefix. Untrusted strings
+  still go through UTF-8 validation.
 - The direct `u64` scanner in [number.rt](src/number.rt) is total. On success
   it consumes a nonempty in-bounds prefix accepted by the number automaton
   and returns its exact decimal value. The loop invariant tracks both
