@@ -45,3 +45,6 @@ mod document_tests;
 
 #[cfg(test)]
 mod direct_tests;
+
+#[cfg(test)]
+mod record_tests;

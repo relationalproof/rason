@@ -1,0 +1,77 @@
+use crate::{Error, direct::{Text, from_slice}};
+
+#[derive(Drop, crate::Decode)]
+struct Event<T> {
+    #[json_name("type")]
+    kind: T,
+    #[json_default(None)]
+    count: Option<u64>,
+    active: bool,
+}
+
+#[derive(Drop, crate::Decode)]
+struct Batch {
+    /// A nested list can use either concrete or generic records.
+    pub items: Vec<Event<String>>,
+    #[json_default(7)]
+    revision: u32,
+}
+
+#[test]
+fn derived_records_accept_ordered_missing_and_escaped_fields() {
+    let data = br#"{"items":[{"type":"a","count":4,"active":true},
+        {"type":"b","active":false},
+        {"active":true,"\u0074ype":"\u96EA","count":null},
+        {"extra":{"x":[1,"abc"]},"type":"d","active":true,"count":0}]}"#;
+    let batch = from_slice::<Batch>(data).unwrap();
+    assert!(batch.revision == 7);
+    let rows = batch.items;
+    assert!(rows.len() == 4);
+    assert!(rows.first().unwrap().count == Some(4));
+    assert!(!rows.get(1).unwrap().active);
+    assert!(rows.get(1).unwrap().count.is_none());
+    assert!(rows.get(2).unwrap().kind.as_str() == "雪");
+    assert!(rows.last().unwrap().count == Some(0));
+    let row = from_slice::<Event<Text>>(br#"{"type":"hi","active":true}"#).unwrap();
+    assert!(matches!(row.kind, Text::Borrowed(_)));
+}
+
+#[test]
+fn derived_records_reject_duplicate_and_malformed_members() {
+    for bad in [r#"{"type":"a","type":"b","active":true}"#,
+                r#"{"type":"a","active":true,"\u0074ype":"b"}"#,
+                r#"{"type":"a","count":null,"active":true,"count":1}"#,
+                r#"{"type":"a","active":true,}"#,
+                r#"{"type":"a","active":true,"x":[1,]}"#,
+                r#"{"active":true,"type":"a","x":}"#,
+                r#"{"type" "a","active":true}"#,
+                r#"{"type":"a" "active":true}"#,
+                r#"{"type":"a","active":true"#,
+                r#"{"type":"a","active":true}null"#,
+                r#"{"typex":"a","active":true}"#] {
+        assert!(from_slice::<Event<String>>(bad.as_bytes()).is_err());
+    }
+    let Err(Error::MissingField(key)) = from_slice::<Event<String>>(b"{}") else { panic!(); };
+    assert!(key == "type");
+}
+
+#[derive(Drop, crate::Decode)]
+struct Special {
+    #[json_name("a\"b")]
+    record: u8,
+    #[json_name("x\\y")]
+    key: u8,
+    #[json_name("a\nb")]
+    input: u8,
+    #[json_name("")]
+    name: u8,
+}
+
+#[test]
+fn derived_aliases_require_json_escaping() {
+    let text = br#"{"a\"b":1,"x\\y":2,"a\nb":3,"":4}"#;
+    let item = from_slice::<Special>(text).unwrap();
+    assert!(item.record == 1 && item.key == 2 && item.input == 3 && item.name == 4);
+    assert!(from_slice::<Special>(br#"{"a"b":1,"x\\y":2,"a\nb":3,"":4}"#).is_err());
+    assert!(from_slice::<Special>(br#"{"a\"b":1,"x\y":2,"a\nb":3,"":4}"#).is_err());
+}

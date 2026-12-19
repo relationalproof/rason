@@ -1,0 +1,90 @@
+//! Support for the Decode derive. A slot distinguishes a missing key from
+//! an explicit null even when the application field itself is optional.
+use super::{Decode, Fields, Input};
+use crate::Error;
+
+pub trait Schema<'a>: Drop {
+    type Slots: Drop;
+
+    fn assign(slots: &mut Self::Slots, key: &str, input: Input<'_, 'a>) -> Result<(), Error>;
+}
+
+#[derive(Drop)]
+pub struct Builder<'a, S: Schema<'a>> {
+    pub slots: S::Slots,
+}
+
+impl<'a, S: Schema<'a>> Fields<'a> for Builder<'a, S> {
+    #[inline]
+    fn field(&mut self, key: &str, input: Input<'_, 'a>) -> Result<(), Error> {
+        S::assign(&mut self.slots, key, input)
+    }
+}
+
+#[inline]
+pub fn assign<'a, T: Decode<'a>>(slot: &mut Option<T>, input: Input<'_, 'a>) -> Result<(), Error> {
+    if slot.is_some() { return Err(Error::Type("unique field")); }
+    *slot = Some(input.read()?);
+    Ok(())
+}
+
+/// Derive direct decoding for a named struct. Unknown fields are
+/// validated and discarded. Known fields may occur at most once.
+#[macro_export]
+#[macro_derive(attributes(json_name, json_default))]
+macro_rules! Decode {
+    derive() ($vis:vis struct $name:ident $(<$($param:ident),+>)? {
+        $(
+            $(#[doc = $doc:literal])*
+            $(#[json_name($wire:literal)])?
+            $(#[json_default($default:expr)])?
+            $access:vis $field:ident : $ty:ty
+        ),+ $(,)?
+    }) => {
+        impl<'input $(, $($param: $crate::direct::Decode<'input>),+)?>
+            $crate::direct::record::Schema<'input> for $name $(<$($param),+>)?
+        {
+            type Slots = ($(Option<$ty>,)+);
+
+            #[inline]
+            fn assign(slots: &mut Self::Slots, key: &str, input: $crate::direct::Input<'_, 'input>)
+                -> Result<(), $crate::Error>
+            {
+                let ($($field,)+) = slots;
+                match key {
+                    $(
+                        $crate::Decode!(@key $field $(, $wire)?) =>
+                            $crate::direct::record::assign($field, input),
+                    )+
+                    _ => input.skip(),
+                }
+            }
+        }
+
+        impl<'input $(, $($param: $crate::direct::Decode<'input>),+)?>
+            $crate::direct::Decode<'input> for $name $(<$($param),+>)?
+        {
+            fn decode(input: $crate::direct::Input<'_, 'input>) -> Result<Self, $crate::Error> {
+                let mut fields = $crate::direct::record::Builder::<Self> {
+                    slots: ($(None::<$ty>,)+),
+                };
+                input.object(&mut fields)?;
+                let ($($field,)+) = fields.slots;
+                Ok(Self {
+                    $(
+                        $field: match $field {
+                            Some(found) => found,
+                            None => $crate::Decode!(@missing $field $(, $wire)? ; $($default)?),
+                        },
+                    )+
+                })
+            }
+        }
+    };
+    (@key $field:ident, $wire:literal) => { $wire };
+    (@key $field:ident) => { stringify!($field) };
+    (@missing $field:ident $(, $wire:literal)? ; $default:expr) => { $default };
+    (@missing $field:ident $(, $wire:literal)? ;) => {
+        return Err($crate::Error::MissingField($crate::Decode!(@key $field $(, $wire)?)))
+    };
+}
