@@ -110,31 +110,33 @@ End-to-end parsing and writing are covered by tests.
 
 ## Benchmarks
 
-The [number scanner benchmark](bench/NUMBERS.md) compares `836bf6b` with
-`f31227d` on 34 inputs. Indexed parsing gained 49–53% on two Canada
-files. The five CITM and Twitter files stayed within 3% of the previous
-indexed throughput.
+The [numeric array benchmark](bench/ARRAYS.md) compares `bbd31e7` with
+`0ba3788` on 35 inputs. Indexed parsing gained 11% on flat decimals
+and 28–30% on single digits. Alternating numbers and nulls lost 2–4%.
+The two Canada files ranged from a 6% loss to a 2% gain. Serde Twitter
+lost 3–9%.
 
-Across the seven shared documents, Rason's owned tree reached **1.68–2.50×**
-and the read-only index reached **4.95–10.33×** the throughput of
-serde_json. On Serde Canada the index reached 9.52× in the first run
-and 10.33× in the second. The median across 20 paired samples was 9.99×.
+Across the seven shared documents, Rason's owned tree reached **1.76–2.31×**
+and the read-only index reached **4.93–10.83×** the throughput of
+serde_json. On Serde Canada the index reached 9.72× in the first run
+and 10.83× in the second. The median across 20 pairs was 10.14×.
+Across all seven documents, 13 of 140 pairs reached 10×.
 Rason retains number spellings and defers conversion to doubles.
 The two runs do not establish a consistent 10× speedup.
 
-The [six-library comparison](bench/NUMBERS.md#six-library-comparison) at
-`836bf6b` covers Canada, CITM Catalog and Twitter from four upstream
+The [six-library comparison](bench/ARRAYS.md#six-library-comparison) at
+`bbd31e7` covers Canada, CITM Catalog and Twitter from four upstream
 benchmark suites, plus a typed Git Tree response with 929 entries.
 The table shows the range of two run medians in input MB/s on one logical
 CPU of a Ryzen AI MAX+ 395. The second run reversed the initial driver order.
 
 | Input | Rason | Rason Document | serde_json | simdjson | sonic-rs | simd-json | Go |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Canada | 613–812 | 2,593–3,088 | 251–324 | 1,731–1,773 | 1,476–1,581 | 521–579 | 76–93 |
-| CITM | 1,641–1,838 | 3,647–4,135 | 736–823 | 5,928–6,559 | 3,563–4,068 | 1,058–1,148 | 150–174 |
-| Twitter | 1,113–1,252 | 2,638–3,090 | 464–550 | 5,391–6,534 | 3,019–3,418 | 767–860 | 111–126 |
-| Git Tree, owned | 3,273–3,370 | — | 1,024–1,031 | 2,592–2,600 | 1,536–1,547 | 1,600–1,612 | 516–521 |
-| Git Tree, borrowed | 3,144–3,593 | — | 1,251–1,416 | 4,664–5,243 | 2,133–2,392 | 1,748–2,090 | — |
+| Canada | 518–573 | 3,079–3,144 | 284–323 | 1,737–1,761 | 1,547–1,568 | 557–570 | 87–91 |
+| CITM | 1,766–1,842 | 3,990–4,060 | 769–824 | 6,477–6,561 | 4,019–4,053 | 1,128–1,131 | 172–178 |
+| Twitter | 1,226–1,273 | 2,925–2,979 | 537–551 | 6,462–6,531 | 3,357–3,396 | 831–860 | 126–136 |
+| Git Tree, owned | 3,159–3,318 | — | 989–996 | 2,345–2,578 | 1,402–1,485 | 1,434–1,577 | 473–504 |
+| Git Tree, borrowed | 3,848–3,860 | — | 1,432–1,446 | 5,274–5,295 | 2,455–2,457 | 2,078–2,088 | — |
 
 The first three rows use the Serde corpus. Rason's first column and
 simd-json build owned trees in those rows. Rason Document borrows
@@ -149,6 +151,11 @@ numeric and ownership differences. See the [benchmark guide](bench/README.md)
 for writing, specialized arrays and earlier comparisons.
 
 ### Earlier parser experiments
+
+The [number scanner benchmark](bench/NUMBERS.md) compares `836bf6b` with
+`f31227d` on 34 inputs. Indexed parsing gained 49–53% on two Canada
+files. The five CITM and Twitter files stayed within 3% of the previous
+indexed throughput.
 
 The [container benchmark](bench/STRUCTURE.md) compares `12174bd` with
 `5bf631b` on 25 inputs. Indexed parsing gained 4–30% on seven shared

@@ -1,6 +1,12 @@
 # Rason benchmarks
 
-The [number scanner benchmark](NUMBERS.md) covers 34 inputs. It compares
+The [numeric array benchmark](ARRAYS.md) groups the same sequence of numbers
+into rows of different widths and measures the effect of whitespace and
+mixed element types. It includes [hardware counters](ARRAYS.md#instructions-and-branches)
+and a [six-library comparison](ARRAYS.md#six-library-comparison) using the
+same Rason executable.
+
+The earlier [number scanner benchmark](NUMBERS.md) covers 34 inputs. It compares
 integer, fraction and exponent runs at five widths and includes a
 [six-library comparison](NUMBERS.md#six-library-comparison) on seven
 shared documents and ten typed workloads. The report shows how often
