@@ -45,6 +45,9 @@ fn read(bytes: &[u8], hint: usize) -> Option<(u64, usize, usize)>
             value = next.0;
             i += next.1;
             places += next.1;
+            // prefix already excluded exponent markers at the lookahead
+            // boundary. A successful tail validated every intervening byte.
+            if i == hint { return Some((value, places, i)); }
         }
         while i < bytes.len() {
             let digit = bytes[i];
