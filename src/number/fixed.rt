@@ -249,11 +249,11 @@ fn large_integer(value: u64) -> f64
     f64::from_bits((bias << 52) + significand)
 }
 
-// Through 13 places every coefficient with at most two whole digits
-// is exact in binary64. Longer whole parts still need the value guard.
-const DIVISORS: &[u64; 14] = &[
-    1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000,
-    1000000000, 10000000000, 100000000000, 1000000000000, 10000000000000,
+// Every scale in this table is an exactly representable integer.
+const DIVISORS: &[u64; 16] = &[
+    1, 10, 100, 1_000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000, 1_000_000_000,
+    10_000_000_000, 100_000_000_000, 1_000_000_000_000, 10_000_000_000_000,
+    100_000_000_000_000, 1_000_000_000_000_000,
 ];
 
 #[inline(always)]
@@ -264,7 +264,7 @@ fn magnitude(value: u64, places: usize) -> Option<f64> {
         return Some(value as i64 as f64);
     }
     // Both operands are exact in binary64. Only the division rounds.
-    if places <= 13 && value <= 1 << 53 {
+    if places <= 15 && value <= 1 << 53 {
         let scale = DIVISORS[places];
         return Some(value as i64 as f64 / scale as i64 as f64);
     }
