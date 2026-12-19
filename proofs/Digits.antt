@@ -1,17 +1,18 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Digits ⦃this_target : ThisTarget⦄ where
 from Rattle.rason.crate.needs use number-scan-loop-full-preserved-goal
+from Rattle.rason.crate.proofs.Masks use none
 from native.List use take-append-drop
 from native.Nat use min-eq_left
 from Rattle.rason.crate.needs use number-digits-returns-clause-count-goal
 from Rattle.rason.specs use digit, run, step
 from Rattle.rason.types use number-State as State, Start
-from Rattle.core.specs.Numbers.Simd use both, any, leading_unset
+from Rattle.core.specs.Numbers.Simd use both, leading_unset
 from native.List use length, replicate, length-map, take, drop, take-add, take-take
 from native.Bool use leb
 from std.Bool use not
 from std.List use map, zip_with
-from RattleGenerated.Prelude use Bool, List, [], false, true, refl, ℕ, ◌∷◌, ◌≡◌, ◌++◌, ◌+◌
+from RattleGenerated.Prelude use Bool, List, [], true, refl, ℕ, ◌∷◌, ◌≡◌, ◌++◌, ◌+◌
 
 abbrev flags : List ℕ → ℕ → List Bool
 flags xs n = zip_with both (zip_with leb (replicate n 48) xs) (zip_with leb xs (replicate n 57))
@@ -20,11 +21,6 @@ same_flags : (xs : List ℕ) → flags xs (length xs) ≡ map digit xs
 unfolding zip_with map replicate
 same_flags [] = refl
 same_flags (x ∷ xs) = λ j. digit x ∷ same_flags xs j
-
-none : (xs : List Bool) → any xs ≡ false → leading_unset xs ≡ length xs
-none [] _ = refl
-none (true ∷ xs) impossible = grind_qf
-none (false ∷ xs) h = grind_qf only (none xs h)
 
 pub number-digits-returns-clause-count {𝓁} : number-digits-returns-clause-count-goal {𝓁}
 number-digits-returns-clause-count known =

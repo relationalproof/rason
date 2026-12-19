@@ -1,0 +1,8 @@
+from Rattle.core.specs.Numbers.Simd use any, leading_unset
+from native.List use length
+from RattleGenerated.Prelude use Bool, List, [], false, true, refl, ◌∷◌, ◌≡◌
+
+pub none : (xs : List Bool) → any xs ≡ false → leading_unset xs ≡ length xs
+none [] _ = refl
+none (true ∷ xs) impossible = grind_qf
+none (false ∷ xs) h = grind_qf only (none xs h)

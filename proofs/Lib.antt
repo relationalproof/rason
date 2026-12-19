@@ -2,6 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 pub mod RoundTrip
 pub mod ByteArray
+pub mod Masks
 pub mod StringScan
 pub mod Digits
 
