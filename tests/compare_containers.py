@@ -4,11 +4,12 @@ import argparse
 from pathlib import Path
 
 from interop import compare_revisions
-from properties import container_cases
+from properties import container_cases, numeric_array_cases
 
 
 def cases():
     yield from container_cases()
+    yield from numeric_array_cases()
     # Place whitespace before every kind of token and separator, including
     # adjacent closing delimiters. Cross both SIMD widths and the scalar tail.
     tokens = [b"[", b"{", b'"k"', b":", b"[", b"false", b",", b"0", b"]", b"}", b"]"]

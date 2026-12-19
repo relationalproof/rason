@@ -138,9 +138,31 @@ def container_cases():
                         yield data[:i] + bytes([other]) + data[i + 1:]
 
 
-def container_boundaries():
+def numeric_array_cases():
+    # A comma at the root or before an unquoted object key cannot extend
+    # an array. Only the innermost container determines that context.
+    yield from (b"1,2", b'{"a":1,2}', b'[{"a":1,2}]', b'{"a":[1,2],"b":3}',
+                b'{"a":1,"b":[2,3]}', b'[true,1,2,"x",3,4,{},5,6]')
+    # Change member kind after a numeric prefix. A comma always needs
+    # another value, even when whitespace ends the compact run.
+    tails = (b"", b"0", b"-0.0E+40", b"null", b"true", b'"\\u0061"',
+             b"[1,2]", b'{"x":[3,false]}', b"-", b"01", b"2.", b"9e-",
+             b",0", b"]", b"}", b"\x00", b"\x0c", b"\xff")
+    for count in (1, 2, 3, 32, 33):
+        prefix = b"[" + b"1.25," * (count - 1) + b"-7"
+        for gap in (b"", b" ", b"\t\r\n", b"\n" + b" " * 32):
+            yield prefix + gap + b"]"
+            yield prefix + gap
+            yield prefix + gap + b" false]"
+            for tail in tails:
+                yield prefix + gap + b"," + gap + tail + b"]"
+        for byte in range(256):
+            yield prefix + bytes([byte]) + b"0]"
+
+
+def container_boundaries(label, cases):
     accepted = rejected = 0
-    for data in container_cases():
+    for data in cases:
         try:
             expected = decode(data)
         except ValueError:
@@ -150,7 +172,7 @@ def container_boundaries():
             if decode(run(data), output=True) != expected:
                 raise AssertionError(f"container value changed: {data!r}")
             accepted += 1
-    print(f"Container boundaries: {accepted} valid and {rejected} malformed documents")
+    print(f"{label}: {accepted} valid and {rejected} malformed documents")
 
 
 def generated():
@@ -191,5 +213,6 @@ if __name__ == "__main__":
     string_boundaries()
     escaped_utf8_runs()
     mixed_string_runs()
-    container_boundaries()
+    container_boundaries("Container boundaries", container_cases())
+    container_boundaries("Numeric arrays", numeric_array_cases())
     generated()
