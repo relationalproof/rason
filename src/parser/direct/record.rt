@@ -88,3 +88,34 @@ macro_rules! Decode {
         return Err($crate::Error::MissingField($crate::Decode!(@key $field $(, $wire)?)))
     };
 }
+
+/// Use the same wire names for encoding as for direct decoding. Defaults
+/// affect missing input only. All fields are emitted.
+#[macro_export]
+#[macro_derive(attributes(json_name, json_default))]
+macro_rules! Serialize {
+    derive() ($vis:vis struct $name:ident $(<$($param:ident),+>)? {
+        $(
+            $(#[doc = $doc:literal])*
+            $(#[json_name($wire:literal)])?
+            $(#[json_default($default:expr)])?
+            $access:vis $field:ident : $ty:ty
+        ),+ $(,)?
+    }) => {
+        impl $(<$($param: $crate::typed::Serialize + Drop),+>)?
+            $crate::typed::Serialize for $name $(<$($param),+>)?
+        {
+            fn to_value(&self) -> Result<$crate::Value, $crate::Error> {
+                let mut out = std::collections::BTreeMap::new();
+                $(
+                    let key = $crate::Decode!(@key $field $(, $wire)?);
+                    let value = $crate::typed::Serialize::to_value(&self.$field)?;
+                    if out.insert(String::from(key), value).is_some() {
+                        return Err($crate::Error::Type("unique field"));
+                    }
+                )+
+                Ok($crate::Value::Object(out))
+            }
+        }
+    };
+}

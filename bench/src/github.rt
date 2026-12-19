@@ -1,11 +1,10 @@
 //! Decode every field of a Git Trees response. Keep this schema outside the library.
-use rason::{Error, Value, direct::{self, Decode}, typed::{self, Serialize}};
-use std::collections::BTreeMap;
+use rason::{direct::{self, Decode}, typed::{self, Serialize}};
 use std::hint::black_box;
 use std::io::{self, Write};
 use std::time::Instant;
 
-#[derive(Drop, rason::Decode)]
+#[derive(Drop, rason::Decode, rason::Serialize)]
 struct Tree<T> {
     sha: T,
     url: T,
@@ -13,7 +12,7 @@ struct Tree<T> {
     truncated: bool,
 }
 
-#[derive(Drop, rason::Decode)]
+#[derive(Drop, rason::Decode, rason::Serialize)]
 struct Entry<T> {
     path: T,
     mode: T,
@@ -23,30 +22,6 @@ struct Entry<T> {
     #[json_default(None)]
     size: Option<u64>,
     url: T,
-}
-
-impl<T: Serialize + Drop> Serialize for Tree<T> {
-    fn to_value(&self) -> Result<Value, Error> {
-        let mut obj = BTreeMap::new();
-        obj.insert("sha".to_string(), self.sha.to_value()?);
-        obj.insert("url".to_string(), self.url.to_value()?);
-        obj.insert("tree".to_string(), self.tree.to_value()?);
-        obj.insert("truncated".to_string(), self.truncated.to_value()?);
-        Ok(Value::Object(obj))
-    }
-}
-
-impl<T: Serialize + Drop> Serialize for Entry<T> {
-    fn to_value(&self) -> Result<Value, Error> {
-        let mut obj = BTreeMap::new();
-        obj.insert("path".to_string(), self.path.to_value()?);
-        obj.insert("mode".to_string(), self.mode.to_value()?);
-        obj.insert("type".to_string(), self.kind.to_value()?);
-        obj.insert("sha".to_string(), self.sha.to_value()?);
-        obj.insert("size".to_string(), self.size.to_value()?);
-        obj.insert("url".to_string(), self.url.to_value()?);
-        Ok(Value::Object(obj))
-    }
 }
 
 #[unconfined]

@@ -1,6 +1,6 @@
 use crate::{Error, direct::{Text, from_slice}};
 
-#[derive(Drop, crate::Decode)]
+#[derive(Drop, crate::Decode, crate::Serialize)]
 struct Event<T> {
     #[json_name("type")]
     kind: T,
@@ -9,7 +9,7 @@ struct Event<T> {
     active: bool,
 }
 
-#[derive(Drop, crate::Decode)]
+#[derive(Drop, crate::Decode, crate::Serialize)]
 struct Batch {
     /// A nested list can use either concrete or generic records.
     pub items: Vec<Event<String>>,
@@ -55,7 +55,7 @@ fn derived_records_reject_duplicate_and_malformed_members() {
     assert!(key == "type");
 }
 
-#[derive(Drop, crate::Decode)]
+#[derive(Drop, crate::Decode, crate::Serialize)]
 struct Special {
     #[json_name("a\"b")]
     record: u8,
@@ -74,4 +74,31 @@ fn derived_aliases_require_json_escaping() {
     assert!(item.record == 1 && item.key == 2 && item.input == 3 && item.name == 4);
     assert!(from_slice::<Special>(br#"{"a"b":1,"x\\y":2,"a\nb":3,"":4}"#).is_err());
     assert!(from_slice::<Special>(br#"{"a\"b":1,"x\y":2,"a\nb":3,"":4}"#).is_err());
+}
+
+#[test]
+fn derived_output_uses_aliases_and_emits_defaults() {
+    let data = br#"{"items":[{"type":"x","active":true}]}"#;
+    let batch = from_slice::<Batch>(data).unwrap();
+    let text = crate::typed::to_string(&batch).unwrap();
+    assert!(text.as_str() == r#"{"items":[{"active":true,"count":null,"type":"x"}],"revision":7}"#);
+    let again = from_slice::<Batch>(text.as_bytes()).unwrap();
+    assert!(again.revision == 7 && again.items.len() == 1);
+    let special = Special { record: 1, key: 2, input: 3, name: 4 };
+    let bytes = crate::typed::to_vec(&special).unwrap();
+    let back = from_slice::<Special>(&bytes).unwrap();
+    assert!(back.record == 1 && back.key == 2 && back.input == 3 && back.name == 4);
+}
+
+#[derive(Drop, crate::Serialize)]
+struct Collision {
+    id: u64,
+    #[json_name("id")]
+    other: u64,
+}
+
+#[test]
+fn derived_writer_prevents_silent_field_loss() {
+    let bad = Collision { id: 1, other: 2 };
+    assert!(crate::typed::to_vec(&bad).is_err());
 }
