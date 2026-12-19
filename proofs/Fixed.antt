@@ -7,10 +7,16 @@ from native.List use get_elem?
 from native.Bits use bit_and-two-pow-sub-one, log2_self-le, lt-log2_self, two-pow-pos
 from native.Bool use eqb, leb, ltb
 from native.Nat use pow-add, mul-le-mul_right, mul-lt-mul_of_pos_right, mul-lt-mul_of_pos_left
-from std.Bool use Bool, true, ◌&&◌, ◌||◌
+from std.Bool use Bool, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Option use some
 from std.Path use ◌≡◌, refl
+from RattleFloats.Proofs.Whole use of_int_exact
+from RattleIeee.Convert use of_int
+from RattleIeee.Float use binary64
+from RattleIntegers.Integer use pos
+from RattleSep.Proofs.Ieee.Class use is_zero, is_finite, finite_no_nan, NotZero
+from RattleSep.Proofs.Ieee.Nan use div_finite_nonzero
 
 -- Check the finite table by reduction, then project an arbitrary row.
 abbrev checked : {A : Type 0} → (ℕ → A → Bool) → ℕ → List A → Bool
@@ -73,3 +79,19 @@ number-fixed-product-returns-clause-interval it =
     let hi : n * (f + 1) ≤ (h + 2) * 2 ^ 64 = omega only (it.high.is, it.ranges.normalized) in
     (omega only (mul-le-mul_right d lo, mul-lt-mul_of_pos_left (row.4 it.requires.scale.0) positive),
      omega only (mul-le-mul_right d hi, mul-lt-mul_of_pos_left row.5 positive))
+
+-- Only the first nine rows are divisors. The remaining zero weights
+-- mask unused lanes in the SIMD reduction.
+pub number-fixed-magnitude-not_nan_div-result : needs.number-fixed-magnitude-not_nan_div-result-goal
+unfolding is_zero is_finite
+number-fixed-magnitude-not_nan_div-result it =
+    let d = it.element-value.value in
+    let ok = at_index contracts.number-fixed-POWERS-value.now
+        (λ i x. ltb 8 i || (eqb x (10 ^ (8 - i)) && leb x 100000000
+            && not (is_zero (of_int binary64 (pos x)))))
+        0 (8 - it.args.places) d refl it.element-value.is in
+    let a = of_int_exact (pos it.args.value) (omega only it.if-value.is) in
+    let b = of_int_exact (pos d) (grind_qf only ok) in
+    let nz : NotZero (of_int binary64 (pos d)) = grind_qf only ok in
+    div_finite_nonzero binary64 (of_int binary64 (pos it.args.value)) (of_int binary64 (pos d))
+        (finite_no_nan (of_int binary64 (pos it.args.value)) a.0.0) b.0.0 nz
