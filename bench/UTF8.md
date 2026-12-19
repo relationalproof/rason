@@ -166,3 +166,81 @@ runs and print throughput without rebuilding either driver.
 python3 bench/report.py bench/results/utf8-42.json bench/results/utf8-8259.json
 python3 bench/report.py --throughput bench/results/utf8-42.json bench/results/utf8-8259.json
 ```
+
+## Six-library comparison
+
+Across the seven shared files and both runs, Rason's owned tree reached
+**1.87–2.30×** the throughput of serde_json. Its indexed document reached
+**4.12–7.17×** relative to the same serde_json tree. Each ratio compares
+medians for the same run and input. The two Rason APIs differ in
+allocation, borrowing and number representation.
+
+The indexed document led on both Canada files in both runs. simdjson
+led on both CITM files and all three Twitter files. The typed results
+also depended on ownership. Rason led on all five owned Git Tree layouts
+and simdjson led on all five borrowed layouts in both runs.
+
+The table shows the range of the two run medians in decimal input MB/s,
+rounded to whole numbers. A single number means both medians round to the
+same value. Each run uses one complete rotation of driver order, giving
+10 timings per full-document driver, 7 per owned Git Tree driver and 6 per
+borrowed Git Tree driver. The [first](results/utf8-peers-42.json) and
+[second](results/utf8-peers-8259.json) runs reverse the starting order and
+use the same Rason binary as the revision experiment above. The other four
+driver executable hashes match the [previous comparison](results/scans-peers-42.json).
+
+In the first seven rows, Rason and simd-json each build an owned tree.
+Rason Document builds an index, borrows unescaped strings and retains
+numeric tokens. simdjson reuses parser storage and converts Canada
+coordinates to doubles. An application needing numeric coordinates would
+still have to convert Rason's tokens. On Canada, serde_json uses
+`float_roundtrip` to match the reference. The simd-json column includes
+restoring mutable input. The raw results also cover borrowed DOMs and
+in-place parsing with input restoration outside the timer.
+
+The remaining rows decode a Git Tree into structs with owned or borrowed
+strings. The shuffled layout depends on the seed. Compare within a row.
+See [driver details](PEERS.md#what-the-drivers-do) and
+[correctness checks](PEERS.md#correctness-checks) for the input, storage
+and rejection policies.
+
+| Input | Rason | Rason Document | serde_json | simdjson | sonic-rs | simd-json | Go |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| serde-canada | 599–661 | 1,869–1,894 | 291–321 | 1,568–1,572 | 1,512–1,537 | 562–569 | 82–89 |
+| serde-citm_catalog | 1,686–1,745 | 3,373–3,453 | 818–835 | 6,532–6,661 | 3,894–4,042 | 1,131–1,144 | 177–178 |
+| serde-twitter | 1,233–1,246 | 2,735–2,764 | 550–555 | 6,560–6,620 | 3,422–3,435 | 854–863 | 135–137 |
+| sonic-canada | 836–865 | 1,836–1,838 | 371–377 | 1,077–1,089 | 1,526–1,533 | 573–576 | 88–91 |
+| sonic-citm_catalog | 658–663 | 1,836–1,870 | 304–307 | 2,573–2,605 | 1,872–1,954 | 372–373 | 55–56 |
+| sonic-twitter | 1,018–1,028 | 3,203–3,222 | 448–450 | 5,276–5,278 | 3,241–3,268 | 650–652 | 104–108 |
+| cpp-twitter | 1,214–1,219 | 2,681–2,705 | 537–544 | 6,458–6,471 | 3,348–3,360 | 816–843 | 123–130 |
+| owned/original | 3,351–3,364 | — | 1,016–1,035 | 2,624–2,648 | 1,534–1,561 | 1,610–1,612 | 498–532 |
+| owned/compact | 3,128–3,178 | — | 913–941 | 1,833–1,872 | 1,437–1,461 | 1,353–1,381 | 428–454 |
+| owned/shuffled | 2,131–2,142 | — | 724–726 | 1,533–1,550 | 1,143–1,157 | 1,098–1,111 | 364–370 |
+| owned/escaped | 2,210–2,293 | — | 802–825 | 1,748–1,751 | 1,284–1,308 | 1,330–1,335 | 343 |
+| owned/extended | 2,154–2,214 | — | 867–882 | 1,893–1,915 | 1,223–1,319 | 1,113–1,180 | 366–388 |
+| borrowed/original | 3,779–3,786 | — | 1,399–1,432 | 5,255–5,290 | 2,331–2,347 | 2,079–2,091 | — |
+| borrowed/compact | 3,267–3,379 | — | 1,309–1,318 | 3,819–3,866 | 2,302–2,326 | 1,750–1,766 | — |
+| borrowed/shuffled | 2,111–2,160 | — | 1,045–1,065 | 3,756–4,076 | 1,835–1,951 | 1,745–1,747 | — |
+| borrowed/escaped | 2,319–2,390 | — | 881–1,011 | 3,363–3,629 | 1,826–1,889 | 1,645–1,725 | — |
+| borrowed/extended | 2,544–2,639 | — | 1,179–1,230 | 3,154–3,239 | 1,760–1,874 | 1,445–1,513 | — |
+
+The two runs retained 1,125 samples each, with 71 and 56 retries
+under the same CPU load limits as the revision comparison.
+
+After [building the peer drivers](PEERS.md#reproduce), reproduce both
+runs with the following commands.
+
+```sh
+python3 bench/peers.py --cpu 8 --max-busy 16 --cycles 1 --ms 30 --seed 42 --out build/utf8-peers-42.json
+python3 bench/peers.py --cpu 8 --max-busy 16 --cycles 1 --ms 30 --seed 8259 --reverse --out build/utf8-peers-8259.json
+python3 bench/report.py --throughput build/utf8-peers-42.json build/utf8-peers-8259.json
+```
+
+To audit the published samples or compare the two Rason representations
+with serde_json, run
+
+```sh
+python3 bench/report.py --throughput bench/results/utf8-peers-42.json bench/results/utf8-peers-8259.json
+python3 bench/report.py --group dom bench/results/utf8-peers-42.json bench/results/utf8-peers-8259.json
+python3 bench/report.py --group dom --engine document bench/results/utf8-peers-42.json bench/results/utf8-peers-8259.json
+```

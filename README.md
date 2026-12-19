@@ -127,18 +127,19 @@ separates indexed parsing from building an owned tree. Indexed Canada
 improved 2.12–2.20×. None of the seven upstream inputs reached 10×.
 Long decimal fractions and mixed padding exceeded 10× in stress tests.
 
-The [six-library follow-up](bench/SCANS.md#six-library-follow-up) at `199a2b8` covers
-Canada, CITM Catalog and Twitter from four upstream benchmark suites,
-plus a typed Git Tree response with 929 entries. The table shows median
-input MB/s in one run on one logical CPU of a Ryzen AI MAX+ 395.
+The [six-library comparison](bench/UTF8.md#six-library-comparison) at
+`93af316` covers Canada, CITM Catalog and Twitter from four upstream
+benchmark suites, plus a typed Git Tree response with 929 entries.
+The table shows the range of two run medians in input MB/s on one logical
+CPU of a Ryzen AI MAX+ 395. The second run reversed the initial driver order.
 
 | Input | Rason | Rason Document | serde_json | simdjson | sonic-rs | simd-json | Go |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Canada | 772 | 1,925 | 333 | 1,769 | 1,583 | 579 | 92 |
-| CITM | 1,705 | 3,423 | 831 | 6,600 | 4,076 | 1,145 | 177 |
-| Twitter | 1,157 | 2,287 | 552 | 6,494 | 3,417 | 852 | 131 |
-| Git Tree, owned | 2,949 | — | 1,026 | 2,569 | 1,535 | 1,612 | 521 |
-| Git Tree, borrowed | 3,141 | — | 1,431 | 4,533 | 2,373 | 2,074 | — |
+| Canada | 599–661 | 1,869–1,894 | 291–321 | 1,568–1,572 | 1,512–1,537 | 562–569 | 82–89 |
+| CITM | 1,686–1,745 | 3,373–3,453 | 818–835 | 6,532–6,661 | 3,894–4,042 | 1,131–1,144 | 177–178 |
+| Twitter | 1,233–1,246 | 2,735–2,764 | 550–555 | 6,560–6,620 | 3,422–3,435 | 854–863 | 135–137 |
+| Git Tree, owned | 3,351–3,364 | — | 1,016–1,035 | 2,624–2,648 | 1,534–1,561 | 1,610–1,612 | 498–532 |
+| Git Tree, borrowed | 3,779–3,786 | — | 1,399–1,432 | 5,255–5,290 | 2,331–2,347 | 2,079–2,091 | — |
 
 The first three rows use the Serde corpus. Rason's first column and
 simd-json build owned trees in those rows. Rason Document borrows

@@ -2,7 +2,9 @@
 
 The [UTF-8 comparison](UTF8.md) measures the 32-byte validator on 30
 inputs, including long multilingual strings and pure ASCII controls.
-Both the indexed and owned parsers run on every input.
+Both the indexed and owned parsers run on every input. The same build
+also appears in the [six-library comparison](UTF8.md#six-library-comparison)
+on seven shared files and ten typed workloads.
 
 The [string scanner comparison](STRINGS.md) measures the effects of
 borrowing verified ASCII prefixes. It covers the shared documents, a Git
