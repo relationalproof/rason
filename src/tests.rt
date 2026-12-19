@@ -309,3 +309,29 @@ fn string_byte_substitutions_in_second_block() {
         }
     }
 }
+
+#[test]
+fn indentation_preserves_every_non_space_byte() {
+    // A maximal run of spaces follows a line break. Any non-whitespace
+    // after the root token must be reported at the injected position.
+    let mut input = [b' '; 72];
+    input[0] = b'0';
+    input[1] = b'\n';
+    for i in 2..34 {
+        for c in 0u16..256 {
+            if i < input.len() {
+                input[i] = c as u8;
+                if matches!(c, 9 | 10 | 13 | 32) {
+                    assert!(from_slice(&input).is_ok());
+                    assert!(crate::validate(&input).is_ok());
+                    assert!(crate::document::from_slice(&input).is_ok());
+                } else {
+                    assert!(matches!(from_slice(&input), Err(Error::Syntax(p)) if p == i));
+                    assert!(matches!(crate::validate(&input), Err(Error::Syntax(p)) if p == i));
+                    assert!(matches!(crate::document::from_slice(&input), Err(Error::Syntax(p)) if p == i));
+                }
+                input[i] = b' ';
+            }
+        }
+    }
+}
