@@ -6,7 +6,7 @@ pub mod direct;
 use crate::{Error, MAX_DEPTH, Number, number};
 use std::collections::BTreeMap;
 use std::simd::prelude::{SimdPartialEq, SimdPartialOrd, u8x32};
-ghost { from native.List use replicate };
+ghost { from std.Bool use not };
 ghost { from Rattle.rason.specs.Strings use needs_escape };
 ghost { from Rattle.core.specs.Numbers.Simd use any, leading_unset };
 ghost { from std.List use map };
@@ -41,17 +41,25 @@ pub fn from_slice(input: &[u8]) -> Result<Value, Error> {
 #[inline(always)]
 #[total]
 fn whitespace(byte: u8) -> bool
-    ensures { result ≡ (eqb byte 32 || eqb byte 9 || eqb byte 10 || eqb byte 13) }
+    ensures { result ≡ specs.whitespace byte }
 {
     byte == b' ' || byte == b'\t' || byte == b'\n' || byte == b'\r'
 }
 
 #[inline(always)]
 #[total]
-fn spaces(block: u8x32) -> bool
-    ensures { result ≡ true → block ≡ replicate 32 32 }
+fn space_stop(block: u8x32) -> Option<usize>
+    ensures fits { (i : ℕ) → result ≡ Some i → i < 32 }
+    ensures first {
+        let flags = map not (map specs.whitespace block) in
+        result ≡ cond (any flags) (Some (leading_unset flags)) None
+    }
 {
-    block == u8x32::splat(b' ')
+    let gaps = block.simd_eq(u8x32::splat(b' '))
+        | block.simd_eq(u8x32::splat(b'\t'))
+        | block.simd_eq(u8x32::splat(b'\n'))
+        | block.simd_eq(u8x32::splat(b'\r'));
+    (!gaps).first_set()
 }
 
 #[inline(always)]
@@ -95,27 +103,22 @@ impl<'a> Parser<'a> {
         false
     }
 
-    #[inline]
+    #[inline(always)]
     fn space(&mut self) {
-        // Keep short gaps cheap. Probe for indentation or padding only
-        // after consuming four consecutive whitespace bytes.
-        for _ in 0..4 {
-            if self.pos >= self.input.len() || !whitespace(self.input[self.pos]) { return; }
-            self.pos += 1;
-        }
-        self.long_space();
+        if self.pos >= self.input.len() || !whitespace(self.input[self.pos]) { return; }
+        self.pos += 1;
+        if whitespace(self.peek()) { self.long_space(); }
     }
 
     fn long_space(&mut self) {
-        while self.pos < self.input.len() {
-            if self.input.len() - self.pos < 32 { break; }
-            if !spaces(u8x32::from_slice(&self.input[self.pos..])) { break; }
+        while self.pos < self.input.len() && self.input.len() - self.pos >= 32 {
+            if let Some(n) = space_stop(u8x32::from_slice(&self.input[self.pos..])) {
+                self.pos += n;
+                return;
+            }
             self.pos += 32;
         }
-        while self.pos < self.input.len() {
-            if !whitespace(self.input[self.pos]) { break; }
-            self.pos += 1;
-        }
+        while self.pos < self.input.len() && whitespace(self.input[self.pos]) { self.pos += 1; }
     }
 
     fn literal(&mut self, word: &[u8]) -> Result<(), Error> {

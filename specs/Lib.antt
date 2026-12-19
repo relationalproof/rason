@@ -49,3 +49,6 @@ valid_number bytes = accepts (run Start bytes)
 abbrev pub decimal : ℕ → List ℕ → ℕ
 decimal acc [] = acc
 decimal acc (byte ∷ rest) = decimal (10 * acc + (byte - 48)) rest
+
+abbrev pub whitespace : ℕ → Bool
+whitespace b = eqb b 32 || eqb b 9 || eqb b 10 || eqb b 13

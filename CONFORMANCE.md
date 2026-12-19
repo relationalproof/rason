@@ -54,8 +54,9 @@ functional contracts go further.
   returns the first flagged index or none. A run may span several vectors
   before UTF-8 validation. Tests cover UTF-8 and escapes at every alignment.
 - [Whitespace recognition](src/parser.rt) is total and checks exactly four
-  byte values. A successful vector comparison establishes that all 32 bytes
-  in the skipped block are ASCII spaces.
+  byte values. The SIMD mask uses the same predicate at every lane and
+  returns the first non-whitespace index or none. Tests substitute every
+  byte at every position of a second block of mixed whitespace.
 - The [direct typed parser](src/parser/direct.rt) caches up to eight member
   prefixes per document by field position. A prefix spans the whitespace
   before a key, the quoted unescaped key, optional whitespace and the colon.

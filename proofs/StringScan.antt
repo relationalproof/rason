@@ -1,5 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod StringScan ⦃this_target : ThisTarget⦄ where
+from Rattle.rason.crate.needs use parser-space_stop-returns-clause-first-goal
+from Rattle.rason.specs use whitespace
 from Rattle.rason.crate.needs use parser-string_stop-returns-clause-first-goal
 from Rattle.rason.specs.Strings use needs_escape
 from Rattle.core.specs.Numbers.Simd use either
@@ -27,3 +29,28 @@ parser-string_stop-returns-clause-first known =
     grind_qf only (same, known.splat.ensures.value, known.splat-2.ensures.value, known.splat-3.ensures.value,
         known.simd_lt.ensures.value, known.simd_eq.ensures.value, known.simd_eq-2.ensures.value,
         known.bitor.ensures.value, known.bitor-special.ensures.value, known.first_set.ensures.first)
+
+
+abbrev gaps : List ℕ → ℕ → List Bool
+gaps xs n = zip_with either
+    (zip_with either
+        (zip_with either (zip_with eqb xs (replicate n 32)) (zip_with eqb xs (replicate n 9)))
+        (zip_with eqb xs (replicate n 10)))
+    (zip_with eqb xs (replicate n 13))
+
+same_gaps : (xs : List ℕ) → gaps xs (length xs) ≡ map whitespace xs
+unfolding zip_with map replicate
+same_gaps [] = refl
+same_gaps (x ∷ xs) = λ j. whitespace x ∷ same_gaps xs j
+
+pub parser-space_stop-returns-clause-first {𝓁} : parser-space_stop-returns-clause-first-goal {𝓁}
+parser-space_stop-returns-clause-first known =
+    let lanes = known.args.block in
+    let same : gaps lanes 32 ≡ map whitespace lanes =
+          grind_qf only (known.ranges.block-length, same_gaps lanes) in
+    grind_qf only (same, known.splat.ensures.value, known.splat-2.ensures.value,
+        known.splat-3.ensures.value, known.splat-4.ensures.value,
+        known.simd_eq.ensures.value, known.simd_eq-2.ensures.value,
+        known.simd_eq-3.ensures.value, known.simd_eq-4.ensures.value,
+        known.bitor.ensures.value, known.bitor-2.ensures.value, known.bitor-gaps.ensures.value,
+        known.not.ensures.value, known.first_set.ensures.first)
