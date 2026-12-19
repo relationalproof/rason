@@ -21,6 +21,12 @@ pub trait Fields<'a> {
     fn field(&mut self, key: &str, input: Input<'_, 'a>) -> Result<(), Error>;
 }
 
+// Each slot holds a previously validated member prefix and the borrowed
+// name it denotes. A nested object may change the slots at any time.
+type Header<'a> = (&'a [u8], &'a str);
+const HEADER_SLOTS: usize = 8;
+type Headers<'a> = [Option<Header<'a>>; HEADER_SLOTS];
+
 /// A capability for reading exactly one value. Only successful reads mark
 /// completion, so a callback cannot silently omit a malformed field.
 #[derive(Drop)]
@@ -28,7 +34,7 @@ pub struct Input<'p, 'a> {
     parser: &'p mut Parser<'a>,
     depth: u8,
     complete: &'p mut bool,
-    keys: &'p mut [Option<&'a str>; 8],
+    keys: &'p mut Headers<'a>,
 }
 
 #[derive(Drop)]
@@ -48,7 +54,7 @@ impl<'a> Text<'a> {
 
 pub fn from_slice<'a, T: Decode<'a>>(input: &'a [u8]) -> Result<T, Error> {
     let mut p = Parser { input, pos: 0 };
-    let mut keys = [None; 8];
+    let mut keys = [None; HEADER_SLOTS];
     let value = p.direct_value(MAX_DEPTH, &mut keys)?;
     p.space();
     if p.pos != input.len() { return Err(Error::Syntax(p.pos)); }
@@ -57,15 +63,32 @@ pub fn from_slice<'a, T: Decode<'a>>(input: &'a [u8]) -> Result<T, Error> {
 
 #[inline(always)]
 #[total]
-fn same_key(bytes: &[u8], name: &str) -> bool
-    ensures { result ≡ true → bytes.now ≡ name.now }
+fn same_header(bytes: &[u8], header: &[u8]) -> bool
+    ensures { result ≡ true → bytes.now ≡ header.now }
 {
-    bytes == name.as_bytes()
+    bytes == header
+}
+
+/// An exact match advances over precisely the cached bytes, including
+/// the opening and closing quotes, whitespace and terminating colon.
+#[inline(always)]
+#[total]
+fn header_end(input: &[u8], start: usize, bytes: &[u8]) -> Option<usize>
+    ensures {
+        (end : ℕ) → result ≡ Some end →
+        (end ≡ start + length bytes.now) × (end ≤ length input.now)
+        × (drop start (take end input.now) ≡ bytes.now)
+    }
+{
+    if start > input.len() || bytes.len() > input.len() - start { return None; }
+    let end = start + bytes.len();
+    if !same_header(&input[start..end], bytes) { return None; }
+    Some(end)
 }
 
 impl<'a> Parser<'a> {
-    #[inline]
-    fn direct_value<T: Decode<'a>>(&mut self, depth: u8, keys: &mut [Option<&'a str>; 8]) -> Result<T, Error> {
+    #[inline(always)]
+    fn direct_value<T: Decode<'a>>(&mut self, depth: u8, keys: &mut Headers<'a>) -> Result<T, Error> {
         self.space();
         let mut complete = false;
         let value = T::decode(Input { parser: self, depth, complete: &mut complete, keys })?;
@@ -73,28 +96,34 @@ impl<'a> Parser<'a> {
         Ok(value)
     }
 
-    #[inline]
-    fn key(&mut self, slot: &mut Option<&'a str>) -> Result<Text<'a>, Error> {
-        // Only previously validated raw keys can occupy a slot. Check both
-        // quotes so a prefix match cannot advance into a longer key.
-        if let Some(name) = *slot {
-            if self.pos < self.input.len() && self.input[self.pos] == b'"' {
-                let start = self.pos + 1;
-                if name.len() < self.input.len() - start {
-                    let end = start + name.len();
-                    if self.input[end] == b'"' && same_key(&self.input[start..end], name) {
-                        self.pos = end + 1;
-                        return Ok(Text::Borrowed(name));
-                    }
+    #[inline(always)]
+    fn cached_header(&mut self, slot: Option<Header<'a>>) -> Option<&'a str> {
+        let (bytes, name) = slot?;
+        self.pos = header_end(self.input, self.pos, bytes)?;
+        Some(name)
+    }
+
+    // Keep the general parser out of the repeated-member path. Only the
+    // first slot can close an empty object. After a comma a key is required.
+    #[inline(never)]
+    fn read_header(&mut self, keys: &mut Headers<'a>, index: usize) -> Result<Option<Text<'a>>, Error> {
+        let start = self.pos;
+        self.space();
+        if index == 0 && self.eat(b'}') { return Ok(None); }
+        let key = self.text()?;
+        self.space();
+        if !self.eat(b':') { return Err(Error::Syntax(self.pos)); }
+        if index < HEADER_SLOTS {
+            if let Text::Borrowed(name) = &key {
+                if let Some(bytes) = self.input.get(start..self.pos) {
+                    keys[index] = Some((bytes, *name));
                 }
             }
         }
-        let key = self.text()?;
-        if let Text::Borrowed(name) = &key { *slot = Some(*name); }
-        Ok(key)
+        Ok(Some(key))
     }
 
-    #[inline]
+    #[inline(always)]
     fn text(&mut self) -> Result<Text<'a>, Error> {
         if !self.eat(b'"') { return Err(Error::Syntax(self.pos)); }
         let first = self.string_run().ok_or(Error::Syntax(self.pos))?;
@@ -119,29 +148,26 @@ impl<'p, 'a> Input<'p, 'a> {
         let p = self.parser;
         if !p.eat(b'{') { return Err(Error::Type("object")); }
         if self.depth == 0 { return Err(Error::DepthLimit); }
-        p.space();
-        if !p.eat(b'}') {
-            let mut index = 0usize;
-            loop {
-                let key = if index < 8 {
-                    let key = p.key(&mut self.keys[index])?;
-                    index += 1;
-                    key
-                } else {
-                    p.text()?
-                };
-                p.space();
-                if !p.eat(b':') { return Err(Error::Syntax(p.pos)); }
-                p.space();
-                let mut done = false;
-                let child = Input { parser: p, depth: self.depth - 1, complete: &mut done, keys: self.keys };
-                fields.field(key.as_str(), child)?;
-                if !done { return Err(Error::Syntax(p.pos)); }
-                p.space();
-                if p.eat(b'}') { break; }
-                if !p.eat(b',') { return Err(Error::Syntax(p.pos)); }
-                p.space();
-            }
+        let mut index = 0usize;
+        loop {
+            let cached = if index < HEADER_SLOTS { p.cached_header(self.keys[index]) } else { None };
+            let key = if let Some(name) = cached {
+                Text::Borrowed(name)
+            } else {
+                let Some(key) = p.read_header(self.keys, index)? else { break; };
+                key
+            };
+            if index < HEADER_SLOTS { index += 1; }
+            // Whitespace after the colon varies independently of the key.
+            p.space();
+            let mut done = false;
+            let child = Input { parser: p, depth: self.depth - 1, complete: &mut done, keys: self.keys };
+            fields.field(key.as_str(), child)?;
+            if !done { return Err(Error::Syntax(p.pos)); }
+            if p.eat(b',') { continue; }
+            p.space();
+            if p.eat(b'}') { break; }
+            if !p.eat(b',') { return Err(Error::Syntax(p.pos)); }
         }
         *self.complete = true;
         Ok(())

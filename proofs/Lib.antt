@@ -4,7 +4,7 @@ pub mod RoundTrip
 pub mod ByteArray
 pub mod StringScan
 
-from Rattle.rason.crate.needs use parser-spaces-returns-goal, parser-direct-same_key-returns-goal
+from Rattle.rason.crate.needs use parser-spaces-returns-goal, parser-direct-same_header-returns-goal
 from Rattle.core.specs.Lemmas.Traits.CmpLists use same_if_list_eq
 from native.Bool use eqb
 from Rattle.core.specs.Lemmas.Auto use auto
@@ -35,8 +35,8 @@ parser-spaces-returns known matched =
         (grind_qf only (matched, known.eq.ensures.value, known.splat.ensures.value))
         (λ x y equal. grind_qf only equal)
 
-pub parser-direct-same_key-returns {𝓁} : parser-direct-same_key-returns-goal {𝓁}
-parser-direct-same_key-returns known matched =
-    same_if_list_eq eqb known.args.bytes.now known.args.name.now
-        (grind_qf only (matched, known.eq.ensures.value, known.as_bytes.ensures.same))
+pub parser-direct-same_header-returns {𝓁} : parser-direct-same_header-returns-goal {𝓁}
+parser-direct-same_header-returns known matched =
+    same_if_list_eq eqb known.args.bytes.now known.args.header.now
+        (grind_qf only (matched, known.eq.ensures.value))
         (λ x y equal. grind_qf only equal)
