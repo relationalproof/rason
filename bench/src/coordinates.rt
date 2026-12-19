@@ -1,12 +1,10 @@
 //! Materialize the polygon as binary64 through either decoder.
-use rason::document::{self, Node};
+use rason::document::{self, Document, Node};
 use std::hint::black_box;
 use std::io::{self, Write};
 use std::time::Instant;
 
-fn read(data: &[u8], direct: bool) -> Option<Vec<f64>> {
-    if direct { return crate::polygon::read(data); }
-    let doc = document::from_slice(data).ok()?;
+fn extract(doc: &Document<'_>) -> Option<Vec<f64>> {
     let features = doc.get(0, "features")?;
     let Node::Array(end) = doc.nodes().get(features)? else { return None; };
     let first = features.checked_add(1)?;
@@ -26,9 +24,34 @@ fn read(data: &[u8], direct: bool) -> Option<Vec<f64>> {
     Some(values)
 }
 
+// Prepare only the requested control. A full parse still starts with bytes
+// and drops its document inside each measured iteration.
+#[derive(Drop)]
+pub enum Source<'a> {
+    Indexed(&'a [u8]),
+    Direct(&'a [u8]),
+    Parsed(Document<'a>),
+    Converted(Vec<f64>),
+}
+
+impl<'a> Source<'a> {
+    fn read(&self) -> Option<Vec<f64>> {
+        match self {
+            Source::Indexed(bytes) => extract(&document::from_slice(bytes).ok()?),
+            Source::Direct(bytes) => crate::polygon::read(bytes),
+            Source::Parsed(doc) => extract(doc),
+            Source::Converted(values) => {
+                let mut out = Vec::new();
+                for &x in values { out.push(x); }
+                Some(out)
+            }
+        }
+    }
+}
+
 #[unconfined]
-pub fn measure(data: &[u8], count: usize, direct: bool) {
-    let Some(values) = read(data, direct) else { std::process::exit(1); };
+pub fn measure(source: Source<'_>, count: usize) {
+    let Some(values) = source.read() else { std::process::exit(1); };
     if count == 0 {
         let mut out = Vec::new();
         for x in values {
@@ -40,7 +63,7 @@ pub fn measure(data: &[u8], count: usize, direct: bool) {
     drop(values);
     let start = Instant::now();
     for _ in 0..count {
-        black_box(read(black_box(data), direct).unwrap());
+        black_box(black_box(&source).read().unwrap());
     }
     println!("{}", start.elapsed().as_nanos());
 }

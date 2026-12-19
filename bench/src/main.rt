@@ -3,6 +3,7 @@ mod coordinates;
 mod github;
 mod polygon;
 
+use coordinates::Source;
 use std::hint::black_box;
 use std::io::{self, Read, Write};
 use std::time::Instant;
@@ -18,8 +19,16 @@ fn main() {
     io::stdin().read_to_end(&mut data).unwrap();
     let input = data.as_slice();
     let ns = match mode.as_str() {
-        "coordinates" => return coordinates::measure(input, count, false),
-        "polygon" => return coordinates::measure(input, count, true),
+        "coordinates" => return coordinates::measure(Source::Indexed(input), count),
+        "polygon" => return coordinates::measure(Source::Direct(input), count),
+        "project" => {
+            let Ok(doc) = document::from_slice(input) else { std::process::exit(1); };
+            return coordinates::measure(Source::Parsed(doc), count);
+        }
+        "collect" => {
+            let Some(values) = polygon::read(input) else { std::process::exit(1); };
+            return coordinates::measure(Source::Converted(values), count);
+        }
         "github" => return github::measure::<String>(input, count),
         "github-borrow" => return github::measure::<rason::direct::Text>(input, count),
         "bytes" | "scalar" => {
