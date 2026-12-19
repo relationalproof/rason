@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import polygon
-from counters import COLUMNS, WITH_MISSES, audit, collect, counters, workloads
+from counters import COLUMNS, PAIRED, PAIRED_COLUMNS, WITH_MISSES, audit, collect, counters, workloads
 
 
 class CounterTest(unittest.TestCase):
@@ -45,6 +45,35 @@ class CounterTest(unittest.TestCase):
         source.assert_called_once_with(42, tails=True)
         self.assertEqual((label, data), ("polygon/width-4", polygon.PROBE))
         self.assertEqual(set(drivers), {"rason", "before"})
+
+    def test_paired_cycles_require_valid_counts(self):
+        base = ("100,,instructions:u,1,100.00,,\n50,,branches:u,1,100.00,,\n"
+                "0,,branch-misses:u,1,100.00,,\n")
+        self.assertEqual(counters(base + "42,,cycles:u,1,100.00,,", PAIRED), (100, 50, 0, 42))
+        for last in ["", "0,,cycles:u,1,100.00,,", "1,,cycles:u,1,99.00,,"]:
+            with self.assertRaises(ValueError):
+                counters(base + last, PAIRED)
+
+    def test_paired_archive_requires_balanced_order(self):
+        data = polygon.PROBE
+        hashes = [hashlib.sha256(x).hexdigest() for x in (data, polygon.reference(data))]
+        header = ",".join(PAIRED_COLUMNS) + "\n"
+
+        def line(engine, pair, cycles):
+            digest = ("a" if engine == "before" else "b") * 64
+            return ",".join(["sample", engine, "5", "120", digest, *hashes, "123", "45",
+                             "0", str(cycles), str(pair)]) + "\n"
+
+        a, b = line("before", 1, 100), line("rason", 1, 50)
+        c, d = line("rason", 2, 100), line("before", 2, 100)
+        cases = [("sample", data, {"before": ("old", "a"), "rason": ("new", "b")})]
+        with patch("counters.workloads", return_value=cases):
+            result = audit(io.StringIO(header + a + b + c + d), 42, pairs=2)
+            self.assertEqual(result["sample"], ([0, 0, None, -0.25], 1))
+            for rows in [a + b, a + b + d + c, a + b + c + c, a + b + c + line("before", 2, 0),
+                         a + b + c + d.replace("a" * 64, "f" * 64)]:
+                with self.assertRaises(ValueError):
+                    audit(io.StringIO(header + rows), 42, pairs=2)
 
     def test_archive_integrity(self):
         data = polygon.PROBE
