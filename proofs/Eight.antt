@@ -1,0 +1,55 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Eight ⦃this_target : ThisTarget⦄ where
+from Rattle.rason.crate.needs use number-fixed-eight-returns-goal
+from Rattle.rason.specs use coefficient, after_point, run
+from Rattle.rason.types use Dot, Fraction
+from Rattle.core.specs.Numbers.Simd use unsigned, any
+from native.List use get_or, length, replicate
+from native.Bool use ltb
+from std.List use foldl, map, zip_with
+from RattleGenerated.Prelude use List, [], false, ℕ, ◌∷◌, ◌<◌, ◌+◌, ◌*◌, ◌≡◌
+
+abbrev decoded : List ℕ → List ℕ
+decoded xs = zip_with (unsigned 8).sub xs (replicate 8 48)
+
+abbrev weighted : List ℕ → ℕ
+weighted ds =
+    let lane = unsigned 32 in
+    let wide = map (λ x. lane.from_number ((unsigned 8).to_number x)) ds in
+    foldl lane.add 0 (zip_with lane.mul wide [ 10000000, 1000000, 100000, 10000, 1000, 100, 10, 1 ])
+
+correct : (xs : List ℕ) → length xs ≡ 8 →
+    ((i : ℕ) → i < 8 → get_or xs i 0 < 256) →
+    any (zip_with ltb (replicate 8 9) (decoded xs)) ≡ false →
+    let n = weighted (decoded xs) in
+    (n < 100000000) × (run Dot xs ≡ Fraction) × (after_point 1 xs ≡ 9)
+    × ((v : ℕ) → coefficient v xs ≡ v * 100000000 + n)
+unfolding zip_with map foldl replicate
+correct [ a, b, c, d, e, f, g, h ] _ byte ok =
+    let bounds : (a < 256) × (b < 256) × (c < 256) × (d < 256) × (e < 256) × (f < 256) × (g < 256) × (h < 256) =
+        (byte 0 (omega only), byte 1 (omega only), byte 2 (omega only), byte 3 (omega only),
+                  byte 4 (omega only), byte 5 (omega only), byte 6 (omega only), byte 7 (omega only)) in
+    (grind_qf only (bounds, ok), grind_qf only (bounds, ok), grind_qf only (bounds, ok),
+        λ v. grind_qf only (bounds, ok))
+correct [] bad _ _ = absurd (omega only bad)
+correct [ _ ] bad _ _ = absurd (omega only bad)
+correct [ _, _ ] bad _ _ = absurd (omega only bad)
+correct [ _, _, _ ] bad _ _ = absurd (omega only bad)
+correct [ _, _, _, _ ] bad _ _ = absurd (omega only bad)
+correct [ _, _, _, _, _ ] bad _ _ = absurd (omega only bad)
+correct [ _, _, _, _, _, _ ] bad _ _ = absurd (omega only bad)
+correct [ _, _, _, _, _, _, _ ] bad _ _ = absurd (omega only bad)
+correct (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) bad _ _ = absurd (omega only bad)
+
+pub number-fixed-eight-returns {𝓁} : number-fixed-eight-returns-goal {𝓁}
+number-fixed-eight-returns it n found =
+    let xs = it.args.block in
+    let digits : it.sub-digits.result ≡ decoded xs =
+        grind_qf only (it.splat.ensures.value, it.sub-digits.ensures.value) in
+    let ok : any (zip_with ltb (replicate 8 9) (decoded xs)) ≡ false =
+        grind_qf only (digits, it.splat-2.ensures.value, it.simd_gt.ensures.value,
+            it.any.ensures.value, it.if-any.is) in
+    let value : n ≡ weighted (decoded xs) =
+        grind_qf only (digits, found, it.from_array-weights.ensures.value, it.cast.ensures.value,
+            it.mul.ensures.value, it.reduce_sum.ensures.value) in
+    rw value (correct xs it.ranges.block-length it.ranges.block-lanes ok)

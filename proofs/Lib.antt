@@ -8,6 +8,7 @@ pub mod StringScan
 pub mod StringRun
 pub mod Digits
 pub mod Fixed
+pub mod Eight
 pub mod Utf8Masks
 pub mod Utf8Steps
 pub mod Utf8
