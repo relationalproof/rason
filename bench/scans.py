@@ -187,6 +187,32 @@ def sign_inputs(seed):
             yield f"{order}-{width}", polygon_bytes([s + x for s, x in zip(signs, values, strict=True)])
 
 
+def integer_inputs(seed):
+    # The result is binary64 even for inputs spelled without a point.
+    # Above i64::MAX use positive magnitudes so every input is in the
+    # common signed or unsigned integer domain of the peer libraries.
+    rng = random.Random(seed)
+    limit = 1 << 53
+    ranges = [
+        ("digits-15", 10**14, 10**15),
+        ("exact-16", 10**15, limit + 1),
+        ("large-16", limit + 1, 10**16),
+        ("digits-17", 10**16, 10**17),
+        ("digits-18", 10**17, 10**18),
+        ("signed-19", 10**18, 1 << 63),
+        ("unsigned-19", 1 << 63, 10**19),
+        ("digits-20", 10**19, 1 << 64),
+    ]
+    for name, start, end in ranges:
+        values = [start, end - 1] + [rng.randrange(start, end) for _ in range(8190)]
+        if start < 1 << 63:
+            values[1::2] = [-n for n in values[1::2]]
+        yield name, polygon_bytes(list(map(str, values)))
+    # Interleave the two sides of the exact-integer limit, including ties.
+    values = [limit + rng.randrange(-4096, 4096) for _ in range(8192)]
+    yield "near-53", polygon_bytes([str(-n if i % 2 else n) for i, n in enumerate(values)])
+
+
 def coefficient_inputs(seed):
     # Moving the point preserves the 16 significant digits. Only the
     # number of fractional places and the order of the two paths vary.
@@ -226,6 +252,7 @@ POLYGON_SUITES = {
     "signs": sign_inputs,
     "suffixes": suffix_inputs,
     "coefficients": coefficient_inputs,
+    "integers": integer_inputs,
 }
 
 
@@ -238,6 +265,8 @@ def add_polygon_suites(fixtures):
                           help="include every fractional width from one to seventeen and a mixture of all widths")
     fixtures.add_argument("--precision", dest="suite", action="store_const", const="precision",
                           help="compare signs on the same fractions at the coefficient and lookahead limits")
+    fixtures.add_argument("--integers", dest="suite", action="store_const", const="integers",
+                          help="decode 15 to 20 decimal digits to binary64 across integer boundaries")
     fixtures.add_argument("--coefficients", dest="suite", action="store_const", const="coefficients",
                           help="vary decimal scale and order across the exact integer limit of binary64")
     fixtures.add_argument("--suffixes", dest="suite", action="store_const", const="suffixes",

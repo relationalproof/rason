@@ -11,7 +11,7 @@ import polygon
 from common import coordinates, corpus
 from github import check_schema, drivers, expected, layouts
 from load_guard import LoadGuard
-from scans import suffix_inputs
+from scans import integer_inputs, suffix_inputs
 from run import GO, RASON, ROOT, SERDE, canonical, invoke, measure
 
 RUST = ROOT / "build/peers/release/serde-bench"
@@ -45,7 +45,8 @@ def dom(name):
     }
 
 
-COORDINATE_SUITES = ("coordinates", "polygon", "stages", "suffixes")
+GENERATED_POLYGONS = {"suffixes": suffix_inputs, "integers": integer_inputs}
+COORDINATE_SUITES = ("coordinates", "polygon", "stages", *GENERATED_POLYGONS)
 
 
 def coordinate_drivers(suite="coordinates"):
@@ -56,7 +57,7 @@ def coordinate_drivers(suite="coordinates"):
             "project": (RASON, "project"),
             "collect": (RASON, "collect"),
         }
-    if suite in ("polygon", "suffixes"):
+    if suite == "polygon" or suite in GENERATED_POLYGONS:
         return {
             "rason": (RASON, "polygon"),
             "indexed": (RASON, "coordinates"),
@@ -79,8 +80,8 @@ def coordinate_drivers(suite="coordinates"):
 
 
 def coordinate_cases(suite="coordinates", seed=42):
-    if suite == "suffixes":
-        for name, data in suffix_inputs(seed):
+    if suite in GENERATED_POLYGONS:
+        for name, data in GENERATED_POLYGONS[suite](seed):
             yield "polygon/" + name, data, coordinate_drivers(suite)
         return
     for name, data in corpus():
@@ -113,6 +114,8 @@ def main():
                         help="measure DOM construction and extraction of all Canada coordinates")
     suites.add_argument("--polygon", dest="suite", action="store_const", const="polygon",
                         help="compare typed polygon decoders with an indexed Rason control")
+    suites.add_argument("--integers", dest="suite", action="store_const", const="integers",
+                        help="compare polygon drivers on 15 to 20 digit integers decoded to binary64")
     suites.add_argument("--suffixes", dest="suite", action="store_const", const="suffixes",
                         help="compare polygon drivers on dense fractions up to 2048 places")
     suites.add_argument("--stages", dest="suite", action="store_const", const="stages",

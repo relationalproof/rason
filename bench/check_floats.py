@@ -9,7 +9,7 @@ import subprocess
 import polygon
 from peers import coordinate_drivers
 from run import RASON, invoke
-from scans import coefficient_inputs, precision_inputs, sign_inputs, suffix_inputs
+from scans import coefficient_inputs, integer_inputs, precision_inputs, sign_inputs, suffix_inputs
 
 
 def neighbors(field, fraction):
@@ -81,6 +81,17 @@ def fixed_pair(n, places):
     return f"[{text},-{text}]", struct.pack("<QQ", bits, bits | (1 << 63))
 
 
+def integer_ties():
+    # Probe either side of a midpoint, with both even and odd low bits.
+    # Include the carry into each next binade and the first unsigned binade.
+    for exponent in range(53, 64):
+        step = 1 << (exponent - 52)
+        for significand in (1 << 52, (1 << 52) + 1, (1 << 53) - 1):
+            tie = significand * step + step // 2
+            for delta in (-1, 0, 1):
+                yield fixed_pair(tie + delta, 0)
+
+
 def midpoint_pairs(rng, places):
     # An odd 54-bit n times 2**-shift is an exact binary64 midpoint.
     # Keep both neighboring decimal coefficients below 10**19.
@@ -114,13 +125,13 @@ def distant_midpoints():
 
 def precision_reference(data):
     # Keep the spelling, including negative zero, until the integer oracle
-    # has rounded the magnitude. These fixtures contain only fixed decimals.
+    # has rounded the magnitude. The fixtures use integers and fixed decimals.
     def encode(text):
-        whole, fraction = text.removeprefix("-").split(".")
+        whole, _, fraction = text.removeprefix("-").partition(".")
         bits = fixed_bits(int(whole + fraction), len(fraction))
         return struct.pack("<Q", bits | (int(text.startswith("-")) << 63))
 
-    doc = json.loads(data, parse_float=encode)
+    doc = json.loads(data, parse_int=encode, parse_float=encode)
     rings = doc["features"][0]["geometry"]["coordinates"]
     return b"".join(x for ring in rings for point in ring for x in point)
 
@@ -149,12 +160,14 @@ def main():
     parser.add_argument("--stress", action="store_true", help="check 1.5 million more signed decimals")
     args = parser.parse_args()
     check_positions(positions(), "signed quarter, halfway and three-quarter values")
+    check_positions(integer_ties(), "signed integer midpoint neighbors")
     check_positions(fixed_positions(), "signed fixed-point values")
     if args.stress:
         check_positions(distant_midpoints(), "signed midpoint neighbors at scale 2048")
         check_precision(precision_inputs)
         check_precision(sign_inputs)
         check_precision(coefficient_inputs)
+        check_precision(integer_inputs, peers=args.peers)
         check_precision(suffix_inputs, peers=args.peers)
         rng = random.Random(0xF64)
         for places in range(30):

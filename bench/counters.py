@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 import polygon
-from peers import coordinate_cases
+from peers import GENERATED_POLYGONS, coordinate_cases
 from run import RASON, invoke
 from scans import POLYGON_SUITES, add_polygon_suites, cases as scan_cases
 
@@ -45,11 +45,14 @@ def collect(driver, data, expected, cpu, count, events=EVENTS):
     return counters(result.stderr.decode(), events)
 
 
+ROTATION_SUITES = (None, *GENERATED_POLYGONS)
+
+
 def workloads(before, seed, *, suite=None, rotate=False):
     if suite is not None and suite not in POLYGON_SUITES:
         raise ValueError("unknown polygon suite")
-    if rotate and (before or suite not in (None, "suffixes")):
-        raise ValueError("peer rotations require Canada or dense fractions")
+    if rotate and (before or suite not in ROTATION_SUITES):
+        raise ValueError("peer rotations require Canada or generated peer polygons")
     if before is None:
         if suite and not rotate:
             raise ValueError("numeric controls require a revision comparison")
@@ -84,7 +87,7 @@ def audit(source, seed, *, suite=None, pairs=0, rotate=False):
     reader = csv.DictReader(source)
     headers = (PAIRED_COLUMNS,) if pairs else (COLUMNS, COLUMNS + ("branch_misses_u",))
     if rotate:
-        if pairs or suite not in (None, "suffixes"):
+        if pairs or suite not in ROTATION_SUITES:
             raise ValueError("peer rotation cannot compare revisions")
         headers = (ROTATED_COLUMNS,)
     if tuple(reader.fieldnames or ()) not in headers:
@@ -178,7 +181,7 @@ def main():
     parser.add_argument("--pairs", type=int, default=0, help="even number of alternating revision pairs with cycles")
     parser.add_argument("--rotate", action="store_true", help="run peers once in each order position with cycles")
     args = parser.parse_args()
-    if args.rotate and (args.pairs or args.suite not in (None, "suffixes") or args.before):
+    if args.rotate and (args.pairs or args.suite not in ROTATION_SUITES or args.before):
         parser.error("--rotate is for peer measurements only")
     if args.pairs and (args.pairs < 2 or args.pairs % 2 or not (args.before or args.audit)):
         parser.error("--pairs needs an even count of at least two and --before or --audit")

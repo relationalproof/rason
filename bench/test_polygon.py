@@ -5,10 +5,11 @@ import unittest
 from unittest.mock import patch
 
 import polygon
-from check_floats import distant_midpoints, fixed_pair, precision_reference
+from check_floats import distant_midpoints, fixed_pair, integer_ties, precision_reference
 from peers import coordinate_cases, coordinate_drivers, dom
 from report import audit, fixtures
 from run import measure
+from scans import polygon_bytes
 
 
 class PolygonTest(unittest.TestCase):
@@ -29,6 +30,19 @@ class PolygonTest(unittest.TestCase):
                 b'[[0.0,-0.0]],[[0.50000000000000005551,-0.50000000000000005552]]]}}]}')
         self.assertEqual(precision_reference(data), struct.pack(
             "<4Q", 0, 1 << 63, 0x3fe0000000000000, 0xbfe0000000000001))
+
+    def test_integer_ties_match_round_to_nearest_even(self):
+        cases = list(integer_ties())
+        self.assertEqual(len(cases), 99)
+        for i in range(0, len(cases), 3):
+            group = cases[i:i + 3]
+            low, tie, high = [struct.unpack("<QQ", bits)[0] for _, bits in group]
+            self.assertEqual(high, low + 1)
+            self.assertEqual(tie, low + (low & 1))
+            for text, bits in group:
+                data = polygon_bytes(text[1:-1].split(","))
+                self.assertEqual(precision_reference(data), bits)
+                self.assertEqual(polygon.reference(data)[:16], bits)
 
     def test_distant_neighbors_straddle_binary64_ties(self):
         cases = list(distant_midpoints())
@@ -62,15 +76,16 @@ class PolygonTest(unittest.TestCase):
             peer = "document" if name == "rason" else name
             self.assertEqual(path, dom("serde-canada")[peer][0])
 
-    def test_suffix_peers_use_the_revision_fixtures_and_all_polygon_drivers(self):
+    def test_generated_peers_use_the_revision_fixtures_and_all_polygon_drivers(self):
         peers = coordinate_drivers("polygon")
-        cases = coordinate_cases("suffixes", 8259)
-        scans = fixtures(dict(only="scans", suite="suffixes", seed=8259))
-        reports = fixtures(dict(only="suffixes", seed=8259))
-        for (name, data, drivers), scan, report in zip(cases, scans, reports, strict=True):
-            self.assertEqual(drivers, peers)
-            self.assertEqual((name, data), scan)
-            self.assertEqual((name, data), report)
+        for suite in ("suffixes", "integers"):
+            cases = coordinate_cases(suite, 8259)
+            scans = fixtures(dict(only="scans", suite=suite, seed=8259))
+            reports = fixtures(dict(only=suite, seed=8259))
+            for (name, data, drivers), scan, report in zip(cases, scans, reports, strict=True):
+                self.assertEqual(drivers, peers)
+                self.assertEqual((name, data), scan)
+                self.assertEqual((name, data), report)
 
     def test_suffix_audit_rejects_mislabeled_seed_and_missing_peer(self):
         drivers = coordinate_drivers("suffixes")
