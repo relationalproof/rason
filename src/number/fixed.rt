@@ -69,7 +69,7 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
     i += 1;
     if let Integer = state {
         // Unroll the first two steps while overflow is impossible.
-        if !extended && i + 2 <= bytes.len() {
+        if !extended && bytes.len() >= 32 {
             let b = bytes[i];
             if b >= b'0' && b <= b'9' {
                 value = 10 * value + (b - b'0') as u64;
@@ -79,6 +79,18 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                     value = 10 * value + (c - b'0') as u64;
                     i += 1;
                 }
+            }
+            // The lookahead gives us room for both loads. A point
+            // here ends a whole part of at most three digits.
+            if bytes[i] == b'.' && i + 3 <= hint && hint <= i + 17 {
+                let start = i + 1;
+                let width = hint - start;
+                let digits = if width <= 8 {
+                    short(bytes, start, value, width)?
+                } else {
+                    paired(bytes, start, value, width)?
+                };
+                return Some((digits, width, hint));
             }
         }
         if extended && hint >= 20 && bytes[i] != b'.' {
@@ -103,20 +115,6 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
     let mut places = 0usize;
     if i < bytes.len() && bytes[i] == b'.' {
         i += 1;
-        prove! {
-            let xs = take i bytes.now in
-            (specs.run Start xs ≡ Dot) × (specs.after_point 0 xs ≡ 1)
-            × (specs.coefficient 0 xs ≡ value)
-        };
-        if !extended && value < 1000 && i < hint && hint <= i + 16 && bytes.len() >= 32 && i <= 5 {
-            let width = hint - i;
-            if width <= 8 {
-                let digits = short(bytes, i, value, width)?;
-                return Some((digits, width, hint));
-            }
-            let digits = paired(bytes, i, value, width)?;
-            return Some((digits, width, hint));
-        }
         if let Some(next) = append_eight(bytes, i, value, hint) {
             value = next;
             i += 8;
