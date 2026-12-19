@@ -88,7 +88,7 @@ def differential(seed):
     print("Byte arrays: 20 valid inputs and 128 damaged positions passed on all five paths.", flush=True)
 
 
-def measure(drivers, data, expected, rounds, ms, *, normalize=None):
+def measure(drivers, data, expected, rounds, ms, *, normalize=None, sample=invoke):
     results = {}
     for name, driver in drivers.items():
         output = invoke(driver, data)
@@ -110,7 +110,7 @@ def measure(drivers, data, expected, rounds, ms, *, normalize=None):
     for _ in range(rounds):
         for name in order:
             row = results[name]
-            row["ns"].append(int(invoke(drivers[name], data, row["iterations"])))
+            row["ns"].append(int(sample(drivers[name], data, row["iterations"])))
         order = order[1:] + order[:1]
     for row in results.values():
         row["ns_doc"] = statistics.median(row["ns"]) / row["iterations"]

@@ -9,6 +9,7 @@ import subprocess
 
 from common import coordinates, corpus
 from github import check_schema, drivers, expected, layouts
+from load_guard import LoadGuard
 from run import GO, RASON, ROOT, SERDE, canonical, invoke, measure
 
 RUST = ROOT / "build/peers/release/serde-bench"
@@ -67,14 +68,18 @@ def main():
     parser.add_argument("--ms", type=int, default=40)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--reverse", action="store_true")
+    parser.add_argument("--max-busy", type=int, help="retry timed samples above this many active CPUs")
     parser.add_argument("--out", type=Path, default=ROOT / "build/peers.json")
     args = parser.parse_args()
     if min(args.cycles, args.ms) < 1:
         parser.error("cycles and ms must be positive")
+    if args.max_busy is not None and args.max_busy < 2:
+        parser.error("max-busy should allow for the benchmark CPU")
+    guard = LoadGuard(args.max_busy) if args.max_busy else None
     os.sched_setaffinity(0, {args.cpu})
     check_schema(typed)
     settings = dict(cpu=args.cpu, cycles=args.cycles, ms=args.ms, seed=args.seed,
-                    reverse=args.reverse, only="peers")
+                    reverse=args.reverse, max_busy=args.max_busy, only="peers")
     settings["binary_sha256"] = {
         path.name if path != RUST else "peers-rust": hashlib.sha256(path.read_bytes()).hexdigest()
         for path in (RASON, GO, SERDE, RUST, CPP)
@@ -90,7 +95,11 @@ def main():
         order = dict(reversed(list(group.items()))) if args.reverse else group
         normalize = coordinates if label.endswith("-canada") else canonical
         want = {"canonical": normalize(data)} if label.startswith("dom/") else expected(data)
-        result = measure(order, data, want, args.cycles * len(group), args.ms, normalize=normalize)
+        retries = guard.retries if guard else 0
+        result = measure(order, data, want, args.cycles * len(group), args.ms,
+                         normalize=normalize, sample=guard or invoke)
+        if guard:
+            result["load_retries"] = guard.retries - retries
         if label.endswith("-canada"):
             result["serde_default_differences"] = differing_leaves(
                 want["canonical"], coordinates(invoke((SERDE, "parse"), data)))
