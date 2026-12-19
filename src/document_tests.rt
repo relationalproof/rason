@@ -71,3 +71,24 @@ fn mixed_depth_limit_applies_to_both_container_kinds() {
         assert!(matches!(crate::validate(deep.as_bytes()), Err(Error::DepthLimit)));
     }
 }
+
+#[test]
+fn numeric_prefix_hands_off_to_mixed_members() {
+    let data = br#"[-0,1.2300,9E+400,"\u0061",[2,3],{"k":[4,5,false]},null,6]"#;
+    let doc = document::from_slice(data).unwrap();
+    let nodes = doc.nodes();
+    assert!(nodes.len() == 16);
+    assert!(doc.after(0) == Some(16));
+    assert!(matches!(nodes.get(1), Some(Node::Number(s)) if *s == "-0"));
+    assert!(matches!(nodes.get(2), Some(Node::Number(s)) if *s == "1.2300"));
+    assert!(matches!(nodes.get(3), Some(Node::Number(s)) if *s == "9E+400"));
+    assert!(doc.as_str(4) == Some("a"));
+    assert!(doc.after(5) == Some(8));
+    assert!(doc.get(8, "k") == Some(10));
+    assert!(doc.after(10) == Some(14));
+    assert!(doc.after(8) == Some(14));
+    assert!(matches!(nodes.get(14), Some(Node::Null)));
+    assert!(matches!(nodes.get(15), Some(Node::Number(s)) if *s == "6"));
+    assert!(to_vec(&doc.to_value().unwrap()).unwrap() == to_vec(&from_slice(data).unwrap()).unwrap());
+    assert!(crate::validate(data).is_ok());
+}
