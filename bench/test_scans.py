@@ -175,6 +175,25 @@ class ScansTest(unittest.TestCase):
             self.assertEqual(len(values), 16384)
             self.assertEqual({len(x.split(".")[1]) for x in values}, {width} if width else set(range(1, 18)))
 
+    def test_integer_bins_keep_boundaries_and_peer_range(self):
+        cases = dict(fixtures(dict(only="scans", suite="integers", seed=42)))
+        self.assertEqual(len(cases), 9)
+        for label, data in cases.items():
+            rings = json.loads(data)["features"][0]["geometry"]["coordinates"]
+            values = [v for ring in rings for point in ring for v in point]
+            self.assertEqual(len(values), 8192)
+            self.assertTrue(all(type(v) is int and -(1 << 63) <= v < 1 << 64 for v in values))
+            if label.endswith(("unsigned-19", "digits-20")):
+                self.assertTrue(all(v >= 1 << 63 for v in values))
+            else:
+                self.assertTrue(all((v < 0) == (i % 2 == 1) for i, v in enumerate(values)))
+            if label.endswith("exact-16"):
+                self.assertEqual(max(map(abs, values)), 1 << 53)
+            if label.endswith("large-16"):
+                self.assertEqual(min(map(abs, values)), (1 << 53) + 1)
+            if label.endswith("digits-20"):
+                self.assertEqual(max(values), (1 << 64) - 1)
+
     def test_coefficient_order_and_decimal_scale_are_independent(self):
         cases = dict(fixtures(dict(only="scans", suite="coefficients", seed=42)))
         self.assertEqual(len(cases), 24)
