@@ -202,6 +202,36 @@ class ScansTest(unittest.TestCase):
             self.assertEqual(len(values), 16384)
             self.assertEqual({len(x.split(".")[1]) for x in values}, {width} if width else set(range(1, 18)))
 
+    def test_width_order_preserves_spelling_counts_size_and_binary_output(self):
+        cases = dict(fixtures(dict(only="scans", suite="widths", seed=42)))
+        self.assertEqual(len(cases), 21)
+        permutations = set()
+        for width in (1, 7, 8, 9, 10, 14, 16):
+            controls = []
+            for order in ("grouped", "alternating", "shuffled"):
+                data = cases[f"polygon/widths-{order}-{width}"]
+                doc = json.loads(data, parse_float=str)
+                rings = doc["features"][0]["geometry"]["coordinates"]
+                values = [x for ring in rings for point in ring for x in point]
+                self.assertEqual(len(values), 4096)
+                for a, b in zip(values[:2048], values[2048:], strict=True):
+                    short, long = sorted((a, b), key=len)
+                    self.assertEqual(len(short.split(".")[1]), width)
+                    self.assertEqual(long, short + "0")
+                flags = tuple(len(x.split(".")[1]) > width for x in values[:2048])
+                if order == "grouped":
+                    self.assertFalse(any(flags))
+                elif order == "alternating":
+                    self.assertEqual(flags, (False, True) * 1024)
+                else:
+                    self.assertEqual(sum(flags), 1024)
+                    self.assertTrue(800 < sum(x != y for x, y in zip(flags, flags[1:])) < 1200)
+                    permutations.add(flags)
+                controls.append((len(data), sorted(values), polygon.reference(data)))
+            self.assertEqual(controls[0], controls[1])
+            self.assertEqual(controls[0], controls[2])
+        self.assertEqual(len(permutations), 1)
+
     def test_blends_only_change_the_order_of_integers_and_fractions(self):
         cases = dict(fixtures(dict(only="scans", suite="blends", seed=42)))
         self.assertEqual(len(cases), 12)

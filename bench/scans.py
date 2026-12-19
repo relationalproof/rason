@@ -230,6 +230,24 @@ def coefficient_inputs(seed):
             yield f"{order}-{width}", polygon_bytes(values)
 
 
+def width_inputs(seed):
+    # Repeat the same values in the second half, swapping the spelling
+    # of each one. Only the placement of redundant zeros changes.
+    rng = random.Random(seed)
+    rows = [rng.choice(("", "-")) + str(rng.randrange(10, 90)) + "." + f"{rng.randrange(10**16):016d}"
+            for _ in range(2048)]
+    grouped = [False] * len(rows)
+    alternating = [False, True] * (len(rows) // 2)
+    shuffled = alternating.copy()
+    rng.shuffle(shuffled)
+    for width in (1, 7, 8, 9, 10, 14, 16):
+        values = [x[:x.index(".") + 1 + width] for x in rows]
+        for order, flags in (("grouped", grouped), ("alternating", alternating), ("shuffled", shuffled)):
+            first = [x + "0" if pad else x for x, pad in zip(values, flags, strict=True)]
+            second = [x if pad else x + "0" for x, pad in zip(values, flags, strict=True)]
+            yield f"widths-{order}-{width}", polygon_bytes(first + second)
+
+
 def blend_inputs(seed):
     # Use the same signs and digits with and without a decimal point.
     # Shuffle only the choice of token kind, preserving order within each.
@@ -348,6 +366,7 @@ def suffix_inputs(seed):
 
 # These generated documents are shared by revision and peer comparisons.
 PEER_POLYGONS = {
+    "widths": (width_inputs, "move redundant fractional zeros without changing decoded values"),
     "blends": (blend_inputs, "vary integer and fraction order at a fixed coefficient width"),
     "compact": (compact_inputs, "sweep short integers and move the point within nine-digit coefficients"),
     "cutoffs": (cutoff_inputs, "group or shuffle coefficients across the decimal and binary conversion limits"),
