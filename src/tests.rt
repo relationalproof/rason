@@ -214,3 +214,22 @@ fn byte_array_range_and_simd_substitutions() {
         }
     }
 }
+
+#[test]
+fn string_scan_across_vector_boundaries() {
+    let mut prefix = String::new();
+    for _ in 0..100 {
+        let input = format!(r#""{}🚀\n\"雪\\abc""#, prefix);
+        let Value::String(got) = from_str(&input).unwrap() else { panic!(); };
+        assert!(got == format!("{}🚀\n\"雪\\abc", prefix));
+        // Include lookahead past the quote and illegal bytes inside a full block.
+        let suffix = "abcdefghijklmnopqrstuvwxyz0123456789";
+        assert!(from_str(&format!(r#"["{}","{}"]"#, prefix, suffix)).is_ok());
+        assert!(from_str(&format!("\"{}\x1f{}\"", prefix, suffix)).is_err());
+        let mut invalid = format!(r#""{}{}""#, prefix, suffix).into_bytes();
+        let i = prefix.len() + 1;
+        if i < invalid.len() { invalid[i] = 0xff; }
+        assert!(from_slice(&invalid).is_err());
+        prefix.push('x');
+    }
+}
