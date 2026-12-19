@@ -114,6 +114,18 @@ End-to-end parsing and writing are covered by tests.
 
 ### Direct polygon decoding
 
+The [long decimal study](bench/PROBE.md) compares `01f9770` with
+`72cc8f3`. On generated fractions below one, throughput rose
+**89–94% for negative values with 19 fractional digits** and 3%
+for positive values at the same width. Alternating signs at 20, 24,
+28, 29, 30 and 60 places yielded 33–38% more throughput. The reader
+accepts a longer fraction only when both ends of its decimal interval
+round to identical bits. Otherwise it uses the full conversion.
+
+There is a trade-off. The new reader executed 2.8% more instructions
+at widths 1–7, and the Canada cycle comparisons varied across CPUs.
+The following throughput figures apply to the earlier revision.
+
 The [short decimal benchmark](bench/SHORT.md) extracts 111,126 binary64
 components from a complete document with a known schema. Rason Direct
 reached **2,145–2,487 MB/s** on two Canada files in two runs on a
@@ -132,8 +144,8 @@ The ratios compare median throughputs within each file and run.
 All seven drivers, including Rason Indexed, agreed on every output
 byte. No pair reached 10× against serde_json.
 
-Compared with the [previous reader](bench/TAIL.md), throughput rose
-3–7% on Canada and 22–26% for one through seven fractional digits.
+Compared with the [variable-width reader](bench/TAIL.md), that revision gained
+3–7% throughput on Canada and 22–26% for one through seven fractional digits.
 A fixed width of 17 digits lost less than 0.4%. The [full results](bench/SHORT.md#comparing-rason-revisions)
 also compare directly against the [four-digit reader](bench/FOUR.md).
 

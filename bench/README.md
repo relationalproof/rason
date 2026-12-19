@@ -1,6 +1,13 @@
 # Rason benchmarks
 
-The [short decimal study](SHORT.md) compares direct polygon decoding
+The [long decimal study](PROBE.md) compares positive, negative and
+alternating signs at 11 widths with identical decimal prefixes.
+Use `bench/scans.py --precision --before PATH` for throughput,
+`bench/counters.py --precision --pairs 6 --before PATH` for paired
+counters and `bench/check_floats.py --stress` to check the timing
+reference and both Rason readers against the integer oracle.
+
+The [earlier short decimal study](SHORT.md) compares direct polygon decoding
 against two previous Rason revisions and five other libraries. It
 includes guarded wall-clock timings and independent CPU counters.
 Use `bench/counters.py --rotate` to run each driver in every position
