@@ -26,6 +26,9 @@ stricter [I-JSON profile](https://www.rfc-editor.org/rfc/rfc7493.html).
 The [read-only document](src/parser/document.rt) follows the same input
 profile. It retains every object member in source order. Lookup and
 conversion to `Value` select the last occurrence of each decoded key.
+[Derived decoders](API.md#derive-a-record-decoder-and-writer) reject
+duplicate known keys and skip unknown fields after validating their
+values. Custom `Fields` implementations choose their own duplicate policy.
 
 ## Proof boundary
 
