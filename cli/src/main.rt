@@ -5,10 +5,11 @@ use rason::{Error, from_reader, to_writer, to_writer_pretty};
 use std::io::{self, Read, Write};
 
 #[unconfined]
-fn run(pretty: bool, indexed: bool) -> Result<(), Error> {
-    let value = if indexed {
+fn run(pretty: bool, indexed: bool, validate: bool) -> Result<(), Error> {
+    let value = if indexed || validate {
         let mut input = Vec::new();
         io::stdin().read_to_end(&mut input).map_err(Error::Io)?;
+        if validate { return rason::validate(&input); }
         rason::document::from_slice(&input)?.to_value()?
     } else {
         from_reader(&mut io::stdin())?
@@ -29,17 +30,20 @@ fn main() {
     args.next();
     let mut pretty = false;
     let mut indexed = false;
+    let mut validate = false;
     while let Some(arg) = args.next() {
-        if arg.as_str() == "--pretty" && !pretty {
+        if arg.as_str() == "--pretty" && !pretty && !validate {
             pretty = true;
-        } else if arg.as_str() == "--document" && !indexed {
+        } else if arg.as_str() == "--document" && !indexed && !validate {
             indexed = true;
+        } else if arg.as_str() == "--validate" && !validate && !pretty && !indexed {
+            validate = true;
         } else {
-            eprintln!("usage: rason_cli [--pretty] [--document]");
+            eprintln!("usage: rason_cli [--pretty] [--document] | --validate");
             std::process::exit(2);
         }
     }
-    match run(pretty, indexed) {
+    match run(pretty, indexed, validate) {
         Ok(()) => {}
         Err(Error::Syntax(pos)) => {
             eprintln!("invalid JSON at byte {}", pos);

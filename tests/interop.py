@@ -45,6 +45,10 @@ def run(data, *, pretty=False, reject=False):
             f"stdout={proc.stdout[:120]!r}, stderr={proc.stderr[:120]!r}"
         )
     if not pretty:
+        checked = subprocess.run([CLI, "--validate"], input=data, capture_output=True, timeout=5)
+        if (checked.returncode, checked.stdout, checked.stderr) != (proc.returncode, b"", proc.stderr):
+            raise AssertionError(f"validation mismatch for {data[:120]!r}: "
+                                 f"{proc.stderr[:100]!r} vs {checked.stderr[:100]!r}")
         indexed = subprocess.run([CLI, "--document"], input=data, capture_output=True, timeout=5)
         if (indexed.returncode, indexed.stdout, indexed.stderr) != (proc.returncode, proc.stdout, proc.stderr):
             raise AssertionError(f"document mismatch for {data[:120]!r}: "
