@@ -49,6 +49,28 @@ func coordinates(input []byte) []float64 {
 	return values
 }
 
+// Decode the single feature with pairs stored inline in each ring.
+func polygon(input []byte) []float64 {
+	var root struct {
+		Features []struct {
+			Geometry struct {
+				Coordinates [][][2]float64 `json:"coordinates"`
+			} `json:"geometry"`
+		} `json:"features"`
+	}
+	check(json.Unmarshal(input, &root))
+	if len(root.Features) != 1 {
+		os.Exit(1)
+	}
+	var values []float64
+	for _, ring := range root.Features[0].Geometry.Coordinates {
+		for _, point := range ring {
+			values = append(values, point[0], point[1])
+		}
+	}
+	return values
+}
+
 type gitTree struct {
 	SHA       string     `json:"sha"`
 	URL       string     `json:"url"`
@@ -75,8 +97,12 @@ func main() {
 
 	var start time.Time
 	switch mode {
-	case "coordinates":
-		warm := coordinates(input)
+	case "coordinates", "polygon":
+		read := coordinates
+		if mode == "polygon" {
+			read = polygon
+		}
+		warm := read(input)
 		if count == 0 {
 			var result []byte
 			for _, value := range warm {
@@ -88,7 +114,7 @@ func main() {
 		}
 		start = time.Now()
 		for range count {
-			runtime.KeepAlive(coordinates(input))
+			runtime.KeepAlive(read(input))
 		}
 	case "github":
 		var warm gitTree

@@ -174,6 +174,54 @@ std::vector<double> coordinates(simdjson::dom::element root) {
   return values;
 }
 
+// Read the required field once, consuming every unrelated value too.
+template <class Read>
+void member(od::object object, string_view name, Read read) {
+  bool seen = false;
+  for (auto field : object) {
+    auto key = field.unescaped_key().value();
+    auto value = field.value().value();
+    if (key == name) {
+      require(!seen);
+      read(value);
+      seen = true;
+    } else {
+      discard(value);
+    }
+  }
+  require(seen);
+}
+
+void rings(od::value coordinates, std::vector<double> &values) {
+  for (auto ring : coordinates.get_array()) {
+    for (auto point : ring.get_array()) {
+      auto start = values.size();
+      for (auto component : point.get_array())
+        values.push_back(component.get_double().value());
+      require(values.size() - start == 2);
+    }
+  }
+}
+
+std::vector<double> polygon(od::parser &parser, const simdjson::padded_string &data) {
+  auto doc = parser.iterate(data).value();
+  std::vector<double> values;
+  member(doc.get_object().value(), "features", [&](od::value features) {
+    bool seen = false;
+    for (auto feature : features.get_array()) {
+      require(!seen);
+      member(feature.get_object().value(), "geometry", [&](od::value geometry) {
+        member(geometry.get_object().value(), "coordinates",
+               [&](od::value v) { rings(v, values); });
+      });
+      seen = true;
+    }
+    require(seen);
+  });
+  require(doc.at_end());
+  return values;
+}
+
 void write_coordinates(const std::vector<double> &values) {
   static_assert(std::endian::native == std::endian::little && sizeof(double) == 8);
   std::cout.write(reinterpret_cast<const char *>(values.data()),
@@ -216,7 +264,9 @@ int main(int argc, char **argv) try {
         [](auto root) { std::cout << simdjson::to_string(root); });
   } else {
     od::parser parser;
-    if (mode == "github")
+    if (mode == "polygon")
+      measure(count, [&] { return polygon(parser, data); }, write_coordinates);
+    else if (mode == "github")
       measure(
           count, [&] { return decode<std::string>(parser, data); },
           write_tree<std::string>);
