@@ -1,5 +1,8 @@
 # When the point follows 19 digits
 
+The [follow-up study](WINDOWS.md) revisits the cost of the adjacent
+18+2 split and the long decimal control measured here.
+
 Direct used to fall back to the general decimal parser for
 `1000000000000000064.1`. The [previous reader](SCALE.md) retained
 19 digits and a point. That left no room for the first fractional

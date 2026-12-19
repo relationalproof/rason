@@ -1,5 +1,10 @@
 # Rason benchmarks
 
+The [extended decimal study](WINDOWS.md) compares scalar and grouped
+integer prefixes and checks when a single reciprocal product can
+settle a long decimal. It includes both Canada files and separates
+the cost of short numbers from the gains at high precision.
+
 The [19-digit whole part study](WHOLE.md) revisits the split where
 the retained prefix ended on the point. Use `--sticky` with
 `scans.py` or `counters.py` to vary the first nonzero fractional

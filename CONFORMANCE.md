@@ -107,9 +107,15 @@ functional contracts go further.
   The reciprocal path checks all 20 reciprocal rows and the normalization
   shift. For a nonzero fractional scale, the exact
   scaled magnitude lies strictly between the high product word `h` and
-  `h + 2`. The rounding helper only returns a significand when that open
-  interval fits between consecutive midpoints. Otherwise the decoder
-  restarts at the original cursor with `number_at` and `finite`.
+  `h + 2`. When a nonzero coefficient needs at most four normalization
+  shifts, the [extended reader](bench/WINDOWS.md) can include all
+  discarded fractional digits in the open interval from `h` to `h + 18`.
+  The proofs check the exact shift, the bound of 16 on the additional
+  normalized coefficient, the upper product bound in natural numbers,
+  and the absence of interior midpoints on success. If the wider
+  interval cannot decide rounding, the reader can still compare both
+  endpoints. Unresolved cases restart at the original cursor with
+  `number_at` and `finite`.
   On the 32-byte lookahead path the reader budgets 20 bytes for
   the point and 19 coefficient digits. A sign and a leading zero
   before a point each add one byte. A 20-digit integer can still
@@ -137,8 +143,10 @@ functional contracts go further.
   in `[a × 10^k, (a + 1) × 10^k)`, increases the fractional scale by
   `k` places and leaves the number automaton in its fraction state.
   The suffix ends at the slice boundary or a non-digit. The reader
-  defers exponents. The interval path requires identical binary64
-  bits at both endpoints when it discards fractional digits.
+  defers exponents. For extended decimals with a point inside the
+  retained prefix, the integer reader can consume up to two complete
+  eight-digit groups. The [group proofs](proofs/Eight.antt) preserve
+  the coefficient and integer grammar state at each stopping point.
   The final bit assembly, rounding of the endpoints, sign application,
   path selection and cursor update are tested. The optimized reader
   has no end-to-end equivalence proof against `float_of`. [Bitwise checks](bench/check_floats.py)
@@ -156,8 +164,10 @@ functional contracts go further.
   components cover 19 and 20 digits in the two scale sweeps.
   With 19 whole digits, both readers check 1,170 signed midpoint
   neighbors and 47,616 signed remainders with three fractional
-  suffixes. The stress run checks 177,060 more components with
-  all-zero, early and late nonzero fractions.
+  suffixes. Another 1,848 signed decimals straddle the upper
+  normalization boundaries for retained coefficients. The stress run
+  checks 177,060 more components with all-zero, early and late
+  nonzero fractions.
   The two Rason paths also check
   393,216 fractional components around the exact integer limit. The
   [native tests](src/typed_tests.rt) mix positive and negative zeros
