@@ -61,11 +61,12 @@ class ScansTest(unittest.TestCase):
     @patch("scans.inputs", return_value=[("digits", b"1")])
     @patch("scans.string_inputs", return_value=[("text", b'"hi"')])
     @patch("scans.unicode_inputs", return_value=[("unicode", b'"ok"')])
-    def test_archived_and_current_scan_suites(self, unicode, strings, numbers):
+    @patch("scans.fused_inputs", return_value=[("late", b'"end"')])
+    def test_archived_and_current_scan_suites(self, fused, unicode, strings, numbers):
         for settings, source in [
             ({}, numbers), ({"strings": False}, numbers), ({"strings": True}, strings),
             ({"suite": "numbers"}, numbers), ({"suite": "strings"}, strings),
-            ({"suite": "utf8"}, unicode),
+            ({"suite": "utf8"}, unicode), ({"suite": "fused"}, fused),
         ]:
             with self.subTest(settings=settings):
                 name, data = source.return_value[0]
