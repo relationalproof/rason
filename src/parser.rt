@@ -1,6 +1,7 @@
 // A recursive descent parser. The tree owns all its strings and containers.
 pub mod byte_array;
 pub mod document;
+pub mod direct;
 
 use crate::{Error, MAX_DEPTH, Number, number};
 use std::collections::BTreeMap;

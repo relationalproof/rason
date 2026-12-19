@@ -1,0 +1,186 @@
+//! Decode directly into application types without building a Value tree.
+use super::Parser;
+use crate::{Error, MAX_DEPTH, number};
+
+pub trait Decode<'a>: Drop {
+    fn decode(input: Input<'_, 'a>) -> Result<Self, Error>;
+}
+
+/// Receive decoded object keys in source order. The schema decides whether
+/// duplicate and unknown fields should be rejected, overwritten or skipped.
+pub trait Fields<'a> {
+    fn field(&mut self, key: &str, input: Input<'_, 'a>) -> Result<(), Error>;
+}
+
+/// A capability for reading exactly one value. Only successful reads mark
+/// completion, so a callback cannot silently omit a malformed field.
+#[derive(Drop)]
+pub struct Input<'p, 'a> {
+    parser: &'p mut Parser<'a>,
+    depth: u8,
+    complete: &'p mut bool,
+}
+
+#[derive(Drop)]
+pub enum Text<'a> {
+    Borrowed(&'a str),
+    Decoded(String),
+}
+
+impl<'a> Text<'a> {
+    pub fn as_str(&self) -> &str {
+        match self {
+            Text::Borrowed(s) => *s,
+            Text::Decoded(s) => s.as_str(),
+        }
+    }
+}
+
+pub fn from_slice<'a, T: Decode<'a>>(input: &'a [u8]) -> Result<T, Error> {
+    let mut p = Parser { input, pos: 0 };
+    let value = p.direct_value(MAX_DEPTH)?;
+    p.space();
+    if p.pos != input.len() { return Err(Error::Syntax(p.pos)); }
+    Ok(value)
+}
+
+impl<'a> Parser<'a> {
+    #[inline]
+    fn direct_value<T: Decode<'a>>(&mut self, depth: u8) -> Result<T, Error> {
+        self.space();
+        let mut complete = false;
+        let value = T::decode(Input { parser: self, depth, complete: &mut complete })?;
+        if !complete { return Err(Error::Syntax(self.pos)); }
+        Ok(value)
+    }
+
+    #[inline]
+    fn text(&mut self) -> Result<Text<'a>, Error> {
+        if !self.eat(b'"') { return Err(Error::Syntax(self.pos)); }
+        let first = self.string_run().ok_or(Error::Syntax(self.pos))?;
+        if self.eat(b'"') { return Ok(Text::Borrowed(first)); }
+        let s = self.escaped_string(first).ok_or(Error::Syntax(self.pos))?;
+        Ok(Text::Decoded(s))
+    }
+}
+
+impl<'p, 'a> Input<'p, 'a> {
+    pub fn read<T: Decode<'a>>(self) -> Result<T, Error> {
+        T::decode(self)
+    }
+
+    pub fn skip(self) -> Result<(), Error> {
+        self.parser.value(self.depth)?;
+        *self.complete = true;
+        Ok(())
+    }
+
+    pub fn object<F: Fields<'a>>(self, fields: &mut F) -> Result<(), Error> {
+        let p = self.parser;
+        if !p.eat(b'{') { return Err(Error::Type("object")); }
+        if self.depth == 0 { return Err(Error::DepthLimit); }
+        p.space();
+        if !p.eat(b'}') {
+            loop {
+                let key = p.text()?;
+                p.space();
+                if !p.eat(b':') { return Err(Error::Syntax(p.pos)); }
+                p.space();
+                let mut done = false;
+                let child = Input { parser: p, depth: self.depth - 1, complete: &mut done };
+                fields.field(key.as_str(), child)?;
+                if !done { return Err(Error::Syntax(p.pos)); }
+                p.space();
+                if p.eat(b'}') { break; }
+                if !p.eat(b',') { return Err(Error::Syntax(p.pos)); }
+                p.space();
+            }
+        }
+        *self.complete = true;
+        Ok(())
+    }
+}
+
+impl<'a> Decode<'a> for Text<'a> {
+    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
+        let text = input.parser.text()?;
+        *input.complete = true;
+        Ok(text)
+    }
+}
+
+impl<'a> Decode<'a> for String {
+    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
+        let text = input.parser.string().ok_or(Error::Syntax(input.parser.pos))?;
+        *input.complete = true;
+        Ok(text)
+    }
+}
+
+impl<'a> Decode<'a> for bool {
+    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
+        let p = input.parser;
+        let yes = match p.peek() {
+            b't' => { p.literal(b"true")?; true }
+            b'f' => { p.literal(b"false")?; false }
+            _ => return Err(Error::Type("boolean")),
+        };
+        *input.complete = true;
+        Ok(yes)
+    }
+}
+
+impl<'a, T: Decode<'a>> Decode<'a> for Vec<T> {
+    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
+        let p = input.parser;
+        if !p.eat(b'[') { return Err(Error::Type("array")); }
+        if input.depth == 0 { return Err(Error::DepthLimit); }
+        let mut items = Vec::new();
+        p.space();
+        if !p.eat(b']') {
+            loop {
+                items.push(p.direct_value(input.depth - 1)?);
+                p.space();
+                if p.eat(b']') { break; }
+                if !p.eat(b',') { return Err(Error::Syntax(p.pos)); }
+            }
+        }
+        *input.complete = true;
+        Ok(items)
+    }
+}
+
+impl<'a, T: Decode<'a>> Decode<'a> for Option<T> {
+    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
+        if input.parser.peek() == b'n' {
+            input.parser.literal(b"null")?;
+            *input.complete = true;
+            return Ok(None);
+        }
+        Ok(Some(T::decode(input)?))
+    }
+}
+
+macro_rules! integer {
+    ($t:ty) => {
+        impl<'a> Decode<'a> for $t {
+            fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
+                let p = input.parser;
+                if p.pos >= p.input.len() { return Err(Error::Syntax(p.pos)); }
+                let rest = &p.input[p.pos..];
+                let n = number::scan(rest).ok_or(Error::Syntax(p.pos))?;
+                let text = std::str::from_utf8(&rest[..n]).map_err(|_| Error::Encoding)?;
+                let value = text.parse::<$t>().map_err(|_| Error::Type(stringify!($t)))?;
+                p.pos += n;
+                *input.complete = true;
+                Ok(value)
+            }
+        }
+    };
+}
+
+integer!(u8);
+integer!(u32);
+integer!(u64);
+integer!(i32);
+integer!(i64);
