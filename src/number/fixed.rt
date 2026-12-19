@@ -127,6 +127,8 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                     // One reduction covers the first eight digits.
                     // Only a ninth digit needs a scalar extension.
                     let prefix = short(bytes, start, value, width.min(8))?;
+                    let extra = bytes[start + 8];
+                    if (width == 9) & ((extra < b'0') | (extra > b'9')) { return None; }
                     if width == 9 {
                         last_digit(bytes, start + 8, prefix, 8)?
                     } else {
