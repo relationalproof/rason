@@ -5,13 +5,22 @@ from pathlib import Path
 from unittest.mock import patch
 
 import polygon
-from counters import COLUMNS, audit, collect, counters, workloads
+from counters import COLUMNS, WITH_MISSES, audit, collect, counters, workloads
 
 
 class CounterTest(unittest.TestCase):
     def test_event_order_and_non_counter_lines(self):
         self.assertEqual(counters("# perf output\n456,,branches:u,1234,100.00,,\n"
                                   "1234,,instructions:u,1234,100.00,,\n"), (1234, 456))
+
+    def test_optional_branch_misses(self):
+        base = "1234,,instructions:u,1234,100.00,,\n456,,branches:u,1234,100.00,,\n"
+        for n in [0, 7, 456]:
+            self.assertEqual(counters(base + f"{n},,branch-misses:u,1234,100.00,,\n", WITH_MISSES),
+                             (1234, 456, n))
+        for extra in ["", "-1,,branch-misses:u,1234,100.00,,", "457,,branch-misses:u,1234,100.00,,"]:
+            with self.assertRaises(ValueError):
+                counters(base + extra, WITH_MISSES)
 
     def test_rejects_partial_counts(self):
         row = "1234,,instructions:u,1234,100.00,,\n"
@@ -46,6 +55,11 @@ class CounterTest(unittest.TestCase):
         cases = [("sample", data, {"rason": ("exe", "a"), "indexed": ("exe", "b")})]
         with patch("counters.workloads", return_value=cases):
             audit(io.StringIO(header + row + other), 42)
+            extended = header.rstrip() + ",branch_misses_u\n"
+            extended += "".join(x.rstrip() + ",3\n" for x in [row, other])
+            audit(io.StringIO(extended), 42)
+            with self.assertRaises(ValueError):
+                audit(io.StringIO(extended.replace(",3\n", ",46\n")), 42)
             for broken in ["", row, other + other, other.replace("120,", "12,", 1),
                            other.replace("a" * 64, "b" * 64), other.replace("123,", "0,"),
                            other.replace(hashes[0], "a" * 64), other.replace(hashes[1], "b" * 64),
