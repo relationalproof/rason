@@ -51,7 +51,7 @@ def digits(rng, count):
 
 
 def arrays(rng):
-    yield "tiny", *digits(rng, 24)
+    yield "tiny", *digits(random.Random(0), 24)
     yield "digits", *digits(rng, 65536)
     yield "large", *digits(rng, 24 * 1024 * 1024)
     for name, limit in [("two-digit-mix", 100), ("mixed", 256), ("spaced", 10)]:
@@ -150,6 +150,10 @@ def main():
             print(f"{name:22}{rows['rason']['MB_s']:10.1f}{rows['serde']['MB_s']:10.1f}"
                   f"{case['speedup']:9.2f}x{control}", flush=True)
             report["cases"][name] = case
+    if not args.only:
+        digests = {report["cases"][f"{mode}/digits"]["sha256"] for mode in ("bytes", "parse", "write")}
+        if len(digests) != 1:
+            raise ValueError("typed and dynamic digit inputs differ")
     args.out.write_text(json.dumps(report, indent=2) + "\n")
 
 
