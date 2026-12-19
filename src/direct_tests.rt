@@ -68,6 +68,24 @@ fn direct_schema_rejects_bad_delimiters_and_bad_skipped_data() {
 }
 
 #[test]
+fn skipped_numeric_runs_stop_at_the_owning_array() {
+    let data = br#"{"x":[-0,1E400,2.30,"a",[4,5],6,7],"name":"kept","values":[8,null]}"#;
+    let row = from_slice::<Row>(data).unwrap();
+    assert!(row.name.as_str() == "kept");
+    assert!(row.values == vec![Some(8), None]);
+
+    // A skipped scalar cannot consume a second value across an object comma.
+    for bad in [r#"{"x":1,2,"name":"a","values":[]}"#,
+                r#"{"x":[0,1,2,],"name":"a","values":[]}"#,
+                r#"{"x":[0,1,2e-],"name":"a","values":[]}"#,
+                r#"{"x":[0,1,2 true],"name":"a","values":[]}"#] {
+        let Err(Error::Syntax(expected)) = crate::from_slice(bad.as_bytes()) else { panic!(); };
+        let Err(Error::Syntax(got)) = from_slice::<Row>(bad.as_bytes()) else { panic!(); };
+        assert!(got == expected);
+    }
+}
+
+#[test]
 fn direct_scalar_ranges_and_document_boundaries() {
     assert!(from_slice::<u64>(b"18446744073709551615").unwrap() == u64::MAX);
     assert!(from_slice::<u64>(b"18446744073709551616").is_err());
