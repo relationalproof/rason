@@ -39,3 +39,56 @@ fn read_and_report_offsets() {
     assert!(matches!(from_str("[1,]"), Err(Error::Syntax(3))));
     assert!(matches!(from_str("null x"), Err(Error::Syntax(5))));
 }
+
+#[test]
+fn round_trip_keys_numbers_and_duplicates() {
+    let value = from_str(r#"{"z":0,"a":1,"\u0061":9007199254740993,"x":[-0,1E+400,0.00100]}"#).unwrap();
+    let json = crate::to_string(&value).unwrap();
+    assert!(json.as_str() == r#"{"a":9007199254740993,"x":[-0,1E+400,0.00100],"z":0}"#);
+    let again = from_str(&json).unwrap();
+    assert!(crate::to_string(&again).unwrap() == json);
+}
+
+#[test]
+fn generate_without_parsing() {
+    let mut items = Vec::new();
+    items.push(Value::Bool(false));
+    items.push(Value::String("a\n\"b\\\t\x08\x0c\r\x00\x1f🚀".to_string()));
+    items.push(Value::Number(Number::from_str("-12.30").unwrap()));
+    let text = crate::to_string(&Value::Array(items)).unwrap();
+    assert!(text.as_str() == r#"[false,"a\n\"b\\\t\b\f\r\u0000\u001f🚀",-12.30]"#);
+}
+
+#[test]
+fn pretty_and_compact_sinks() {
+    let value = from_str(r#"{"a":[null,{},[]],"\"":"\\"}"#).unwrap();
+    let pretty = "{\n  \"\\\"\": \"\\\\\",\n  \"a\": [\n    null,\n    {},\n    []\n  ]\n}";
+    let mut bytes = Vec::new();
+    crate::to_writer_pretty(&mut bytes, &value).unwrap();
+    assert!(crate::to_string_pretty(&value).unwrap().as_str() == pretty);
+    assert!(bytes.as_slice() == pretty.as_bytes());
+    assert!(bytes == crate::to_vec_pretty(&value).unwrap());
+    let reparsed = from_slice(&bytes).unwrap();
+    bytes.clear();
+    crate::to_writer(&mut bytes, &reparsed).unwrap();
+    assert!(bytes == crate::to_vec(&value).unwrap());
+}
+
+#[test]
+fn depth_limit_in_both_directions() {
+    let mut value = Value::Null;
+    for _ in 0..crate::MAX_DEPTH {
+        value = Value::Array(vec![value]);
+    }
+    let text = crate::to_string(&value).unwrap();
+    assert!(from_str(&text).is_ok());
+    assert!(matches!(crate::to_string(&Value::Array(vec![value])), Err(Error::DepthLimit)));
+    assert!(matches!(from_str(&format!("[{}]", text)), Err(Error::DepthLimit)));
+}
+
+#[test]
+fn write_error_is_visible() {
+    let mut space = [0u8; 2];
+    let mut short = &mut space[..];
+    assert!(matches!(crate::to_writer(&mut short, &Value::Null), Err(Error::Io(_))));
+}

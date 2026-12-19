@@ -1,9 +1,11 @@
-//! Read one UTF-8 JSON document.
+//! Read and write one UTF-8 JSON document.
 #![targets("x86_64-linux")]
 
 mod parser;
+mod writer;
 
 pub use parser::{Number, Value, from_slice, from_str};
+pub use writer::{to_string, to_string_pretty, to_vec, to_vec_pretty, to_writer, to_writer_pretty};
 use std::io::{self, Read};
 
 /// Maximum number of simultaneously open arrays and objects.
@@ -15,6 +17,7 @@ pub enum Error {
     Syntax(usize),
     DepthLimit,
     Io(io::Error),
+    Encoding,
 }
 
 /// Buffer the reader through EOF before decoding a single document.
