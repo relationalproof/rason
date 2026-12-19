@@ -1,6 +1,12 @@
 # Rason benchmarks
 
-The [container benchmark](STRUCTURE.md) compares indexed and owned parsing
+The [number scanner benchmark](NUMBERS.md) covers 34 inputs. It compares
+integer, fraction and exponent runs at five widths and includes a
+[six-library comparison](NUMBERS.md#six-library-comparison) on seven
+shared documents and ten typed workloads. The report shows how often
+the indexed reader reached 10× the throughput of serde_json on Canada.
+
+The earlier [container benchmark](STRUCTURE.md) compares indexed and owned parsing
 before and after changes to array, object and whitespace handling. Its
 25 inputs include four layouts of the same records, flat scalar arrays
 and deep nesting. The [six-library comparison](STRUCTURE.md#six-library-comparison)
