@@ -131,7 +131,7 @@ number-fixed-magnitude-not_nan_div-result it =
     let d = row.0 in
     let ok = at_index contracts.number-fixed-DIVISORS-value.now
         (λ i x. (eqb x.1 0 || eqb x.0 (10 ^ i)) && leb x.1 (2 ^ 53)
-            && leb x.0 (10 ^ 12) && not (is_zero (of_int binary64 (pos x.0))))
+            && leb x.0 (10 ^ 9) && not (is_zero (of_int binary64 (pos x.0))))
         0 it.args.places row refl it.element-value.is in
     let exact : it.args.value ≤ 2 ^ 53 = grind_qf (ok) in
     let a = of_int_exact (pos it.args.value) (omega only exact) in
