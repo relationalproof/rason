@@ -172,25 +172,6 @@ impl<'a> Sink<'a> for Discard {
     fn close(&mut self, _index: usize, _object: bool) -> Result<(), Error> { Ok(()) }
 }
 
-/// Return a borrowed numeric spelling and the offset immediately after it.
-#[inline(always)]
-#[total]
-fn number_at(input: &[u8], pos: usize) -> Result<(&str, usize), Error>
-    ensures extent {
-        (p : _) → result ≡ Ok p →
-        (pos < p.1) × (p.1 ≤ length input.now) × (p.1 ≡ pos + length p.0.now)
-    }
-    ensures exact {
-        (p : _) → result ≡ Ok p →
-        (p.0.now ≡ take (length p.0.now) (drop pos input.now)) × (specs.valid_number p.0.now ≡ true)
-    }
-{
-    if pos >= input.len() { return Err(Error::Syntax(pos)); }
-    let rest = &input[pos..];
-    let n = number::scan(rest).ok_or(Error::Syntax(pos))?;
-    Ok((number::spelling(&rest[..n]), pos + n))
-}
-
 impl<'a> Parser<'a> {
     pub(super) fn discard(&mut self, depth: u8) -> Result<(), Error> {
         let mut sink = Discard;
@@ -209,7 +190,7 @@ impl<'a> Parser<'a> {
             b'"' => doc.string(self).ok_or(Error::Syntax(self.pos))?,
             b'-' | b'0'..=b'9' => {
                 if array { return self.number_run(doc); }
-                let (token, end) = number_at(self.input, self.pos)?;
+                let (token, end) = number::number_at(self.input, self.pos)?;
                 self.pos = end;
                 Node::Number(token)
             }
@@ -242,7 +223,7 @@ impl<'a> Parser<'a> {
     fn number_run<S: Sink<'a>>(&mut self, doc: &mut S) -> Result<(), Error> {
         let mut pos = self.pos;
         loop {
-            let (token, end) = number_at(self.input, pos)?;
+            let (token, end) = number::number_at(self.input, pos)?;
             doc.push(Node::Number(token));
             if end < self.input.len() && self.input[end] == b',' {
                 let next = end + 1;

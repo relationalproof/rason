@@ -75,6 +75,25 @@ pub(crate) fn spelling(bytes: &[u8]) -> &str
     unsafe { std::str::from_utf8_unchecked(bytes) }
 }
 
+/// Return a borrowed numeric spelling and the offset immediately after it.
+#[inline(always)]
+#[total]
+pub(crate) fn number_at(input: &[u8], pos: usize) -> Result<(&str, usize), Error>
+    ensures extent {
+        (p : _) → result ≡ Ok p →
+        (pos < p.1) × (p.1 ≤ length input.now) × (p.1 ≡ pos + length p.0.now)
+    }
+    ensures exact {
+        (p : _) → result ≡ Ok p →
+        (p.0.now ≡ take (length p.0.now) (drop pos input.now)) × (specs.valid_number p.0.now ≡ true)
+    }
+{
+    if pos >= input.len() { return Err(Error::Syntax(pos)); }
+    let rest = &input[pos..];
+    let n = scan(rest).ok_or(Error::Syntax(pos))?;
+    Ok((spelling(&rest[..n]), pos + n))
+}
+
 pub(crate) fn prefix(bytes: &[u8]) -> Option<(Number, usize)>
     ensures size { (pair : _) → result ≡ Some pair → pair.1 ≤ length bytes.now }
     ensures exact { (pair : _) → result ≡ Some pair → pair.0.spelling ≡ take pair.1 bytes.now }

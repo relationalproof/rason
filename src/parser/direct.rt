@@ -264,12 +264,9 @@ macro_rules! integer {
         impl<'a> Decode<'a> for $t {
             fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
                 let p = input.parser;
-                if p.pos >= p.input.len() { return Err(Error::Syntax(p.pos)); }
-                let rest = &p.input[p.pos..];
-                let n = number::scan(rest).ok_or(Error::Syntax(p.pos))?;
-                let text = number::spelling(&rest[..n]);
+                let (text, end) = number::number_at(p.input, p.pos)?;
                 let value = text.parse::<$t>().map_err(|_| Error::Type(stringify!($t)))?;
-                p.pos += n;
+                p.pos = end;
                 *input.complete = true;
                 Ok(value)
             }
