@@ -107,10 +107,10 @@ number-fixed-fraction_tail = record {
     let full = take now.i now.bytes.now in
     let a = coefficient 0 prefix in
     let scale = 10 ^ (now.i - now.start) in
-    (now.start ≤ now.i) × (now.i ≤ now.end)
+    (now.start ≤ now.i) × (now.i ≤ length now.bytes.now)
     × (run Start full ≡ Fraction)
     × (a * scale ≤ coefficient 0 full)
     × (coefficient 0 full < (a + 1) * scale)
     × (after_point 0 full ≡ after_point 0 prefix + (now.i - now.start));
-  loop-i-measure = λ now. now.end - now.i;
+  loop-i-measure = λ now. length now.bytes - now.i;
 }

@@ -210,11 +210,11 @@ fn direct_extended_fraction_accepts_only_agreeing_endpoints() {
 #[test]
 fn direct_extended_fraction_checks_every_discarded_digit() {
     for bad in [b'-', b'.', b'/'] {
-        let mut input = [b'0'; 64];
+        let mut input = [b'0'; 192];
         input[1] = b'.';
         input[2] = b'5';
-        input[63] = b' ';
-        for i in 21..63 {
+        input[191] = b' ';
+        for i in 21..191 {
             input[i] = bad;
             assert!(crate::number::fixed::prefix(&input).is_none());
             assert!(crate::direct::from_slice::<f64>(&input).is_err());
@@ -224,19 +224,21 @@ fn direct_extended_fraction_checks_every_discarded_digit() {
 }
 
 #[test]
-fn direct_extended_fraction_preserves_the_second_block_boundary() {
+fn direct_extended_fraction_crosses_successive_block_boundaries() {
     use crate::number::fixed::prefix;
     let mut text = String::from("-0.5");
-    for length in 4..66 {
+    for length in 4..196 {
         let padded = format!("{},                                                    ", text);
         if length >= 31 {
-            let got = prefix(padded.as_bytes());
-            if length < 64 {
-                let (value, n) = got.unwrap();
-                assert!(n == length && value.to_bits() == 0xbfe0000000000000);
-            } else {
-                assert!(got.is_none());
+            let (value, n) = prefix(padded.as_bytes()).unwrap();
+            assert!(n == length && value.to_bits() == 0xbfe0000000000000);
+            // At 31 bytes the unpadded slice still uses the scalar fallback.
+            if length >= 32 {
+                let (last, used) = prefix(text.as_bytes()).unwrap();
+                assert!(used == length && last.to_bits() == value.to_bits());
             }
+            let single = crate::direct::from_slice::<f64>(text.as_bytes()).unwrap();
+            assert!(single.to_bits() == value.to_bits());
             let pair = format!("[{},2]", text);
             let values = crate::direct::from_slice::<Vec<f64>>(pair.as_bytes()).unwrap();
             assert!(values.len() == 2 && values[0].to_bits() == 0xbfe0000000000000);
@@ -250,6 +252,32 @@ fn direct_extended_fraction_preserves_the_second_block_boundary() {
         }
         text.push('0');
     }
+}
+
+#[test]
+fn direct_long_fractions_defer_uncertain_rounding_and_preserve_the_next_token() {
+    // An exact midpoint between 0.5 and its successor. A single final
+    // digit changes the nearest binary64 even after many full SIMD blocks.
+    use crate::number::fixed::prefix;
+    let mut halfway = String::from("0.500000000000000055511151231257827021181583404541015625");
+    let mut exact = String::from("0.5");
+    for _ in 0..2048 {
+        halfway.push('0');
+        exact.push('0');
+    }
+    let above = format!("{}1", halfway);
+    assert!(prefix(halfway.as_bytes()).is_none());
+    assert!(prefix(above.as_bytes()).is_none());
+    let (x, end) = prefix(exact.as_bytes()).unwrap();
+    assert!(x.to_bits() == 0x3fe0000000000000 && end == exact.len());
+    let data = format!("[{},-{},{} ,{}E1,-0]", halfway, above, exact, exact);
+    let values = crate::direct::from_slice::<Vec<f64>>(data.as_bytes()).unwrap();
+    assert!(values.len() == 5);
+    assert!(values[0].to_bits() == 0x3fe0000000000000);
+    assert!(values[1].to_bits() == 0xbfe0000000000001);
+    assert!(values[2].to_bits() == 0x3fe0000000000000);
+    assert!(values[3].to_bits() == 0x4014000000000000);
+    assert!(values[4].to_bits() == 0x8000000000000000);
 }
 
 #[test]

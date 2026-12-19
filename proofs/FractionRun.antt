@@ -1,0 +1,68 @@
+from RattleGenerated.Prelude use ThisTarget
+mod FractionRun ⦃this_target : ThisTarget⦄ where
+from Rattle.rason.crate.needs use
+    number-fixed-fraction_tail-extend-i-requires-clause-suffix-goal,
+    number-fixed-fraction_tail-loop-i-init-goal, number-fixed-fraction_tail-returns-clause-stop-goal
+from Rattle.rason.crate.proofs.Digits use run_append, coefficient_append, point_append
+from Rattle.rason.specs use run, step, coefficient, after_point, digit
+from Rattle.rason.types use Start, Fraction, Exp, ExpSign, Exponent, Invalid
+from native.List use get_elem?-eq-get_or, length, length-take, length-drop, take, drop, take-add, take-append-drop
+from native.Nat use pow-add, mul-le-mul_right
+from RattleGenerated.Prelude use
+    List, [], true, ℕ, ◌∷◌, ◌≡◌, ◌≢◌, ◌<◌, ◌≤◌, ◌+◌, ◌-◌, ◌*◌, ◌^◌
+
+-- Once a fraction leaves its digit loop, no suffix can restore that state.
+past : (xs : List ℕ) →
+    (run Exp xs ≢ Fraction) × (run ExpSign xs ≢ Fraction)
+    × (run Exponent xs ≢ Fraction) × (run Invalid xs ≢ Fraction)
+past [] = grind_qf only
+past (b ∷ xs) = grind_qf only (past xs)
+
+-- 10a ≤ 10a+d < 10(a+1) for a digit d. Apply this to the
+-- remaining scale to enclose an arbitrarily long run of digits.
+interval : (xs : List ℕ) (a p : ℕ) → 0 < p → run Fraction xs ≡ Fraction →
+    let scale = 10 ^ length xs in
+    (a * scale ≤ coefficient a xs)
+    × (coefficient a xs < (a + 1) * scale)
+    × (after_point p xs ≡ p + length xs)
+interval [] a p _ _ = grind_qf only
+interval (b ∷ xs) a p pos ok =
+    let good : digit b ≡ true = grind_qf only (ok, past xs) in
+    let v = 10 * a + (b - 48) in
+    let tail = interval xs v (p + 1) (omega only) (grind_qf only (good, ok)) in
+    let lo : 10 * a ≤ v = omega only in
+    let hi : v + 1 ≤ 10 * (a + 1) = grind_qf only good in
+    let scale = 10 ^ length xs in
+    grind_qf only (tail, good, pos, pow-add 10 (length xs) 1,
+        mul-le-mul_right scale lo, mul-le-mul_right scale hi)
+
+pub number-fixed-fraction_tail-extend-i-requires-clause-suffix {𝓁} :
+    number-fixed-fraction_tail-extend-i-requires-clause-suffix-goal {𝓁}
+number-fixed-fraction_tail-extend-i-requires-clause-suffix it =
+    let xs = it.args.bytes.now in
+    let i = it.args.start in
+    grind_qf only (it.requires, take-append-drop i xs, run_append Start (take i xs) (drop i xs))
+
+pub number-fixed-fraction_tail-loop-i-init {𝓁} : number-fixed-fraction_tail-loop-i-init-goal {𝓁}
+number-fixed-fraction_tail-loop-i-init it =
+    let xs = it.args.bytes.now in
+    let start = it.args.start in
+    let end = it.extend-i.result in
+    let prefix = take start xs in
+    let n = end - start in
+    let more = take n (drop start xs) in
+    let size : length more ≡ n =
+        omega only (it.extend-i.ensures.range, length-take n (drop start xs), length-drop start xs) in
+    let split = take-add start n xs in
+    let stayed : run Fraction more ≡ Fraction =
+        grind_qf only (it.requires, it.extend-i.ensures.range, it.extend-i.ensures.prefix,
+            split, run_append Start prefix more) in
+    let bounds = interval more (coefficient 0 prefix) (after_point 0 prefix) it.requires.2 stayed in
+    grind_qf only (it.extend-i.ensures.range, it.extend-i.ensures.prefix, split, size, bounds,
+        coefficient_append 0 prefix more, point_append 0 prefix more)
+
+pub number-fixed-fraction_tail-returns-clause-stop {𝓁} :
+    number-fixed-fraction_tail-returns-clause-stop-goal {𝓁}
+number-fixed-fraction_tail-returns-clause-stop it inside =
+    grind_qf only (it.after-loop-i.branch, it.len.ensures.value, inside,
+        get_elem?-eq-get_or it.args.bytes.now 0 inside)

@@ -1,7 +1,7 @@
 //! Fixed-point numbers for direct binary64 decoding.
 use super::{State, step};
 use std::simd::prelude::{i8x32, u8x8, u8x32, u32x8, SimdPartialOrd, SimdUint};
-use State::{Integer, Minus, Invalid};
+use State::{Integer, Minus, Invalid, Fraction};
 ghost { from Rattle.rason.types use Start, Dot, Fraction };
 ghost { from native.List use get_or };
 ghost { from Rattle.core.specs.Numbers.Simd use any, leading_unset };
@@ -205,20 +205,17 @@ pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
         × (specs.valid_number (take p.1 bytes.now) ≡ true)
     }
 {
-    // Probe a second block only for long tokens. An incomplete window,
-    // a longer run or an exponent can always use the general converter.
+    // One lookahead suffices. If it fills, the fraction scanner can
+    // locate the delimiter while validating the remaining digits.
     let hint = if bytes.len() >= 32 {
-        let n = if let Some(first) = boundary(u8x32::from_slice(bytes)) {
-            first
-        } else {
-            if bytes.len() < 64 { return None; }
-            32 + boundary(u8x32::from_slice(&bytes[32..]))?
+        let Some(n) = boundary(u8x32::from_slice(bytes)) else {
+            return extended(bytes);
         };
         if exponent_marker(bytes[n]) { return None; }
         // Both bytes are readable. A leading "-0" leaves room for all
         // 19 fractional digits. read still checks the point and digits.
         let extra = ((bytes[0] == b'-') & (bytes[1] == b'0')) as usize;
-        if n > 21 + extra { return extended(bytes, n); }
+        if n > 21 + extra { return extended(bytes); }
         n
     } else { bytes.len() };
     let (value, places, n) = read(bytes, hint)?;
@@ -233,12 +230,12 @@ pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
 // Matching endpoint conversions certify every value in between.
 #[inline(never)]
 #[total]
-fn extended(bytes: &[u8], end: usize) -> Option<(f64, usize)>
-    requires { (21 < end) × (end < length bytes.now) }
+fn extended(bytes: &[u8]) -> Option<(f64, usize)>
+    requires { 22 ≤ length bytes.now }
     ensures {
-        (p : _) → result ≡ Some p → (p.1 ≡ end)
-        × (0 < p.1) × (p.1 ≤ length bytes.now)
-        × (specs.valid_number (take end bytes.now) ≡ true)
+        (p : _) → result ≡ Some p → (0 < p.1) × (p.1 ≤ length bytes.now)
+        × (specs.run Start (take p.1 bytes.now) ≡ Fraction)
+        × (specs.valid_number (take p.1 bytes.now) ≡ true)
     }
 {
     let negative = bytes[0] == b'-';
@@ -247,8 +244,13 @@ fn extended(bytes: &[u8], end: usize) -> Option<(f64, usize)>
     let (value, places, n) = read(bytes, keep)?;
     if n != keep || places == 0 { return None; }
     let x = magnitude(value, places)?;
+    // The SIMD digit scan stops at punctuation too. Reject malformed
+    // continuations inside the lookahead range and defer any exponent.
+    let end = fraction_tail(bytes, n);
+    if end < bytes.len() && matches!(bytes[end], b'e' | b'E' | b'.' | b'/' | b'-') {
+        return None;
+    }
     if n < end {
-        if !fraction_tail(bytes, n, end) { return None; }
         let y = magnitude(value.checked_add(1)?, places)?;
         if x.to_bits() != y.to_bits() { return None; }
     }
@@ -258,30 +260,33 @@ fn extended(bytes: &[u8], end: usize) -> Option<(f64, usize)>
 
 #[inline(always)]
 #[total]
-fn fraction_tail(bytes: &[u8], start: usize, end: usize) -> bool
+fn fraction_tail(bytes: &[u8], start: usize) -> usize
     requires {
-        (start ≤ end) × (end ≤ length bytes.now)
+        start ≤ length bytes.now
         × (specs.run Start (take start bytes.now) ≡ Fraction)
         × (0 < specs.after_point 0 (take start bytes.now))
     }
-    ensures { result ≡ true → specs.run Start (take end bytes.now) ≡ Fraction }
+    ensures bound { (start ≤ result) × (result ≤ length bytes.now) }
+    ensures prefix { specs.run Start (take result bytes.now) ≡ Fraction }
+    ensures stop { result < length bytes.now → specs.digit (get_or bytes.now result 0) ≡ false }
     ensures interval {
-        result ≡ true →
         let prefix = take start bytes.now in
-        let full = take end bytes.now in
+        let full = take result bytes.now in
         let a = specs.coefficient 0 prefix in
-        let scale = 10 ^ (end - start) in
+        let scale = 10 ^ (result - start) in
         (a * scale ≤ specs.coefficient 0 full)
         × (specs.coefficient 0 full < (a + 1) * scale)
-        × (specs.after_point 0 full ≡ specs.after_point 0 prefix + (end - start))
+        × (specs.after_point 0 full ≡ specs.after_point 0 prefix + (result - start))
     }
 {
-    let mut i = start;
-    while i < end {
-        if bytes[i] < b'0' || bytes[i] > b'9' { return false; }
+    // Reuse the number scanner for every complete window. Its cursor
+    // stops on a non-digit or leaves fewer than 32 bytes to inspect.
+    let mut i = super::extend(bytes, start, Fraction);
+    while i < bytes.len() {
+        if bytes[i] < b'0' || bytes[i] > b'9' { break; }
         i += 1;
     }
-    true
+    i
 }
 
 // Keep the same 19-digit limit as the scalar accumulator. A short
