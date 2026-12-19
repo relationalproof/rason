@@ -114,8 +114,21 @@ functional contracts go further.
   the point and 19 coefficient digits. A sign and a leading zero
   before a point each add one byte. A 20-digit integer can still
   take the integer path. The [scale tests](bench/SCALE.md) exercise
-  both signs around the boundary. A retained prefix ending on the
-  point has no complete fraction and defers to the general reader.
+  both signs around the boundary.
+
+  With [19 digits before the point](bench/WHOLE.md), the reader
+  validates three leading digits and two eight-digit groups, then
+  requires a nonempty fraction. The [group proofs](proofs/Eight.antt)
+  and [grammar proofs](proofs/Lib.antt) connect these digits to the
+  integer coefficient and the transition into the fraction state.
+  In this range binary64 spacing is 128 to 2048. Every midpoint
+  is a multiple of 64. Only a whole part divisible by 64 requires
+  checking the validated fraction for a nonzero digit. The
+  [representative proofs](proofs/Fixed.antt) show that for every
+  multiple of 64, the integer sent to the rounding helper is below
+  it exactly when the whole part is below it, and equal exactly when
+  the whole part equals it and the fraction contains only zeros.
+
   For longer fractions, the reader reuses the verified
   [SIMD digit scanner](proofs/Digits.antt). A [proof by induction](proofs/FractionRun.antt)
   covers all complete windows. The [scalar loop proof](proofs/Lib.antt)
@@ -124,8 +137,8 @@ functional contracts go further.
   in `[a × 10^k, (a + 1) × 10^k)`, increases the fractional scale by
   `k` places and leaves the number automaton in its fraction state.
   The suffix ends at the slice boundary or a non-digit. The reader
-  defers exponents and requires identical binary64 bits at both
-  endpoints whenever any fractional digits were discarded.
+  defers exponents. The interval path requires identical binary64
+  bits at both endpoints when it discards fractional digits.
   The final bit assembly, rounding of the endpoints, sign application,
   path selection and cursor update are tested. The optimized reader
   has no end-to-end equivalence proof against `float_of`. [Bitwise checks](bench/check_floats.py)
@@ -141,6 +154,10 @@ functional contracts go further.
   in the [long fraction sweeps](bench/SUFFIXES.md) and 147,456 in the
   [integer sweeps](bench/INTEGERS.md). Another 606,208 signed decimal
   components cover 19 and 20 digits in the two scale sweeps.
+  With 19 whole digits, both readers check 1,170 signed midpoint
+  neighbors and 47,616 signed remainders with three fractional
+  suffixes. The stress run checks 177,060 more components with
+  all-zero, early and late nonzero fractions.
   The two Rason paths also check
   393,216 fractional components around the exact integer limit. The
   [native tests](src/typed_tests.rt) mix positive and negative zeros

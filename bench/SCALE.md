@@ -1,5 +1,8 @@
 # How a minus sign changed the decimal reader
 
+The [follow-up study](WHOLE.md) covers the 19-whole-digit fallback
+described here. This report records the earlier reader at `892e651`.
+
 The [Direct reader](../src/number/fixed.rt) used to send a positive
 20-digit decimal back through the general number parser while the
 same magnitude with a minus sign could use a short interval to

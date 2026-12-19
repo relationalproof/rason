@@ -1,5 +1,10 @@
 # Rason benchmarks
 
+The [19-digit whole part study](WHOLE.md) revisits the split where
+the retained prefix ended on the point. Use `--sticky` with
+`scans.py` or `counters.py` to vary the first nonzero fractional
+digit while holding the integer parts fixed.
+
 The [decimal scale study](SCALE.md) moves the point through 19-digit
 coefficients and tests sign order at 20 digits. Use `--scale` with
 `scans.py`, `peers.py` or `counters.py`. The report also covers
