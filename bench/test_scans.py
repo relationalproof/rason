@@ -5,7 +5,8 @@ from unittest.mock import patch
 from report import audit, fixtures
 from run import measure
 from scans import (
-    decimal_inputs, fused_inputs, inputs, string_inputs, structure_inputs, tokens, unicode_inputs,
+    array_inputs, decimal_inputs, fused_inputs, inputs, string_inputs, structure_inputs,
+    tokens, unicode_inputs,
 )
 
 
@@ -90,18 +91,36 @@ class ScansTest(unittest.TestCase):
             self.assertEqual(runs[0], runs[1])
             self.assertEqual(runs[1], runs[2])
 
+    @patch("scans.structure_inputs", return_value=[])
+    def test_array_shapes_reuse_every_number(self, _):
+        cases = dict(array_inputs(42))
+        expected = tokens(cases["flat-decimals"])
+        self.assertEqual(len(expected), 16384)
+        self.assertEqual(tokens(cases["spaced-decimals"]), expected)
+        alternate = tokens(cases["alternating"])
+        self.assertEqual(alternate[::2], expected)
+        self.assertEqual(alternate[1::2], [None] * len(expected))
+        for width in (1, 2, 3, 4, 8, 32, 1024):
+            rows = tokens(cases[f"rows-{width}"])
+            self.assertEqual([x for row in rows for x in row], expected)
+            self.assertTrue(all(len(row) == width for row in rows[:-1]))
+            self.assertEqual(len(rows[-1]), len(expected) % width or width)
+
     @patch("scans.inputs", return_value=[("digits", b"1")])
     @patch("scans.string_inputs", return_value=[("text", b'"hi"')])
     @patch("scans.unicode_inputs", return_value=[("unicode", b'"ok"')])
     @patch("scans.fused_inputs", return_value=[("late", b'"end"')])
     @patch("scans.structure_inputs", return_value=[("deep", b"[{}]")])
     @patch("scans.decimal_inputs", return_value=[("integer-2", b"[-77]")])
-    def test_archived_and_current_scan_suites(self, decimal, structure, fused, unicode, strings, numbers):
+    @patch("scans.array_inputs", return_value=[("rows-1", b"[[1]]")])
+    def test_archived_and_current_scan_suites(
+            self, arrays, decimal, structure, fused, unicode, strings, numbers):
         for settings, source in [
             ({}, numbers), ({"strings": False}, numbers), ({"strings": True}, strings),
             ({"suite": "numbers"}, numbers), ({"suite": "strings"}, strings),
             ({"suite": "utf8"}, unicode), ({"suite": "fused"}, fused),
             ({"suite": "structure"}, structure), ({"suite": "decimals"}, decimal),
+            ({"suite": "arrays"}, arrays),
         ]:
             with self.subTest(settings=settings):
                 name, data = source.return_value[0]

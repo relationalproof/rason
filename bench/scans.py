@@ -102,6 +102,21 @@ def structure_inputs(seed):
     yield "mixed-padding", b"[" + b"\r\n\t " * 65536 + b"1]"
 
 
+def array_inputs(seed):
+    yield from structure_inputs(seed)
+    # Keep the same numeric spellings in the same order at every width.
+    rng = random.Random(seed)
+    numbers = [f"{rng.randrange(-999, 1000)}.{rng.randrange(10**12):012d}".encode()
+               for _ in range(16384)]
+    for width in (1, 2, 3, 4, 8, 32, 1024):
+        rows = [b"[" + b",".join(numbers[i:i + width]) + b"]"
+                for i in range(0, len(numbers), width)]
+        yield f"rows-{width}", b"[" + b",".join(rows) + b"]"
+    yield "flat-decimals", b"[" + b",".join(numbers) + b"]"
+    yield "spaced-decimals", b"[" + b" , ".join(numbers) + b"]"
+    yield "alternating", b"[" + b",".join(x + b",null" for x in numbers) + b"]"
+
+
 def cases(seed, *, suite="numbers"):
     source = {
         "numbers": inputs,
@@ -110,6 +125,7 @@ def cases(seed, *, suite="numbers"):
         "fused": fused_inputs,
         "structure": structure_inputs,
         "decimals": decimal_inputs,
+        "arrays": array_inputs,
     }[suite]
     for mode in ("document", "parse"):
         for name, data in source(seed):
@@ -141,6 +157,8 @@ def main():
                           help="compare container loops and whitespace layouts")
     fixtures.add_argument("--decimals", dest="suite", action="store_const", const="decimals",
                           help="vary digit run lengths in integers, fractions and exponents")
+    fixtures.add_argument("--arrays", dest="suite", action="store_const", const="arrays",
+                          help="vary row width, spacing and transitions between numbers and nulls")
     parser.set_defaults(suite="numbers")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--max-busy", type=int)
