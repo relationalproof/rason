@@ -67,16 +67,19 @@ def string_boundaries():
     # that straddle a boundary or run into a quote/backslash.
     invalid = [b"\x80", b"\xc0\x80", b"\xc2", b"\xe0\x80\x80", b"\xed\xa0\x80",
                b"\xf4\x90\x80\x80", b"\xf0\x9f\x9a", b"\xff"]
+    # The long suffix keeps the second block inside the SIMD validator
+    # even when the first non-ASCII byte occurs at the start of that block.
+    endings = (b'"', b'\\n' + b"x" * 40 + b'"', b"y" * 65 + b'"')
     for offset in range(32, 64):
         prefix = b'"' + b"x" * offset
-        for ending in (b'"', b'\\n' + b"x" * 40 + b'"'):
+        for ending in endings:
             for bad in invalid:
                 run(prefix + bad + ending, reject=True)
             for good in ("é", "水", "🚀"):
                 data = prefix + good.encode() + ending
                 if run(data) != data + b"\n":
                     raise AssertionError(f"string changed at offset {offset}")
-    print("String boundaries: 192 valid and 512 invalid UTF-8 documents")
+    print("String boundaries: 288 valid and 768 invalid UTF-8 documents")
 
 
 def generated():
