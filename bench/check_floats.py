@@ -39,7 +39,7 @@ def fixed_positions():
     # Move the point through all digit widths. Compute expected bits with
     # integer division on the exact rational, including ties to even.
     rng = random.Random(8259)
-    for places in range(22):
+    for places in range(32):
         den = 10 ** places
         cases = {0, 1, 10 ** 19 - 1, 10 ** 19, 10 ** 19 + 1}
         # Above 2**53 a preliminary cast can introduce a second rounding.
@@ -87,13 +87,13 @@ def midpoint_pairs(rng, places):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--peers", action="store_true", help="check typed drivers on generated polygons")
-    parser.add_argument("--stress", action="store_true", help="check a million more signed decimals")
+    parser.add_argument("--stress", action="store_true", help="check 1.5 million more signed decimals")
     args = parser.parse_args()
     check_positions(positions(), "signed quarter, halfway and three-quarter values")
     check_positions(fixed_positions(), "signed fixed-point values")
     if args.stress:
         rng = random.Random(0xF64)
-        for places in range(20):
+        for places in range(30):
             check_positions(midpoint_pairs(rng, places), f"values near midpoints at scale {places}")
     check_structure()
     if args.peers:

@@ -159,11 +159,11 @@ def fraction_inputs(seed, *, tails=False):
 
 
 def precision_inputs(seed):
-    # Hold the fractional digits fixed across signs. Twenty digits exercise
-    # the general conversion fallback just beyond the reciprocal table.
+    # At 19 places the coefficient fills the accumulator. At 29 places
+    # only the positive spelling has a delimiter inside the lookahead.
     rng = random.Random(seed)
-    digits = [f"{rng.randrange(10**20):020d}" for _ in range(16384)]
-    for width in (17, 18, 19, 20):
+    digits = [f"{rng.randrange(10**30):030d}" for _ in range(16384)]
+    for width in (17, 18, 19, 20, 24, 28, 29, 30):
         values = ["0." + x[:width] for x in digits]
         yield f"positive-{width}", polygon_bytes(values)
         yield f"negative-{width}", polygon_bytes(["-" + x for x in values])
@@ -231,7 +231,7 @@ def main():
     fixtures.add_argument("--tails", dest="suite", action="store_const", const="tails",
                           help="include every fractional width from one to seventeen and a mixture of all widths")
     fixtures.add_argument("--precision", dest="suite", action="store_const", const="precision",
-                          help="compare signs on the same fractions with 17 through 20 decimal places")
+                          help="compare signs on the same fractions at the coefficient and lookahead limits")
     parser.set_defaults(suite="numbers")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--max-busy", type=int)

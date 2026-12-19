@@ -161,7 +161,7 @@ def main():
     parser.add_argument("--before", type=Path, help="compare revisions on the fraction suite instead of peers")
     parser.add_argument("--seed", type=int, default=42, help="generated inputs in revision mode")
     suite = parser.add_mutually_exclusive_group()
-    suite.add_argument("--precision", action="store_true", help="compare signs across 17 to 20 decimal places")
+    suite.add_argument("--precision", action="store_true", help="compare signs at coefficient and lookahead limits")
     suite.add_argument("--tails", action="store_true", help="use the expanded width sweep with --before or --audit")
     parser.add_argument("--misses", action="store_true", help="also collect user-space branch mispredictions")
     parser.add_argument("--pairs", type=int, default=0, help="even number of alternating revision pairs with cycles")
