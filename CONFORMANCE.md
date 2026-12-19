@@ -95,9 +95,11 @@ functional contracts go further.
   the exact coefficient, fractional count and final state. The
   [combined check](bench/MASKS.md) ORs two masks before testing for
   errors. An induction over equal-length masks proves that a clear
-  result implies both groups passed. At widths
-  1, 9 and 17 the [scalar step](proofs/Lib.antt) checks the last
-  byte is a digit and the coefficient is below `10^18` before
+  result implies both groups passed. For [one through nine places](bench/WIDTHS.md)
+  the compact reader leaves one digit after zero to eight SIMD lanes.
+  At 17 places it leaves one digit after both groups. In either case
+  the [scalar step](proofs/Lib.antt) checks that the last byte is a
+  digit and the coefficient is below `10^18` before
   appending it. The proof tracks the resulting coefficient, state
   and fractional count. In the general path, each SIMD
   accumulation needs eight readable bytes and a coefficient below
@@ -105,7 +107,9 @@ functional contracts go further.
 
   With a full lookahead and nonzero leading digit, the
   [integer reader](bench/INTGROUPS.md) can append two groups after
-  the first three digits. The [integer proof](proofs/Tail.antt)
+  the first three digits. If the lookahead ends exactly at the
+  current cursor after those initial steps, the parser returns the
+  integer immediately. The [integer proof](proofs/Tail.antt)
   checks that each successful reduction leaves the state at Integer,
   preserves a zero fractional count and appends the exact digits.
   A failed group leaves the cursor at its first byte. A coefficient
@@ -126,8 +130,10 @@ functional contracts go further.
   eight fractional digits with a coefficient at most `2^53`. At nine
   places the [division path](bench/NINE.md) requires a coefficient
   strictly below `10^15`. Larger coefficients use reciprocals. The
-  [arithmetic proofs](proofs/Fixed.antt) check the scale table, invoke
-  exact integer conversion for both operands and rule out NaN.
+  [arithmetic proofs](proofs/Fixed.antt) check that every table row
+  holds the correct power of ten and a coefficient limit at most
+  `2^53`. They invoke exact integer conversion for both operands and
+  rule out NaN.
   The reciprocal path checks all 20 reciprocal rows and the normalization
   shift. For a nonzero fractional scale, the exact
   scaled magnitude lies strictly between the high product word `h` and
@@ -186,7 +192,9 @@ functional contracts go further.
   in the [long fraction sweeps](bench/SUFFIXES.md) and 147,456 in the
   [integer sweeps](bench/INTEGERS.md). A further 196,608 components
   cover [integer and decimal ordering](bench/MASKS.md) with the same
-  seven drivers. Another 606,208 signed decimal
+  seven drivers. All seven also check 172,032 components in the
+  [trailing-zero controls](bench/WIDTHS.md) with identical decoded
+  outputs across permutations. Another 606,208 signed decimal
   components cover 19 and 20 digits in the two scale sweeps.
   With 19 whole digits, both readers check 1,170 signed midpoint
   neighbors and 47,616 signed remainders with three fractional

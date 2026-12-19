@@ -1,5 +1,11 @@
 # Rason benchmarks
 
+The [fractional width study](WIDTHS.md) reports elapsed throughput
+and CPU counters for short integers and decimals, including both
+Canada inputs. Use `--widths` with `scans.py`, `counters.py` or
+`peers.py` to vary the placement of trailing zeros while preserving
+the entire decoded coordinate vector.
+
 The [SIMD validation study](MASKS.md) compares six revisions on both
 Canada documents and generated inputs. Use `--blends` with `scans.py`,
 `counters.py` or `peers.py` to group, alternate or shuffle integers and
