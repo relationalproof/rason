@@ -157,3 +157,36 @@ fn direct_u64_spelling_limits_and_delimiters() {
         assert!(from_slice::<u64>(text.as_bytes()).unwrap() == value);
     }
 }
+
+#[derive(Drop)]
+struct Flatten<'a> {
+    words: Vec<Text<'a>>,
+}
+
+impl<'a> crate::direct::Elements<'a> for Flatten<'a> {
+    fn element(&mut self, input: Input<'_, 'a>) -> Result<(), Error> {
+        input.array(&mut self.words)
+    }
+}
+
+impl<'a> Decode<'a> for Flatten<'a> {
+    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
+        let mut out = Flatten { words: Vec::new() };
+        input.array(&mut out)?;
+        Ok(out)
+    }
+}
+
+#[test]
+fn array_visitors_append_borrowed_and_decoded_text_across_rows() {
+    let data = br#"[ [], ["a", "b"], [ ], ["\u96ea"] ]"#;
+    let out = from_slice::<Flatten>(data).unwrap();
+    assert!(out.words.len() == 3);
+    assert!(matches!(&out.words[0], Text::Borrowed("a")));
+    assert!(out.words[1].as_str() == "b");
+    assert!(matches!(&out.words[2], Text::Decoded(_)));
+    assert!(out.words[2].as_str() == "雪");
+    for bad in [r#"[["a"],]"#, r#"[["a",]]"#, "[[] []]", "[[true]]", "[null]", "[] []"] {
+        assert!(from_slice::<Flatten>(bad.as_bytes()).is_err());
+    }
+}

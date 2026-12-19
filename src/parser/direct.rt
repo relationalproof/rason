@@ -15,6 +15,11 @@ pub trait Decode<'a>: Drop {
     fn decode(input: Input<'_, 'a>) -> Result<Self, Error>;
 }
 
+/// Visit array elements in source order. Consume one value per call.
+pub trait Elements<'a> {
+    fn element(&mut self, input: Input<'_, 'a>) -> Result<(), Error>;
+}
+
 /// Receive decoded object keys in source order. The schema decides whether
 /// duplicate and unknown fields should be rejected, overwritten or skipped.
 pub trait Fields<'a> {
@@ -167,6 +172,27 @@ impl<'p, 'a> Input<'p, 'a> {
         Ok(())
     }
 
+    /// Decode into an application accumulator without allocating a Vec per array.
+    /// Earlier callbacks may already have modified the accumulator on error.
+    #[inline]
+    pub fn array<E: Elements<'a>>(self, elements: &mut E) -> Result<(), Error> {
+        let p = self.parser;
+        if !p.eat(b'[') { return Err(Error::Type("array")); }
+        if self.depth == 0 { return Err(Error::DepthLimit); }
+        p.space();
+        if !p.eat(b']') {
+            loop {
+                let mut done = false;
+                let child = Input { parser: p, depth: self.depth - 1, complete: &mut done, keys: self.keys };
+                elements.element(child)?;
+                if !done { return Err(Error::Syntax(p.pos)); }
+                if !p.more(b']')? { break; }
+            }
+        }
+        *self.complete = true;
+        Ok(())
+    }
+
     pub fn object<F: Fields<'a>>(self, fields: &mut F) -> Result<(), Error> {
         let p = self.parser;
         if !p.eat(b'{') { return Err(Error::Type("object")); }
@@ -228,20 +254,18 @@ impl<'a> Decode<'a> for bool {
     }
 }
 
+impl<'a, T: Decode<'a>> Elements<'a> for Vec<T> {
+    #[inline]
+    fn element(&mut self, input: Input<'_, 'a>) -> Result<(), Error> {
+        self.push(input.read()?);
+        Ok(())
+    }
+}
+
 impl<'a, T: Decode<'a>> Decode<'a> for Vec<T> {
     fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
-        let p = input.parser;
-        if !p.eat(b'[') { return Err(Error::Type("array")); }
-        if input.depth == 0 { return Err(Error::DepthLimit); }
         let mut items = Vec::new();
-        p.space();
-        if !p.eat(b']') {
-            loop {
-                items.push(p.direct_value(input.depth - 1, input.keys)?);
-                if !p.more(b']')? { break; }
-            }
-        }
-        *input.complete = true;
+        input.array(&mut items)?;
         Ok(items)
     }
 }
