@@ -43,6 +43,12 @@ def fixed_positions():
     for places in range(63):
         den = 10 ** places
         cases = {0, 1, 10 ** 19 - 1, 10 ** 19, 10 ** 19 + 1}
+        # Check both ways that appending a fractional block can overflow.
+        # Cross the sum limit, then the first prefix whose product is too large.
+        if 1 <= places <= 16:
+            factor = 10 ** (places if places <= 8 else places - 8)
+            limit = 1 << 64
+            cases.update((limit - 1, limit, limit + 1, (limit // factor + 1) * factor))
         # Above 2**53 a preliminary cast can introduce a second rounding.
         cases.update(range((1 << 53) - 4, (1 << 53) + 5))
         for width in range(1, 22):
