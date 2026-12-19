@@ -128,7 +128,7 @@ class PolygonTest(unittest.TestCase):
 
     def test_generated_peers_use_the_revision_fixtures_and_all_polygon_drivers(self):
         peers = coordinate_drivers("polygon")
-        for suite in ("suffixes", "integers", "scale", "cutoffs"):
+        for suite in ("suffixes", "integers", "scale", "cutoffs", "compact"):
             cases = coordinate_cases(suite, 8259)
             scans = fixtures(dict(only="scans", suite=suite, seed=8259))
             reports = fixtures(dict(only=suite, seed=8259))

@@ -202,6 +202,32 @@ class ScansTest(unittest.TestCase):
             self.assertEqual(len(values), 16384)
             self.assertEqual({len(x.split(".")[1]) for x in values}, {width} if width else set(range(1, 18)))
 
+    def test_compact_widths_signs_points_and_permutation(self):
+        cases = dict(fixtures(dict(only="scans", suite="compact", seed=8259)))
+        self.assertEqual(len(cases), 24)
+
+        def numbers(label):
+            doc = json.loads(cases["polygon/" + label], parse_int=str, parse_float=str)
+            rings = doc["features"][0]["geometry"]["coordinates"]
+            return [x for ring in rings for point in ring for x in point]
+
+        full = numbers("int-14")
+        self.assertEqual(len(full), 8192)
+        self.assertEqual({x.startswith("-") for x in full}, {False, True})
+        grouped = []
+        for width in range(1, 15):
+            values = numbers(f"int-{width}")
+            self.assertEqual(values, [x[:len(x) - 14 + width] for x in full])
+            grouped.extend(values[:512])
+        self.assertEqual(numbers("int-grouped"), grouped)
+        shuffled = numbers("int-shuffled")
+        self.assertNotEqual(shuffled, grouped)
+        self.assertCountEqual(shuffled, grouped)
+        for whole in range(1, 9):
+            values = numbers(f"point-{whole}")
+            self.assertEqual({len(x.removeprefix("-").split(".")[0]) for x in values}, {whole})
+            self.assertEqual([x.replace(".", "") for x in values], numbers("int-9"))
+
     def test_integer_bins_keep_boundaries_and_peer_range(self):
         cases = dict(fixtures(dict(only="scans", suite="integers", seed=42)))
         self.assertEqual(len(cases), 9)

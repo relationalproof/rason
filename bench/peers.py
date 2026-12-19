@@ -11,7 +11,7 @@ import polygon
 from common import coordinates, corpus
 from github import check_schema, drivers, expected, layouts
 from load_guard import LoadGuard
-from scans import cutoff_inputs, integer_inputs, scale_inputs, suffix_inputs
+from scans import compact_inputs, cutoff_inputs, integer_inputs, scale_inputs, suffix_inputs
 from run import GO, RASON, ROOT, SERDE, canonical, invoke, measure
 
 RUST = ROOT / "build/peers/release/serde-bench"
@@ -46,6 +46,7 @@ def dom(name):
 
 
 GENERATED_POLYGONS = {
+    "compact": compact_inputs,
     "suffixes": suffix_inputs, "integers": integer_inputs, "scale": scale_inputs, "cutoffs": cutoff_inputs,
 }
 COORDINATE_SUITES = ("coordinates", "polygon", "stages", *GENERATED_POLYGONS)
@@ -116,6 +117,8 @@ def main():
                         help="measure DOM construction and extraction of all Canada coordinates")
     suites.add_argument("--polygon", dest="suite", action="store_const", const="polygon",
                         help="compare typed polygon decoders with an indexed Rason control")
+    suites.add_argument("--compact", dest="suite", action="store_const", const="compact",
+                        help="sweep short integers and move the point within nine-digit coefficients")
     suites.add_argument("--cutoffs", dest="suite", action="store_const", const="cutoffs",
                         help="compare polygon drivers around the decimal and binary conversion limits")
     suites.add_argument("--scale", dest="suite", action="store_const", const="scale",

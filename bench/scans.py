@@ -230,6 +230,24 @@ def coefficient_inputs(seed):
             yield f"{order}-{width}", polygon_bytes(values)
 
 
+def compact_inputs(seed):
+    # Use prefixes of the same signed magnitudes at every width. The
+    # decimal cases hold total digits constant while moving the point.
+    rng = random.Random(seed)
+    rows = [(rng.choice(("", "-")), str(rng.randrange(10**13, 10**14))) for _ in range(8192)]
+    varying = []
+    for width in range(1, 15):
+        values = [sign + digits[:width] for sign, digits in rows]
+        yield f"int-{width}", polygon_bytes(values)
+        varying.extend(values[:512])
+    yield "int-grouped", polygon_bytes(varying)
+    rng.shuffle(varying)
+    yield "int-shuffled", polygon_bytes(varying)
+    for whole in range(1, 9):
+        values = [sign + digits[:whole] + "." + digits[whole:9] for sign, digits in rows]
+        yield f"point-{whole}", polygon_bytes(values)
+
+
 def cutoff_inputs(seed):
     # The first coefficient routed to the other path at each cutoff.
     # Reuse the distances and permutation across both limits and all scales.
@@ -321,6 +339,7 @@ POLYGON_SUITES = {
     "suffixes": suffix_inputs,
     "coefficients": coefficient_inputs,
     "cutoffs": cutoff_inputs,
+    "compact": compact_inputs,
     "scale": scale_inputs,
     "sticky": sticky_inputs,
     "integers": integer_inputs,
@@ -342,6 +361,8 @@ def add_polygon_suites(fixtures):
                           help="move the only nonzero fractional digit after 19 whole digits")
     fixtures.add_argument("--scale", dest="suite", action="store_const", const="scale",
                           help="move the decimal point through signed 19- and 20-digit coefficients")
+    fixtures.add_argument("--compact", dest="suite", action="store_const", const="compact",
+                          help="sweep short integers and move the point within nine-digit coefficients")
     fixtures.add_argument("--cutoffs", dest="suite", action="store_const", const="cutoffs",
                           help="group or shuffle coefficients across the decimal and binary conversion limits")
     fixtures.add_argument("--coefficients", dest="suite", action="store_const", const="coefficients",
