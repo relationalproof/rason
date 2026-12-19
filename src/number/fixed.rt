@@ -766,7 +766,9 @@ fn sum8(products: u32x8) -> u32
     let [i, j, k, l] = halves.to_array();
     let pairs = u32x2::from_array([i, j]) + u32x2::from_array([k, l]);
     let [x, y] = pairs.to_array();
-    x.wrapping_add(y)
+    let total = pairs + u32x2::from_array([y, x]);
+    let [sum, _] = total.to_array();
+    sum
 }
 
 // Compute the weighted digits and keep the validation mask in SIMD
