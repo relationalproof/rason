@@ -109,13 +109,18 @@ End-to-end parsing and writing are covered by tests.
 
 ## Benchmarks
 
-The [scanner benchmark](bench/SCANS.md) compares Rason with its previous
-revision on seven upstream documents and twelve synthetic inputs. It
+The [string scanner benchmark](bench/STRINGS.md) compares the ASCII
+fast path against `42cc989` on 19 inputs. Indexed throughput improved
+6–25% across the three Twitter files. Mixed prose lost about 5% on both
+APIs. Indexed parsing of the Serde CITM file lost 3–6%.
+
+The earlier [number and whitespace benchmark](bench/SCANS.md) compares
+two revisions on seven upstream documents and twelve synthetic inputs. It
 separates indexed parsing from building an owned tree. Indexed Canada
 improved 2.12–2.20×. None of the seven upstream inputs reached 10×.
 Long decimal fractions and mixed padding exceeded 10× in stress tests.
 
-The [six-library follow-up](bench/SCANS.md#six-library-follow-up) covers
+The [six-library follow-up](bench/SCANS.md#six-library-follow-up) at `199a2b8` covers
 Canada, CITM Catalog and Twitter from four upstream benchmark suites,
 plus a typed Git Tree response with 929 entries. The table shows median
 input MB/s in one run on one logical CPU of a Ryzen AI MAX+ 395.

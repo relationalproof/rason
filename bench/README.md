@@ -1,7 +1,10 @@
 # Rason benchmarks
 
-The [scanner comparison](SCANS.md) measures two Rason revisions on the
-same documents, including controlled series for long numbers and whitespace.
+The [string scanner comparison](STRINGS.md) measures the effects of
+borrowing verified ASCII prefixes. It covers the shared documents, a Git
+Tree, unescaped and escaped strings, and multibyte text. The earlier
+[number and whitespace comparison](SCANS.md) includes controlled series
+for long numbers and indentation.
 
 The earlier [six-library comparison](PEERS.md) covers seven files
 from the Canada, CITM Catalog and Twitter suites plus typed Git Tree
