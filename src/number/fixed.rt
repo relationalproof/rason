@@ -1,9 +1,12 @@
 //! Short fixed-point numbers for direct binary64 decoding.
 use super::{State, step};
-use std::simd::prelude::{u8x8, u8x32, u32x8, SimdPartialOrd, SimdUint};
+use std::simd::prelude::{i8x32, u8x8, u8x32, u32x8, SimdPartialOrd, SimdUint};
 use State::{Integer, Minus, Invalid};
 ghost { from Rattle.rason.types use Start, Dot, Fraction };
 ghost { from native.List use get_or };
+ghost { from Rattle.core.specs.Numbers.Simd use any, leading_unset };
+ghost { from std.List use map };
+ghost { from native.Bool use ltb };
 
 #[inline(always)]
 #[total]
@@ -168,6 +171,20 @@ fn rounded(high: u64, top: u64) -> Option<u64>
     Some(((high >> (9 + top)) + 1) >> 1)
 }
 
+// Shift '-'..='9' to the bottom of the signed byte range. One signed
+// comparison then finds either end of the original unsigned interval.
+#[inline(always)]
+#[total]
+fn boundary(block: u8x32) -> Option<usize>
+    ensures first {
+        let flags = map (λ b. ltb b 45 || ltb 57 b) block in
+        result ≡ cond (any flags) (Some (leading_unset flags)) None
+    }
+{
+    let shifted = block + u8x32::splat(128 - b'-');
+    shifted.cast_signed().simd_gt(i8x32::splat(-116)).first_set()
+}
+
 #[inline(always)]
 #[total]
 pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
@@ -176,12 +193,10 @@ pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
         × (specs.valid_number (take p.1 bytes.now) ≡ true)
     }
 {
-    // A hint only. Outside '-'..='9' we expect a delimiter or exponent.
+    // Outside '-'..='9' we expect a delimiter or exponent.
     // Skip speculative accumulation on long runs and scientific notation.
     let hint = if bytes.len() >= 32 {
-        let v = u8x32::from_slice(bytes);
-        let end = v.simd_lt(u8x32::splat(b'-')) | v.simd_gt(u8x32::splat(b'9'));
-        let n = end.first_set()?;
+        let n = boundary(u8x32::from_slice(bytes))?;
         if n > 21 || matches!(bytes[n], b'e' | b'E') { return None; }
         n
     } else { bytes.len() };
@@ -293,7 +308,19 @@ fn tail(block: u8x8, width: usize) -> Option<(u64, u64)>
 
 #[cfg(test)]
 mod tests {
-    use super::{eight, tail, u8x8};
+    use super::{boundary, eight, tail, u8x8, u8x32};
+
+    #[test]
+    fn boundary_classifies_every_byte_in_every_lane() {
+        for i in 0..32 {
+            for b in 0..256u32 {
+                let mut bytes = [b'0'; 32];
+                bytes[i] = b as u8;
+                let expected = if bytes[i] < b'-' || bytes[i] > b'9' { Some(i) } else { None };
+                assert!(boundary(u8x32::from_array(bytes)) == expected);
+            }
+        }
+    }
 
     #[test]
     fn tail_decodes_every_four_digit_block() {
