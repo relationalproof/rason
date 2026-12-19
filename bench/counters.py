@@ -5,6 +5,7 @@ import csv
 import hashlib
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -46,18 +47,60 @@ def workloads(before, seed):
             yield "polygon/" + name, data, drivers
 
 
+COLUMNS = ("fixture", "driver", "cpu", "iterations", "binary_sha256", "input_sha256",
+           "output_sha256", "instructions_u", "branches_u")
+
+
+def audit(source, seed):
+    """Rebuild the fixtures and check that each comparison uses consistent binaries."""
+    reader = csv.DictReader(source)
+    if tuple(reader.fieldnames or ()) != COLUMNS:
+        raise ValueError("unexpected counter columns")
+    rows = {}
+    settings = set()
+    for row in reader:
+        key = row["fixture"], row["driver"]
+        if key in rows or None in row or None in row.values():
+            raise ValueError(f"duplicate or malformed row for {key}")
+        if int(row["cpu"]) < 0 or min(int(row[k]) for k in ("iterations", "instructions_u", "branches_u")) < 1:
+            raise ValueError(f"invalid counts for {key}")
+        settings.add((row["cpu"], row["iterations"]))
+        rows[key] = row
+    if len(settings) != 1:
+        raise ValueError("expected one CPU and iteration count")
+    before = Path("before") if any(driver == "before" for _, driver in rows) else None
+    binaries = {}
+    for name, data, drivers in workloads(before, seed):
+        inputs = hashlib.sha256(data).hexdigest()
+        output = hashlib.sha256(polygon.reference(data)).hexdigest()
+        for driver, (exe, _) in drivers.items():
+            row = rows.pop((name, driver), None)
+            if not row or (row["input_sha256"], row["output_sha256"]) != (inputs, output):
+                raise ValueError(f"missing or inconsistent fixture for {name}/{driver}")
+            digest = row["binary_sha256"]
+            if not re.fullmatch("[0-9a-f]{64}", digest) or binaries.setdefault(exe, digest) != digest:
+                raise ValueError(f"inconsistent binary hash for {name}/{driver}")
+    if rows:
+        raise ValueError("extra counter rows")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--audit", type=Path, help="check archived CSV without perf or executables")
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--iterations", type=int, default=120)
     parser.add_argument("--before", type=Path, help="compare revisions on the fraction suite instead of peers")
     parser.add_argument("--seed", type=int, default=42, help="generated inputs in revision mode")
     args = parser.parse_args()
+    if args.audit:
+        with args.audit.open(newline="") as source:
+            audit(source, args.seed)
+        print(f"Checked {args.audit}")
+        return
     if args.iterations < 1 or args.cpu not in os.sched_getaffinity(0):
         parser.error("choose a positive iteration count and an available CPU")
     out = csv.writer(sys.stdout, lineterminator="\n")
-    out.writerow(("fixture", "driver", "cpu", "iterations", "binary_sha256", "input_sha256",
-                  "output_sha256", "instructions_u", "branches_u"))
+    out.writerow(COLUMNS)
     for name, data, drivers in workloads(args.before, args.seed):
         expected = polygon.reference(data)
         for engine, driver in drivers.items():

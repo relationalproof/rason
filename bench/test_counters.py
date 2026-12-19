@@ -1,7 +1,10 @@
+import hashlib
+import io
 import unittest
 from unittest.mock import patch
 
-from counters import collect, counters
+import polygon
+from counters import COLUMNS, audit, collect, counters
 
 
 class CounterTest(unittest.TestCase):
@@ -23,3 +26,19 @@ class CounterTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "disagrees"):
             collect(("unused", "polygon"), b"{}", b"good", 0, 1)
         run.assert_not_called()
+
+    def test_archive_integrity(self):
+        data = polygon.PROBE
+        hashes = [hashlib.sha256(x).hexdigest() for x in (data, polygon.reference(data))]
+        header = ",".join(COLUMNS) + "\n"
+        row = ",".join(["sample", "rason", "5", "120", "a" * 64, *hashes, "123", "45"]) + "\n"
+        other = row.replace("rason", "indexed")
+        cases = [("sample", data, {"rason": ("exe", "a"), "indexed": ("exe", "b")})]
+        with patch("counters.workloads", return_value=cases):
+            audit(io.StringIO(header + row + other), 42)
+            for broken in ["", row, other + other, other.replace("120,", "12,", 1),
+                           other.replace("a" * 64, "b" * 64), other.replace("123,", "0,"),
+                           other.replace(hashes[0], "a" * 64), other.replace(hashes[1], "b" * 64),
+                           other + other.replace("indexed", "extra")]:
+                with self.subTest(broken=broken), self.assertRaises(ValueError):
+                    audit(io.StringIO(header + row + broken), 42)
