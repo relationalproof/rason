@@ -1,6 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Boundary ⦃this_target : ThisTarget⦄ where
-from Rattle.rason.crate.needs use number-fixed-boundary-returns-clause-first-goal
+from Rattle.rason.crate.needs use number-fixed-boundary-returns-clause-first-goal, number-fixed-exponent_marker-returns-goal
+from native.Bits use bit_or-add-bit_and, bit_and-two-pow
 from Rattle.core.specs.Numbers.Simd use unsigned
 from Rattle.core.specs.Numbers.Int use signed
 from RattleIntegers.Integer use negsuc, ltb_ℤ
@@ -32,3 +33,8 @@ number-fixed-boundary-returns-clause-first it =
     let lanes = same it.args.block (λ i h. it.ranges.block-lanes i (omega only (h, it.ranges.block-length))) in
     grind_qf only (lanes, it.ranges.block-length, it.splat.ensures.value, it.add-shifted.ensures.value,
         it.cast_signed.ensures.lanes, it.splat-2.ensures.value, it.simd_gt.ensures.value, it.first_set.ensures.first)
+
+-- Setting the ASCII case bit changes only bit five.
+pub number-fixed-exponent_marker-returns {𝓁} : number-fixed-exponent_marker-returns-goal {𝓁}
+number-fixed-exponent_marker-returns it =
+    grind_qf only (bit_or-add-bit_and it.args.byte 32, bit_and-two-pow 5 it.args.byte)

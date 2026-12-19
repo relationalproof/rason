@@ -127,6 +127,31 @@ fn direct_fixed_prefix_and_rounding_boundaries() {
 }
 
 #[test]
+fn direct_fixed_handles_both_signs_at_the_last_decimal_scale() {
+    use crate::number::fixed::prefix;
+    for text in ["0.0000000000000000001", "-0.0000000000000000001",
+                 "0.9999999999999999999", "-0.9999999999999999999",
+                 "0.5000000000000000000", "-0.5000000000000000000"] {
+        let expected = crate::Number::from_str(text).unwrap().as_f64().unwrap().to_bits();
+        let mut data = String::from(text);
+        for _ in 0..16 {
+            let (v, n) = prefix(data.as_bytes()).unwrap();
+            assert!(v.to_bits() == expected && n == text.len());
+            data.push(' ');
+        }
+        for suffix in ["e2", "E-1", "e+", "E"] {
+            let mut token = format!("{}{}", text, suffix);
+            for _ in 0..16 {
+                assert!(prefix(token.as_bytes()).is_none());
+                assert!(crate::direct::from_slice::<f64>(token.as_bytes()).is_ok()
+                    == (suffix == "e2" || suffix == "E-1"));
+                token.push(' ');
+            }
+        }
+    }
+}
+
+#[test]
 fn direct_fixed_coefficient_at_binary64_precision_limit() {
     // Casting the last coefficient before division would round it down
     // to 2^53 and incorrectly produce the middle result a second time.

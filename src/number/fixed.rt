@@ -10,6 +10,14 @@ ghost { from native.Bool use ltb };
 
 #[inline(always)]
 #[total]
+fn exponent_marker(byte: u8) -> bool
+    ensures { result ≡ (eqb byte 69 || eqb byte 101) }
+{
+    (byte | 32) == b'e'
+}
+
+#[inline(always)]
+#[total]
 fn read(bytes: &[u8], hint: usize) -> Option<(u64, usize, usize)>
     requires { hint ≤ length bytes.now }
     ensures sound {
@@ -64,7 +72,7 @@ fn read(bytes: &[u8], hint: usize) -> Option<(u64, usize, usize)>
         }
         if places == 0 { return None; }
     }
-    if i < hint && matches!(bytes[i], b'e' | b'E') { return None; }
+    if i < hint && exponent_marker(bytes[i]) { return None; }
     Some((value, places, i))
 }
 
@@ -199,7 +207,12 @@ pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
     // Skip speculative accumulation on long runs and scientific notation.
     let hint = if bytes.len() >= 32 {
         let n = boundary(u8x32::from_slice(bytes))?;
-        if n > 21 || (bytes[n] | 32) == b'e' { return None; }
+        // Only "-0." can precede 19 coefficient digits in a 22-byte
+        // fixed-point token. Keep longer magnitudes on the full parser.
+        if n > 21 && (n != 22 || bytes[0] != b'-' || bytes[1] != b'0' || bytes[2] != b'.') {
+            return None;
+        }
+        if exponent_marker(bytes[n]) { return None; }
         n
     } else { bytes.len() };
     let (value, places, n) = read(bytes, hint)?;
