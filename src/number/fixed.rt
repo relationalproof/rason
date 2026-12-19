@@ -120,13 +120,13 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                         let prefix = paired(bytes, start, value, 16)?;
                         last_digit(bytes, start + 16, prefix, 16)?
                     }
-                } else if width == 1 {
-                    last_digit(bytes, start, value, 0)?
                 } else {
-                    // Leave the final digit for the scalar step. All
-                    // two- through nine-place prefixes fit one group.
-                    let prefix = short(bytes, start, value, width - 1)?;
-                    last_digit(bytes, hint - 1, prefix, width - 1)?
+                    // Consume the first fractional digit before the
+                    // vector load so two to nine places share one path.
+                    let head = last_digit(bytes, start, value, 0)?;
+                    if width == 1 { head } else {
+                        short(bytes, start + 1, head, width - 1)?
+                    }
                 };
                 return Some((digits, width, hint));
             }
@@ -625,16 +625,16 @@ fn append_eight(bytes: &[u8], start: usize, value: u64, hint: usize) -> Option<u
 #[inline(always)]
 #[total]
 fn short(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
-    requires bound { (start + 8 ≤ length bytes.now) × (value < 1000) × (0 < width) × (width ≤ 8) }
+    requires bound { (start + 8 ≤ length bytes.now) × (value < 10000) × (0 < width) × (width ≤ 8) }
     requires prefix {
         let xs = take start bytes.now in
-        (specs.run Start xs ≡ Dot) × (specs.after_point 0 xs ≡ 1)
+        (specs.run Start xs ≡ Fraction) × (specs.after_point 0 xs ≡ 2)
         × (specs.coefficient 0 xs ≡ value)
     }
     ensures prefix {
         (n : ℕ) → result ≡ Some n →
         let xs = take (start + width) bytes.now in
-        (specs.run Start xs ≡ Fraction) × (specs.after_point 0 xs ≡ width + 1)
+        (specs.run Start xs ≡ Fraction) × (specs.after_point 0 xs ≡ width + 2)
         × (specs.coefficient 0 xs ≡ n)
     }
 {
@@ -678,6 +678,9 @@ fn last_digit(bytes: &[u8], start: usize, value: u64, places: usize) -> Option<u
         (specs.run Start xs ≡ cond (eqb places 0) Dot Fraction)
         × (specs.after_point 0 xs ≡ places + 1)
         × (specs.coefficient 0 xs ≡ value)
+    }
+    ensures small {
+        (n : ℕ) → result ≡ Some n → value < 1000 → n < 10000
     }
     ensures prefix {
         (n : ℕ) → result ≡ Some n →
