@@ -10,12 +10,16 @@ from statistics import median
 
 from documents import inputs
 from github import layouts
+from peers import cases as peer_cases, dom, typed
 from run import arrays, trees
 
 
 def fixtures(settings):
     seed = settings["seed"]
     mode = settings["only"]
+    if mode == "peers":
+        for label, data, _ in peer_cases(seed):
+            yield label, data
     if mode == "github":
         for ownership in ("owned", "borrowed"):
             for name, data in layouts(seed):
@@ -42,6 +46,15 @@ def audit(report):
         if len(data) != case["input_bytes"] or hashlib.sha256(data).hexdigest() != case["sha256"]:
             raise ValueError(f"{name} input does not match this checkout")
         expected = {"rason", "serde", "go"}
+        if settings["only"] == "peers":
+            kind, layout = name.split("/", 1)
+            group = dom(layout) if kind == "dom" else typed(kind)
+            expected = set(group)
+            rounds = settings["cycles"] * len(group)
+            if name.endswith("-canada") and case["serde_default_differences"] < 0:
+                raise ValueError(f"{name} invalid mismatch count")
+        else:
+            rounds = settings["rounds"]
         if settings["only"] == "github":
             if name.startswith("borrowed/"):
                 expected.remove("go")
@@ -60,7 +73,7 @@ def audit(report):
         times = {}
         for engine, row in case["measurements"].items():
             samples = row["ns"]
-            if len(samples) != settings["rounds"] or min(samples) <= 0 or row["iterations"] <= 0:
+            if len(samples) != rounds or min(samples) <= 0 or row["iterations"] <= 0:
                 raise ValueError(f"{name}/{engine} invalid samples")
             times[engine] = [sample / row["iterations"] for sample in samples]
             ns = median(times[engine])
@@ -91,8 +104,10 @@ def comparison(case, engine, reference):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reports", nargs="+", type=Path)
-    parser.add_argument("--engine", choices=("rason", "document", "control"), default="rason")
-    parser.add_argument("--reference", choices=("serde", "go", "before", "control", "rason"), default="serde")
+    parser.add_argument("--engine", default="rason")
+    parser.add_argument("--reference", default="serde")
+    parser.add_argument("--group", help="Only compare cases with this prefix, e.g. dom or owned")
+    parser.add_argument("--throughput", action="store_true", help="Show every driver in MB/s")
     args = parser.parse_args()
     reports = [json.loads(path.read_text()) for path in args.reports]
     for report in reports:
@@ -100,14 +115,31 @@ def main():
     cases = reports[0]["cases"]
     if any(item["cases"].keys() != cases.keys() for item in reports):
         parser.error("choose reports with the same cases")
+    names = [n for n in cases if not args.group or n.startswith(args.group + "/")]
+    if not names:
+        parser.error("no cases match the requested group")
+    if args.throughput:
+        for report in reports:
+            print(f"Input MB/s, seed {report['settings']['seed']}")
+            order = []
+            for name in names:
+                rows = report["cases"][name]["measurements"]
+                if set(order) != set(rows):
+                    order = list(cases[name]["measurements"])
+                    if set(order) != set(rows):
+                        order = list(rows)
+                    print("case".ljust(25), *(f"{d:>10}" for d in order))
+                print(f"{name:25}", *(f"{rows[d]['MB_s']:10.1f}" for d in order))
+        return
     for report in reports:
-        for row in report["cases"].values():
+        for name in names:
+            row = report["cases"][name]
             if not {args.engine, args.reference} <= row["measurements"].keys():
                 parser.error("the requested pair must be available for every case")
     print(f"Throughput of {args.engine} relative to {args.reference}")
     labels = [f"seed {item['settings']['seed']}" for item in reports]
     print(f"{'case':22}", *(f"{label:>10}" for label in labels), "    pair min     median        max   ≥10x")
-    for name in cases:
+    for name in names:
         rows = [comparison(item["cases"][name], args.engine, args.reference) for item in reports]
         ratios = [f"{ratio:9.2f}x" for ratio, _ in rows]
         pairs = [p for _, samples in rows for p in samples]
