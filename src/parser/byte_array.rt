@@ -2,16 +2,28 @@
 //! Reject fractions, exponents, signs and out-of-range numbers.
 use super::Parser;
 use crate::Error;
+use std::simd::prelude::{SimdPartialOrd, u8x32};
 
 pub fn from_slice(input: &[u8]) -> Result<Vec<u8>, Error> {
+    decode(input, true)
+}
+
+/// Reference path for differential testing and performance comparisons.
+pub fn from_slice_scalar(input: &[u8]) -> Result<Vec<u8>, Error> {
+    decode(input, false)
+}
+
+#[inline(always)]
+fn decode(input: &[u8], blocks: bool) -> Result<Vec<u8>, Error> {
     let mut p = Parser { input, pos: 0 };
     p.space();
     if !p.eat(b'[') { return Err(Error::Syntax(p.pos)); }
     p.space();
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(input.len() / 2);
     if !p.eat(b']') {
         loop {
             p.space();
+            if blocks { p.digit_runs(&mut out); }
             out.push(p.byte()?);
             p.space();
             if p.eat(b']') { break; }
@@ -23,6 +35,25 @@ pub fn from_slice(input: &[u8]) -> Result<Vec<u8>, Error> {
 }
 
 impl<'a> Parser<'a> {
+    /// Consume only complete groups of 32 digit-comma pairs. The scalar
+    /// parser must still read a value after the final comma.
+    #[inline(always)]
+    fn digit_runs(&mut self, out: &mut Vec<u8>) {
+        while self.pos < self.input.len() {
+            if self.input.len() - self.pos < 64 { break; }
+            let a = u8x32::from_slice(&self.input[self.pos..]);
+            let b = u8x32::from_slice(&self.input[self.pos + 32..]);
+            let (digits, commas) = a.deinterleave(b);
+            let values = digits - u8x32::splat(b'0');
+            if commas != u8x32::splat(b',') || values.simd_gt(u8x32::splat(9)).any() {
+                break;
+            }
+            out.extend_from_bytes(&values.to_array());
+            self.pos += 64;
+        }
+        self.space();
+    }
+
     fn byte(&mut self) -> Result<u8, Error> {
         if self.eat(b'0') { return Ok(0); }
         let start = self.pos;

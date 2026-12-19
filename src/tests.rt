@@ -142,3 +142,25 @@ fn byte_array_grammar() {
         assert!(from_slice(bad.as_bytes()).is_err());
     }
 }
+
+#[test]
+fn byte_blocks_match_scalar_and_check_the_tail() {
+    use crate::byte_array::{from_slice, from_slice_scalar};
+    let mut text = String::from("[");
+    for _ in 0..96 {
+        text.push_str("7,");
+    }
+    let missing = format!("{}]", text);
+    assert!(from_slice(missing.as_bytes()).is_err());
+    text.push_str(" 255, 0]");
+    let plain = from_slice_scalar(text.as_bytes()).unwrap();
+    assert!(plain.len() == 98);
+    assert!(from_slice(text.as_bytes()).unwrap() == plain);
+    for i in 1..=64 {
+        let mut bad = text.as_bytes().to_vec();
+        if i < bad.len() {
+            bad[i] = b'/';
+            assert!(from_slice(&bad).is_err());
+        }
+    }
+}
