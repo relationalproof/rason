@@ -1,0 +1,94 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Four ⦃this_target : ThisTarget⦄ where
+from Rattle.rason.crate.proofs.Digits use run_append, coefficient_append, point_append
+from Rattle.rason.crate.needs use number-fixed-append_four-returns-clause-prefix-goal,
+    number-fixed-four-returns-clause-sound-goal, number-fixed-four-returns-then-any-clause-complete-goal
+from Rattle.rason.specs use coefficient, after_point, digit, run
+from Rattle.rason.types use Start, Dot, Fraction
+from Rattle.core.specs.Numbers.Simd use unsigned, any
+from native.List use get_or, length, replicate, take, drop, take-add, take-take
+from native.Bool use eqb, ltb
+from std.List use foldl, map, zip_with
+from RattleGenerated.Prelude use
+    List, [], cond, false, true, ℕ, ◌∷◌, ◌<◌, ◌+◌, ◌*◌, ◌≡◌
+
+-- The last four bytes may belong to a later token. Only the leading
+-- bytes affect the mask, decimal value or automaton state.
+abbrev decoded : List ℕ → List ℕ
+decoded xs = zip_with (unsigned 8).sub xs (replicate 8 48)
+
+abbrev weighted : List ℕ → ℕ
+weighted ds =
+    let lane = unsigned 16 in
+    let wide = map (λ x. lane.from_number ((unsigned 8).to_number x)) ds in
+    foldl lane.add 0 (zip_with lane.mul wide [ 1000, 100, 10, 1, 0, 0, 0, 0 ])
+
+correct : (xs : List ℕ) → length xs ≡ 8 →
+    ((i : ℕ) → i < 8 → get_or xs i 0 < 256) →
+    any (zip_with ltb [ 9, 9, 9, 9, 255, 255, 255, 255 ] (decoded xs)) ≡ false →
+    let n = weighted (decoded xs) in
+    (n < 10000) × ((p : ℕ) → run (cond (eqb p 0) Dot Fraction) (take 4 xs) ≡ Fraction)
+    × ((p : ℕ) → after_point (p + 1) (take 4 xs) ≡ p + 5)
+    × ((v : ℕ) → coefficient v (take 4 xs) ≡ v * 10000 + n)
+unfolding zip_with map foldl replicate
+correct [ a, b, c, d, e, f, g, h ] _ byte ok =
+    let bounds : (a < 256) × (b < 256) × (c < 256) × (d < 256) =
+        (byte 0 (omega only), byte 1 (omega only), byte 2 (omega only), byte 3 (omega only)) in
+    (grind_qf only (bounds, ok), λ p. grind_qf only (bounds, ok), λ p. grind_qf only (bounds, ok),
+        λ v. grind_qf only (bounds, ok))
+correct [] bad _ _ = absurd (omega only bad)
+correct [ _ ] bad _ _ = absurd (omega only bad)
+correct [ _, _ ] bad _ _ = absurd (omega only bad)
+correct [ _, _, _ ] bad _ _ = absurd (omega only bad)
+correct [ _, _, _, _ ] bad _ _ = absurd (omega only bad)
+correct [ _, _, _, _, _ ] bad _ _ = absurd (omega only bad)
+correct [ _, _, _, _, _, _ ] bad _ _ = absurd (omega only bad)
+correct [ _, _, _, _, _, _, _ ] bad _ _ = absurd (omega only bad)
+correct (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) bad _ _ = absurd (omega only bad)
+
+pub number-fixed-four-returns-clause-sound {𝓁} : number-fixed-four-returns-clause-sound-goal {𝓁}
+number-fixed-four-returns-clause-sound it n found =
+    let xs = it.args.block in
+    let digits : it.sub-digits.result ≡ decoded xs =
+        grind_qf only (it.splat.ensures.value, it.sub-digits.ensures.value) in
+    let ok : any (zip_with ltb [ 9, 9, 9, 9, 255, 255, 255, 255 ] (decoded xs)) ≡ false =
+        grind_qf only (digits, it.from_array-limits.ensures.value, it.simd_gt.ensures.value,
+            it.any.ensures.value, it.if-any.is) in
+    let value : n ≡ weighted (decoded xs) =
+        grind_qf only (digits, found, it.from_array-weights.ensures.value, it.cast.ensures.value,
+            it.mul.ensures.value, it.reduce_sum.ensures.value) in
+    rw value (correct xs it.ranges.block-length it.ranges.block-lanes ok)
+
+pub number-fixed-append_four-returns-clause-prefix {𝓁} : number-fixed-append_four-returns-clause-prefix-goal {𝓁}
+number-fixed-append_four-returns-clause-prefix it n found =
+    let xs = it.args.bytes.now in
+    let i = it.args.start in
+    let before = take i xs in
+    let block = take 4 (drop i xs) in
+    let got = it.four-digits.ensures.sound _ it.in_ok-digits.is in
+    grind_qf only (found, it.requires.prefix, it.from_slice.ensures.value, it.index.ensures.value,
+        take-add i 4 xs, take-take 4 8 (drop i xs), run_append Start before block, point_append 0 before block,
+        coefficient_append 0 before block, got.1 it.args.places, got.2 it.args.places, got.3 it.args.value)
+
+complete : (xs : List ℕ) → length xs ≡ 8 →
+    ((i : ℕ) → i < 4 → digit (get_or xs i 0) ≡ true) →
+    any (zip_with ltb [ 9, 9, 9, 9, 255, 255, 255, 255 ] (decoded xs)) ≡ false
+unfolding zip_with replicate
+complete [ a, b, c, d, e, f, g, h ] _ good =
+    grind_qf only (good 0 (omega only), good 1 (omega only), good 2 (omega only), good 3 (omega only))
+complete [] bad _ = absurd (omega only bad)
+complete [ _ ] bad _ = absurd (omega only bad)
+complete [ _, _ ] bad _ = absurd (omega only bad)
+complete [ _, _, _ ] bad _ = absurd (omega only bad)
+complete [ _, _, _, _ ] bad _ = absurd (omega only bad)
+complete [ _, _, _, _, _ ] bad _ = absurd (omega only bad)
+complete [ _, _, _, _, _, _ ] bad _ = absurd (omega only bad)
+complete [ _, _, _, _, _, _, _ ] bad _ = absurd (omega only bad)
+complete (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) bad _ = absurd (omega only bad)
+
+pub number-fixed-four-returns-then-any-clause-complete {𝓁} :
+    number-fixed-four-returns-then-any-clause-complete-goal {𝓁}
+number-fixed-four-returns-then-any-clause-complete it good _ =
+    let none = complete it.args.block it.ranges.block-length good in
+    grind_qf only (none, it.splat.ensures.value, it.sub-digits.ensures.value,
+        it.from_array-limits.ensures.value, it.simd_gt.ensures.value, it.any.ensures.value, it.if-any.is)

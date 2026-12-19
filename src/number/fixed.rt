@@ -1,6 +1,6 @@
 //! Short fixed-point numbers for direct binary64 decoding.
 use super::{State, step};
-use std::simd::prelude::{u8x8, u8x32, u32x8, SimdPartialOrd, SimdUint};
+use std::simd::prelude::{u8x8, u8x32, u16x8, u32x8, SimdPartialOrd, SimdUint};
 use State::{Integer, Minus, Invalid};
 ghost { from Rattle.rason.types use Start, Dot, Fraction };
 ghost { from native.List use get_or };
@@ -40,6 +40,11 @@ fn read(bytes: &[u8], hint: usize) -> Option<(u64, usize, usize)>
             value = next;
             i += 8;
             places = 8;
+        }
+        if let Some(next) = append_four(bytes, i, value, hint, places) {
+            value = next;
+            i += 4;
+            places += 4;
         }
         while i < bytes.len() {
             let digit = bytes[i];
@@ -220,9 +225,86 @@ fn eight(block: u8x8) -> Option<u64>
     Some((digits.cast::<u32>() * weights).reduce_sum() as u64)
 }
 
+// Take up to one more block after the optional eight-digit reduction.
+// The hint limits consumption. The actual slice bounds the wider load.
+#[inline(always)]
+#[total]
+fn append_four(bytes: &[u8], start: usize, value: u64, hint: usize, places: usize) -> Option<u64>
+    requires bound { (start ≤ length bytes.now) × (hint ≤ length bytes.now) }
+    requires prefix {
+        let xs = take start bytes.now in
+        (specs.run Start xs ≡ cond (eqb places 0) Dot Fraction)
+        × (specs.after_point 0 xs ≡ places + 1)
+        × (specs.coefficient 0 xs ≡ value)
+    }
+    ensures bound { (n : ℕ) → result ≡ Some n → start + 4 ≤ length bytes.now }
+    ensures prefix {
+        (n : ℕ) → result ≡ Some n →
+        let xs = take (start + 4) bytes.now in
+        (specs.run Start xs ≡ Fraction) × (specs.after_point 0 xs ≡ places + 5)
+        × (specs.coefficient 0 xs ≡ n)
+    }
+{
+    if start + 4 > hint || start + 8 > bytes.len() || value >= 1_000_000_000_000_000 { return None; }
+    let digits = four(u8x8::from_slice(&bytes[start..]))?;
+    Some(value * 10_000 + digits)
+}
+
+#[inline(always)]
+#[total]
+fn four(block: u8x8) -> Option<u64>
+    ensures complete {
+        ((i : ℕ) → i < 4 → specs.digit (get_or block i 0) ≡ true) → result ≢ None
+    }
+    ensures sound {
+        (n : ℕ) → result ≡ Some n →
+        (n < 10000)
+        × ((p : ℕ) → specs.run (cond (eqb p 0) Dot Fraction) (take 4 block) ≡ Fraction)
+        × ((p : ℕ) → specs.after_point (p + 1) (take 4 block) ≡ p + 5)
+        × ((v : ℕ) → specs.coefficient v (take 4 block) ≡ v * 10000 + n)
+    }
+{
+    let digits = block - u8x8::splat(b'0');
+    // u8x4 scalarizes on x86-64. The extra lanes pass every byte and
+    // contribute zero, even if the load crosses a token boundary.
+    let limits = u8x8::from_array([9, 9, 9, 9, 255, 255, 255, 255]);
+    if digits.simd_gt(limits).any() { return None; }
+    let weights = u16x8::from_array([1000, 100, 10, 1, 0, 0, 0, 0]);
+    Some((digits.cast::<u16>() * weights).reduce_sum() as u64)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{eight, u8x8};
+    use super::{eight, four, u8x8};
+
+    #[test]
+    fn four_decodes_every_decimal_block() {
+        for n in 0..10000u64 {
+            let bytes = [
+                b'0' + (n / 1000) as u8,
+                b'0' + (n / 100 % 10) as u8,
+                b'0' + (n / 10 % 10) as u8,
+                b'0' + (n % 10) as u8, 0, 47, 58, 255,
+            ];
+            assert!(four(u8x8::from_array(bytes)) == Some(n));
+        }
+    }
+
+    #[test]
+    fn four_checks_only_the_first_four_lanes() {
+        for i in 0..8 {
+            for b in 0..256u32 {
+                let mut block = *b"01234567";
+                block[i] = b as u8;
+                let result = four(u8x8::from_array(block));
+                if i < 4 {
+                    assert!(result.is_some() == (b >= 48 && b <= 57));
+                } else {
+                    assert!(result == Some(123));
+                }
+            }
+        }
+    }
 
     #[test]
     fn eight_checks_all_positions_and_byte_values() {
