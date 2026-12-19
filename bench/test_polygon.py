@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import polygon
-from check_floats import fixed_pair
+from check_floats import fixed_pair, precision_reference
 from peers import coordinate_drivers, dom
 from report import audit
 from run import measure
@@ -23,6 +23,12 @@ class PolygonTest(unittest.TestCase):
             self.assertEqual(expected, struct.pack("<QQ", bits, bits | (1 << 63)))
             self.assertEqual(polygon.reference(polygon.PROBE.replace(b"[-0.0,0.1]", text.encode()))[:16],
                              expected)
+
+    def test_precision_reference_keeps_sign_and_midpoint_neighbors(self):
+        data = (b'{"features":[{"geometry":{"coordinates":['
+                b'[[0.0,-0.0]],[[0.50000000000000005551,-0.50000000000000005552]]]}}]}')
+        self.assertEqual(precision_reference(data), struct.pack(
+            "<4Q", 0, 1 << 63, 0x3fe0000000000000, 0xbfe0000000000001))
 
     def test_first_feature_order_and_sign(self):
         expected = struct.pack("<6d", -0.0, 0.1, 1e-10, 5e-324, 1, 2)

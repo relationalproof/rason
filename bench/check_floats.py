@@ -9,6 +9,7 @@ import subprocess
 import polygon
 from peers import coordinate_drivers
 from run import RASON, invoke
+from scans import precision_inputs
 
 
 def neighbors(field, fraction):
@@ -58,11 +59,9 @@ def fixed_positions():
             yield fixed_pair(n, places)
 
 
-def fixed_pair(n, places):
+def fixed_bits(n, places):
     # All nonzero ratios generated here are in the normal binary64 range.
     den = 10 ** places
-    digits = str(n).zfill(places + 1)
-    text = digits[:-places] + "." + digits[-places:] if places else digits
     bits = 0
     if n:
         exponent = n.bit_length() - den.bit_length()
@@ -72,6 +71,13 @@ def fixed_pair(n, places):
         sig, rem = divmod(n << max(0, 52 - exponent), divisor)
         sig += 2 * rem > divisor or (2 * rem == divisor and sig & 1)
         bits = ((exponent + 1022) << 52) + sig
+    return bits
+
+
+def fixed_pair(n, places):
+    digits = str(n).zfill(places + 1)
+    text = digits[:-places] + "." + digits[-places:] if places else digits
+    bits = fixed_bits(n, places)
     return f"[{text},-{text}]", struct.pack("<QQ", bits, bits | (1 << 63))
 
 
@@ -87,6 +93,33 @@ def midpoint_pairs(rng, places):
         yield fixed_pair(below + 1, places)
 
 
+def precision_reference(data):
+    # Keep the spelling, including negative zero, until the integer oracle
+    # has rounded the magnitude. These fixtures contain only fixed decimals.
+    def encode(text):
+        whole, fraction = text.removeprefix("-").split(".")
+        bits = fixed_bits(int(whole + fraction), len(fraction))
+        return struct.pack("<Q", bits | (int(text.startswith("-")) << 63))
+
+    doc = json.loads(data, parse_float=encode)
+    rings = doc["features"][0]["geometry"]["coordinates"]
+    return b"".join(x for ring in rings for point in ring for x in point)
+
+
+def check_precision():
+    for seed in (42, 8259):
+        count = 0
+        for label, data in precision_inputs(seed):
+            expected = precision_reference(data)
+            if polygon.reference(data) != expected:
+                raise ValueError(f"reference rounding mismatch for {label} at seed {seed}")
+            for mode in ("coordinates", "polygon"):
+                if invoke((RASON, mode), data) != expected:
+                    raise ValueError(f"{mode} rounding mismatch for {label} at seed {seed}")
+            count += len(expected) // 8
+        print(f"Both readers and the timing reference matched {count:,} components at seed {seed}.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--peers", action="store_true", help="check typed drivers on generated polygons")
@@ -95,6 +128,7 @@ def main():
     check_positions(positions(), "signed quarter, halfway and three-quarter values")
     check_positions(fixed_positions(), "signed fixed-point values")
     if args.stress:
+        check_precision()
         rng = random.Random(0xF64)
         for places in range(30):
             check_positions(midpoint_pairs(rng, places), f"values near midpoints at scale {places}")
