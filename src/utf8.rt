@@ -1,8 +1,11 @@
 //! Validate long string runs in 32-byte blocks.
-use std::simd::prelude::{SimdPartialEq, SimdPartialOrd, u8x32};
+use std::simd::prelude::{SimdPartialEq, SimdPartialOrd, i8x32, u8x32};
 ghost { from Rattle.rason.specs.Utf8 use actual, expected, bad };
 ghost { from Rattle.core.specs.Numbers.Simd use any };
 ghost { from std.List use zip_with };
+ghost { from Rattle.core.specs.Text.Utf8 use IsUtf8 };
+
+const RADIX: u64 = 1u64 << 32;
 
 #[inline(always)]
 #[total]
@@ -11,10 +14,13 @@ fn masks(block: u8x32) -> (u64, u64)
     ensures found { result.1 ≡ actual block }
     ensures bounded { result.0 < 14 * (2 ^ 32) }
 {
-    let lead = block.simd_ge(u8x32::splat(0xc0));
-    let three = block.simd_ge(u8x32::splat(0xe0));
-    let four = block.simd_ge(u8x32::splat(0xf0));
-    let inside = block.simd_ge(u8x32::splat(0x80)) & block.simd_lt(u8x32::splat(0xc0));
+    let lead = block.simd_gt(u8x32::splat(0xbf));
+    let three = block.simd_gt(u8x32::splat(0xdf));
+    let four = block.simd_gt(u8x32::splat(0xef));
+    // Exactly 0x80..0xbf interpreted as signed bytes.
+    let inside = block.cast_signed().simd_lt(i8x32::splat(-64));
+    // Shift the lead masks by one, two and three lanes. At the first
+    // invalid lane the low bit must disagree before any overlap can matter.
     let want = 2 * lead.to_bitmask() + 4 * three.to_bitmask() + 8 * four.to_bitmask();
     (want, inside.to_bitmask())
 }
@@ -28,13 +34,11 @@ fn allowed(block: u8x32, next: u8x32) -> bool
     let invalid = (block.simd_ge(u8x32::splat(0xc0)) & block.simd_lt(u8x32::splat(0xc2)))
         | block.simd_gt(u8x32::splat(0xf4))
         | (block.simd_eq(u8x32::splat(0xe0)) & next.simd_lt(u8x32::splat(0xa0)))
-        | (block.simd_eq(u8x32::splat(0xed)) & next.simd_ge(u8x32::splat(0xa0)))
+        | (block.simd_eq(u8x32::splat(0xed)) & !next.simd_lt(u8x32::splat(0xa0)))
         | (block.simd_eq(u8x32::splat(0xf0)) & next.simd_lt(u8x32::splat(0x90)))
-        | (block.simd_eq(u8x32::splat(0xf4)) & next.simd_ge(u8x32::splat(0x90)));
+        | (block.simd_eq(u8x32::splat(0xf4)) & !next.simd_lt(u8x32::splat(0x90)));
     !invalid.any()
 }
-
-ghost { from Rattle.core.specs.Text.Utf8 use IsUtf8 };
 
 // Return a boundary such that validating the remaining suffix suffices.
 // A failed probe returns zero and leaves the whole run to the standard library.
@@ -51,8 +55,9 @@ fn bulk(bytes: &[u8]) -> usize
         if !allowed(block, next) { return 0; }
         let (want, have) = masks(block);
         let required = want + carry;
-        if required % 4294967296 != have { return 0; }
-        carry = required / 4294967296;
+        if required % RADIX != have { return 0; }
+        // High bits request 0, 1, 2 or 3 continuations in the next block.
+        carry = required / RADIX;
         i += 32;
     }
     // Finish a code point that straddles the last vector and the scalar tail.
@@ -76,8 +81,12 @@ pub(crate) fn read(bytes: &[u8]) -> Option<&str>
     if bytes.len() >= 64 {
         let used = bulk(bytes);
         if used != 0 && std::str::from_utf8(&bytes[used..]).is_ok() {
+            // The suffix check and bulk's contract establish UTF-8 for the full run.
             return Some(unsafe { std::str::from_utf8_unchecked(bytes) });
         }
     }
     std::str::from_utf8(bytes).ok()
 }
+
+#[cfg(test)]
+mod tests;

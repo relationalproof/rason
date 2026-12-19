@@ -1,0 +1,52 @@
+use super::{bulk, read};
+
+fn compare(bytes: &[u8]) {
+    let reference = std::str::from_utf8(bytes).ok();
+    assert!(read(bytes) == reference);
+    if bytes.len() >= 64 && reference.is_some() {
+        // A fallback that always returns zero would pass the equality check.
+        let used = bulk(bytes);
+        assert!(used >= 32 && used <= bytes.len());
+        assert!(bytes.len() - used <= 32);
+    }
+}
+
+#[test]
+fn across_every_lane_and_tail() {
+    let mut text = String::new();
+    for _ in 0..20 { text.push_str("aé水🚀"); }
+    let mut bytes = text.as_bytes().to_vec();
+    for end in 0..=bytes.len() {
+        if end <= bytes.len() { compare(&bytes[..end]); }
+    }
+    for i in 32..96 {
+        if i < bytes.len() {
+            let old = bytes[i];
+            for b in 0u16..256 {
+                if i < bytes.len() { bytes[i] = b as u8; }
+                compare(&bytes);
+            }
+            if i < bytes.len() { bytes[i] = old; }
+        }
+    }
+}
+
+#[test]
+fn restricted_pairs_and_block_carry() {
+    // Exhaust all possible high leads and second bytes at lane 31.
+    // Include the transition from the final vector into the scalar tail.
+    for start in [31usize, 63] {
+        for lead in 0xc0u16..256 {
+            for second in 0u16..256 {
+                let mut bytes = [b'a'; 80];
+                if start < 77 {
+                    bytes[start] = lead as u8;
+                    bytes[start + 1] = second as u8;
+                    if lead >= 0xe0 { bytes[start + 2] = 0x80; }
+                    if lead >= 0xf0 { bytes[start + 3] = 0x80; }
+                    compare(&bytes);
+                }
+            }
+        }
+    }
+}

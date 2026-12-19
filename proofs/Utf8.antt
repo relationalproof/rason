@@ -14,44 +14,53 @@ from Rattle.rason.crate.needs use
     utf8-masks-returns-clause-demand-goal, utf8-masks-returns-clause-found-goal, utf8-allowed-returns-goal
 from Rattle.rason.specs.Utf8 use continuation, bad
 from Rattle.core.specs.Numbers.Simd use either, both
-from native.List use length, replicate
+from native.List use length, replicate, get_or
+from RattleIntegers.Integer use negsuc, ltb_ℤ
+from Rattle.core.specs.Numbers.Int use signed
+from Prim.Native.Nat use suc
+from std.Bool use not
 from native.Bool use eqb, leb, ltb
 from std.List use map, zip_with
 from RattleGenerated.Prelude use Bool, List, [], refl, ℕ, ◌∷◌, ◌≡◌
 
 threshold : (xs : List ℕ) (n : ℕ) →
-    zip_with leb (replicate (length xs) n) xs ≡ map (leb n) xs
+    zip_with ltb (replicate (length xs) n) xs ≡ map (leb (suc n)) xs
 unfolding zip_with map replicate
 threshold [] _ = refl
-threshold (x ∷ xs) n = λ j. leb n x ∷ threshold xs n j
+threshold (x ∷ xs) n =
+    let first : ltb n x ≡ leb (suc n) x = grind_qf in
+    λ j. first j ∷ threshold xs n j
 
-inside : (xs : List ℕ) →
-    zip_with both (zip_with leb (replicate (length xs) 128) xs)
-        (zip_with ltb xs (replicate (length xs) 192)) ≡ map continuation xs
+inside : (xs : List ℕ) → ((i : ℕ) → i < length xs → get_or xs i 0 < 256) →
+    zip_with ltb_ℤ (map (signed 8) xs) (replicate (length xs) (negsuc 63)) ≡ map continuation xs
 unfolding zip_with map replicate
-inside [] = refl
-inside (x ∷ xs) = λ j. continuation x ∷ inside xs j
+inside [] _ = refl
+inside (x ∷ xs) bounds =
+    let small : x < 256 = bounds 0 omega in
+    let head : ltb_ℤ (signed 8 x) (negsuc 63) ≡ continuation x = grind_qf only small in
+    let tail = inside xs (λ i h. bounds (suc i) (omega only h)) in
+    λ j. head j ∷ tail j
 
 pub utf8-masks-returns-clause-demand {𝓁} : utf8-masks-returns-clause-demand-goal {𝓁}
 utf8-masks-returns-clause-demand known =
     let xs = known.args.block in
-    grind_qf only (threshold xs 192, threshold xs 224, threshold xs 240, known.ranges.block-length,
+    grind_qf only (threshold xs 191, threshold xs 223, threshold xs 239, known.ranges.block-length,
         known.splat.ensures.value, known.splat-2.ensures.value, known.splat-3.ensures.value,
-        known.simd_ge-lead.ensures.value, known.simd_ge-three.ensures.value, known.simd_ge-four.ensures.value,
+        known.simd_gt-lead.ensures.value, known.simd_gt-three.ensures.value, known.simd_gt-four.ensures.value,
         known.to_bitmask.ensures.bits, known.to_bitmask-2.ensures.bits, known.to_bitmask-3.ensures.bits, known.want.is)
 
 pub utf8-masks-returns-clause-found {𝓁} : utf8-masks-returns-clause-found-goal {𝓁}
 utf8-masks-returns-clause-found known =
-    grind_qf only (inside known.args.block, known.ranges.block-length,
-        known.splat-4.ensures.value, known.splat-5.ensures.value,
-        known.simd_ge.ensures.value, known.simd_lt.ensures.value,
-        known.bitand-inside.ensures.value, known.to_bitmask-4.ensures.bits)
+    let xs = known.args.block in
+    let same = inside xs (λ i h. known.ranges.block-lanes i (omega only (h, known.ranges.block-length))) in
+    grind_qf only (same, known.ranges.block-length, known.splat-4.ensures.value,
+        known.cast_signed.ensures.lanes, known.simd_lt-inside.ensures.value, known.to_bitmask-4.ensures.bits)
 
 abbrev flags : List ℕ → List ℕ → ℕ → List Bool
 flags xs ys n =
     let equal = λ (v : ℕ). zip_with eqb xs (replicate n v) in
     let below = λ (v : ℕ). zip_with ltb ys (replicate n v) in
-    let above = λ (v : ℕ). zip_with leb (replicate n v) ys in
+    let above = λ (v : ℕ). map not (below v) in
     let low = zip_with both (zip_with leb (replicate n 192) xs) (zip_with ltb xs (replicate n 194)) in
     let leads = zip_with either low (zip_with ltb (replicate n 244) xs) in
     let e0 = zip_with either leads (zip_with both (equal 224) (below 160)) in
@@ -60,12 +69,14 @@ flags xs ys n =
     zip_with either f0 (zip_with both (equal 244) (above 144))
 
 same : (xs ys : List ℕ) → length xs ≡ length ys → flags xs ys (length xs) ≡ zip_with bad xs ys
-unfolding zip_with replicate
+unfolding zip_with replicate map
 same [] _ _ = refl
 same (_ ∷ xs) [] h = absurd (omega only h)
 same (x ∷ xs) (y ∷ ys) h =
     let rest = same xs ys (omega only h) in
-    λ j. bad x y ∷ rest j
+    let h1 : not (ltb y 160) ≡ leb 160 y = grind_qf in
+    let h2 : not (ltb y 144) ≡ leb 144 y = grind_qf in
+    grind_qf only (h1, h2, rest)
 
 pub utf8-allowed-returns {𝓁} : utf8-allowed-returns-goal {𝓁}
 utf8-allowed-returns known ok =
