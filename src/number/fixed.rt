@@ -690,6 +690,38 @@ mod tests {
     use super::{boundary, eight, tail, u8x8, u8x32, whole};
 
     #[test]
+    fn compact_fraction_matches_scalar_for_every_width_lane_and_byte() {
+        for (head, whole) in [("0.", 0u64), ("-9.", 9), ("12.", 12), ("-999.", 999)] {
+            let start = head.len();
+            assert!(start <= 5);
+            for width in 1..17 {
+                let end = start + width;
+                for lane in 0..16 {
+                    for byte in 0..256u32 {
+                        let mut input = [b'9'; 32];
+                        for j in 0..start { input[j] = head.as_bytes()[j]; }
+                        input[start + lane] = byte as u8;
+                        let actual = super::read(&input, end, false);
+                        if lane < width && (byte < 48 || byte > 57) {
+                            if let Some((_, _, used)) = actual {
+                                assert!(used <= start + lane);
+                            }
+                        } else {
+                            let mut expected = whole;
+                            for j in start..end {
+                                let digit = input[j].checked_sub(b'0').unwrap();
+                                expected = expected.checked_mul(10).unwrap().checked_add(digit as u64).unwrap();
+                            }
+                            let (value, places, used) = actual.unwrap();
+                            assert!(value == expected && places == width && used == end);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn rounding_windows_exclude_only_interior_midpoints() {
         // Every residue of both spacings. Integer division produces the
         // neighboring rounding bins just inside the open interval.
