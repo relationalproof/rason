@@ -1,6 +1,6 @@
 //! Fixed-point numbers for direct binary64 decoding.
 use super::{State, step};
-use std::simd::prelude::{i8x8, i8x32, mask8x8, u8x8, u8x32, u32x2, u32x4, u32x8, SimdPartialOrd, SimdUint};
+use std::simd::prelude::{i8x8, i8x32, mask8x8, u8x8, u8x32, u32x4, u32x8, SimdPartialOrd, SimdUint};
 use State::{Integer, Minus, Invalid, Fraction};
 ghost { from Rattle.rason.types use Start, Dot, Fraction, Integer };
 ghost { from native.List use get_or };
@@ -764,10 +764,10 @@ fn sum8(products: u32x8) -> u32
     let [a, b, c, d, e, f, g, h] = products.to_array();
     let halves = u32x4::from_array([a, b, c, d]) + u32x4::from_array([e, f, g, h]);
     let [i, j, k, l] = halves.to_array();
-    let pairs = u32x2::from_array([i, j]) + u32x2::from_array([k, l]);
-    let [x, y] = pairs.to_array();
-    let total = pairs + u32x2::from_array([y, x]);
-    let [sum, _] = total.to_array();
+    let pairs = halves + u32x4::from_array([k, l, i, j]);
+    let [x, y, _, _] = pairs.to_array();
+    let total = pairs + u32x4::from_array([y, x, y, x]);
+    let [sum, _, _, _] = total.to_array();
     sum
 }
 

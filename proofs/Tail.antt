@@ -147,10 +147,10 @@ number-fixed-sum8-returns it =
     grind_qf only (input, it.from_array.ensures.value, it.from_array-2.ensures.value,
         it.add-halves.ensures.value, it.to_array-i.ensures.value,
         it.element-value-9.is, it.element-value-10.is, it.element-value-11.is, it.element-value-12.is,
-        it.from_array-3.ensures.value, it.from_array-4.ensures.value,
+        it.from_array-3.ensures.value,
         it.add-pairs.ensures.value, it.to_array-x.ensures.value,
         it.element-value-13.is, it.element-value-14.is,
-        it.from_array-5.ensures.value, it.add-total.ensures.value,
+        it.from_array-4.ensures.value, it.add-total.ensures.value,
         it.to_array-sum.ensures.value, it.element-value-15.is)
 
 pub number-fixed-group-returns-clause-complete : needs.number-fixed-group-returns-clause-complete-goal
