@@ -52,6 +52,14 @@ class CounterTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(workloads(Path("old"), 42, suite="strings"))
 
+    @patch("counters.coordinate_cases", return_value=[])
+    def test_dense_rotations_reuse_peer_workloads(self, cases):
+        self.assertEqual(list(workloads(None, 8259, suite="suffixes", rotate=True)), [])
+        cases.assert_called_once_with("suffixes", 8259)
+        for old, suite in [(Path("old"), "suffixes"), (None, "tails")]:
+            with self.assertRaises(ValueError):
+                list(workloads(old, 42, suite=suite, rotate=True))
+
     def test_counter_suites_are_mutually_exclusive(self):
         from counters import main
         with patch("sys.argv", ["counters.py", "--before", "old", "--precision", "--signs"]), \
