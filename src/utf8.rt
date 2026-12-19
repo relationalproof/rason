@@ -1,0 +1,35 @@
+//! Validate long string runs in 32-byte blocks.
+use std::simd::prelude::{SimdPartialEq, SimdPartialOrd, u8x32};
+ghost { from Rattle.rason.specs.Utf8 use actual, expected, bad };
+ghost { from Rattle.core.specs.Numbers.Simd use any };
+ghost { from std.List use zip_with };
+
+#[inline(always)]
+#[total]
+fn masks(block: u8x32) -> (u64, u64)
+    ensures demand { result.0 ≡ expected block }
+    ensures found { result.1 ≡ actual block }
+    ensures bounded { result.0 < 14 * (2 ^ 32) }
+{
+    let lead = block.simd_ge(u8x32::splat(0xc0));
+    let three = block.simd_ge(u8x32::splat(0xe0));
+    let four = block.simd_ge(u8x32::splat(0xf0));
+    let inside = block.simd_ge(u8x32::splat(0x80)) & block.simd_lt(u8x32::splat(0xc0));
+    let want = 2 * lead.to_bitmask() + 4 * three.to_bitmask() + 8 * four.to_bitmask();
+    (want, inside.to_bitmask())
+}
+
+// The second vector starts one byte later, including a lookahead for lane 31.
+#[inline(always)]
+#[total]
+fn allowed(block: u8x32, next: u8x32) -> bool
+    ensures { result ≡ true → any (zip_with bad block next) ≡ false }
+{
+    let invalid = (block.simd_ge(u8x32::splat(0xc0)) & block.simd_lt(u8x32::splat(0xc2)))
+        | block.simd_gt(u8x32::splat(0xf4))
+        | (block.simd_eq(u8x32::splat(0xe0)) & next.simd_lt(u8x32::splat(0xa0)))
+        | (block.simd_eq(u8x32::splat(0xed)) & next.simd_ge(u8x32::splat(0xa0)))
+        | (block.simd_eq(u8x32::splat(0xf0)) & next.simd_lt(u8x32::splat(0x90)))
+        | (block.simd_eq(u8x32::splat(0xf4)) & next.simd_ge(u8x32::splat(0x90)));
+    !invalid.any()
+}

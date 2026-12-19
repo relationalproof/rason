@@ -1,0 +1,65 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Utf8 ⦃this_target : ThisTarget⦄ where
+from Rattle.rason.crate.needs use
+    utf8-masks-returns-clause-demand-goal, utf8-masks-returns-clause-found-goal, utf8-allowed-returns-goal
+from Rattle.rason.specs.Utf8 use continuation, bad
+from Rattle.core.specs.Numbers.Simd use either, both
+from native.List use length, replicate
+from native.Bool use eqb, leb, ltb
+from std.List use map, zip_with
+from RattleGenerated.Prelude use Bool, List, [], refl, ℕ, ◌∷◌, ◌≡◌
+
+threshold : (xs : List ℕ) (n : ℕ) →
+    zip_with leb (replicate (length xs) n) xs ≡ map (leb n) xs
+unfolding zip_with map replicate
+threshold [] _ = refl
+threshold (x ∷ xs) n = λ j. leb n x ∷ threshold xs n j
+
+inside : (xs : List ℕ) →
+    zip_with both (zip_with leb (replicate (length xs) 128) xs)
+        (zip_with ltb xs (replicate (length xs) 192)) ≡ map continuation xs
+unfolding zip_with map replicate
+inside [] = refl
+inside (x ∷ xs) = λ j. continuation x ∷ inside xs j
+
+pub utf8-masks-returns-clause-demand {𝓁} : utf8-masks-returns-clause-demand-goal {𝓁}
+utf8-masks-returns-clause-demand known =
+    let xs = known.args.block in
+    grind_qf only (threshold xs 192, threshold xs 224, threshold xs 240, known.ranges.block-length,
+        known.splat.ensures.value, known.splat-2.ensures.value, known.splat-3.ensures.value,
+        known.simd_ge-lead.ensures.value, known.simd_ge-three.ensures.value, known.simd_ge-four.ensures.value,
+        known.to_bitmask.ensures.bits, known.to_bitmask-2.ensures.bits, known.to_bitmask-3.ensures.bits, known.want.is)
+
+pub utf8-masks-returns-clause-found {𝓁} : utf8-masks-returns-clause-found-goal {𝓁}
+utf8-masks-returns-clause-found known =
+    grind_qf only (inside known.args.block, known.ranges.block-length,
+        known.splat-4.ensures.value, known.splat-5.ensures.value,
+        known.simd_ge.ensures.value, known.simd_lt.ensures.value,
+        known.bitand-inside.ensures.value, known.to_bitmask-4.ensures.bits)
+
+abbrev flags : List ℕ → List ℕ → ℕ → List Bool
+flags xs ys n =
+    let equal = λ (v : ℕ). zip_with eqb xs (replicate n v) in
+    let below = λ (v : ℕ). zip_with ltb ys (replicate n v) in
+    let above = λ (v : ℕ). zip_with leb (replicate n v) ys in
+    let low = zip_with both (zip_with leb (replicate n 192) xs) (zip_with ltb xs (replicate n 194)) in
+    let leads = zip_with either low (zip_with ltb (replicate n 244) xs) in
+    let e0 = zip_with either leads (zip_with both (equal 224) (below 160)) in
+    let ed = zip_with either e0 (zip_with both (equal 237) (above 160)) in
+    let f0 = zip_with either ed (zip_with both (equal 240) (below 144)) in
+    zip_with either f0 (zip_with both (equal 244) (above 144))
+
+same : (xs ys : List ℕ) → length xs ≡ length ys → flags xs ys (length xs) ≡ zip_with bad xs ys
+unfolding zip_with replicate
+same [] _ _ = refl
+same (_ ∷ xs) [] h = absurd (omega only h)
+same (x ∷ xs) (y ∷ ys) h =
+    let rest = same xs ys (omega only h) in
+    λ j. bad x y ∷ rest j
+
+pub utf8-allowed-returns {𝓁} : utf8-allowed-returns-goal {𝓁}
+utf8-allowed-returns known ok =
+    let xs = known.args.block in
+    let ys = known.args.next in
+    let equal : length xs ≡ length ys = omega only (known.ranges.block-length, known.ranges.next-length) in
+    grind_qf (same xs ys equal)

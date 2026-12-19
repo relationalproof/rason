@@ -1,5 +1,6 @@
 pub mod Structure
 pub mod Strings
+pub mod Utf8
 
 -- RFC 8259 §6. The four accepting states correspond to 0, a nonzero
 -- integer, a fraction with digits and an exponent with digits.

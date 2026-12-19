@@ -1,0 +1,29 @@
+-- A continuation occupies one lane. A lead byte requests up to three
+-- continuations in the next lanes, including across a block boundary.
+from Rattle.core.specs.Numbers.Simd use bitmask
+from Rattle.core.specs.Text.Str use passes
+from RattleGenerated.Prelude use
+    Bool, List, cond, eqb, leb, ltb, true, ℕ, ◌*◌, ◌+◌, ◌&&◌, ◌||◌, ◌≤◌, ◌≡◌
+from std.List use map
+
+abbrev pub continuation : ℕ → Bool
+continuation x = leb 128 x && ltb x 192
+
+abbrev pub actual : List ℕ → ℕ
+actual xs = bitmask (map continuation xs)
+
+abbrev pub expected : List ℕ → ℕ
+expected xs = 2 * bitmask (map (leb 192) xs)
+            + 4 * bitmask (map (leb 224) xs)
+            + 8 * bitmask (map (leb 240) xs)
+
+abbrev pub bad : ℕ → ℕ → Bool
+bad x y = (leb 192 x && ltb x 194) || ltb 244 x
+    || (eqb x 224 && ltb y 160) || (eqb x 237 && leb 160 y)
+    || (eqb x 240 && ltb y 144) || (eqb x 244 && leb 144 y)
+
+abbrev pub pending : ℕ → ℕ
+pending n = cond (eqb n 0) 0 (cond (eqb n 1) 1 (cond (eqb n 2) 3 7))
+
+abbrev pub Tail : ℕ → List ℕ → Type 0
+Tail k xs = (n : ℕ) → n ≤ 3 → pending n ≡ k → passes xs n 0 ≡ true

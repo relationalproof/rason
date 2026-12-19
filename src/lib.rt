@@ -4,6 +4,7 @@
 mod number;
 mod parser;
 mod strings;
+mod utf8;
 pub mod typed;
 mod writer;
 
