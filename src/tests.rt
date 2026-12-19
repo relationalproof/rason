@@ -282,3 +282,30 @@ fn string_scan_across_vector_boundaries() {
         prefix.push('x');
     }
 }
+
+#[test]
+fn string_byte_substitutions_in_second_block() {
+    // A following 'x' makes both an early closing quote and a backslash invalid.
+    let block = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
+    let mut data = format!(r#""{}{}{}""#, block, block, block).into_bytes();
+    for i in 33..65 {
+        for c in 0u16..256 {
+            if i > 0 && i < data.len() {
+                data[i] = c as u8;
+                let valid = c >= 32 && c < 128 && c != 34 && c != 92;
+                assert!(crate::validate(&data).is_ok() == valid);
+                assert!(crate::direct::from_slice::<crate::direct::Text>(&data).is_ok() == valid);
+                if valid {
+                    let doc = crate::document::from_slice(&data).unwrap();
+                    let text = doc.as_str(0).unwrap();
+                    assert!(text.as_bytes().get(i - 1).copied() == Some(c as u8));
+                    assert!(crate::to_vec(&from_slice(&data).unwrap()).unwrap() == data);
+                } else {
+                    assert!(crate::document::from_slice(&data).is_err());
+                    assert!(from_slice(&data).is_err());
+                }
+                data[i] = b'x';
+            }
+        }
+    }
+}

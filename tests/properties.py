@@ -62,6 +62,23 @@ def strings():
     print("Control characters, whitespace and UTF-8 boundaries passed")
 
 
+def string_boundaries():
+    # Exercise every lane of the second block, including UTF-8 sequences
+    # that straddle a boundary or run into a quote/backslash.
+    invalid = [b"\x80", b"\xc0\x80", b"\xc2", b"\xe0\x80\x80", b"\xed\xa0\x80",
+               b"\xf4\x90\x80\x80", b"\xf0\x9f\x9a", b"\xff"]
+    for offset in range(32, 64):
+        prefix = b'"' + b"x" * offset
+        for ending in (b'"', b'\\n' + b"x" * 40 + b'"'):
+            for bad in invalid:
+                run(prefix + bad + ending, reject=True)
+            for good in ("é", "水", "🚀"):
+                data = prefix + good.encode() + ending
+                if run(data) != data + b"\n":
+                    raise AssertionError(f"string changed at offset {offset}")
+    print("String boundaries: 192 valid and 512 invalid UTF-8 documents")
+
+
 def generated():
     rng = random.Random(8259)
 
@@ -97,4 +114,5 @@ if __name__ == "__main__":
     numbers()
     number_boundaries()
     strings()
+    string_boundaries()
     generated()
