@@ -42,8 +42,14 @@ fn read(bytes: &[u8], hint: usize) -> Option<(u64, usize, usize)>
         while i < bytes.len() {
             let digit = bytes[i];
             if digit < b'0' || digit > b'9' { break; }
-            if value >= 1_000_000_000_000_000_000 { return None; }
-            value = 10 * value + (digit - b'0') as u64;
+            // Nineteen digits always fit. Check both operations when
+            // another integer digit could cross the u64 boundary.
+            let next = (digit - b'0') as u64;
+            value = if value >= 1_000_000_000_000_000_000 {
+                value.checked_mul(10)?.checked_add(next)?
+            } else {
+                10 * value + next
+            };
             i += 1;
         }
     }

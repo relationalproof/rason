@@ -119,7 +119,7 @@ fn direct_fixed_prefix_and_rounding_boundaries() {
     }
     // Ties round in opposite directions. Both must reach the full parser.
     for text in ["9007199254740993.0", "9007199254740995.0", "-9007199254740993.0",
-                 "0.00000000000000000001", "1.25e-3", "-1E+2", "10000000000000000000"] {
+                 "0.00000000000000000001", "1.25e-3", "-1E+2", "18446744073709551616", "99999999999999999999"] {
         assert!(prefix(text.as_bytes()).is_none());
         let expected = crate::Number::from_str(text).unwrap().as_f64().unwrap().to_bits();
         assert!(crate::direct::from_slice::<f64>(text.as_bytes()).unwrap().to_bits() == expected);
@@ -138,6 +138,10 @@ fn direct_integer_prefix_rounds_once_across_binary64_and_signed_limits() {
         ("9223372036854776832", 0x43e0000000000000),
         ("9223372036854776833", 0x43e0000000000001),
         ("9999999999999999999", 0x43e158e460913d00),
+        ("10000000000000000000", 0x43e158e460913d00),
+        ("18446744073709550591", 0x43efffffffffffff),
+        ("18446744073709550592", 0x43f0000000000000),
+        ("18446744073709551615", 0x43f0000000000000),
     ] {
         for (sign, mask) in [("", 0u64), ("-", 0x8000000000000000)] {
             let text = format!("{}{}", sign, digits);
