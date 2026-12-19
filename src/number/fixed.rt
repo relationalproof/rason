@@ -723,18 +723,21 @@ mod tests {
 
     #[test]
     fn compact_fraction_matches_scalar_for_every_width_lane_and_byte() {
-        for (head, whole) in [("0.", 0u64), ("-9.", 9), ("12.", 12), ("-999.", 999)] {
+        for (head, whole) in [("0.", 0u64), ("-9.", 9), ("12.", 12), ("-99.", 99), ("-999.", 999)] {
             let start = head.len();
             assert!(start <= 5);
-            for width in 1..17 {
+            for width in 1..18 {
                 let end = start + width;
-                for lane in 0..16 {
+                for lane in 0..17 {
                     for byte in 0..256u32 {
                         let mut input = [b'9'; 32];
                         for j in 0..start { input[j] = head.as_bytes()[j]; }
                         input[start + lane] = byte as u8;
                         let actual = super::read(&input, end, false);
-                        if lane < width && (byte < 48 || byte > 57) {
+                        if width == 17 && whole >= 100 {
+                            // The compact path must defer a 20-digit coefficient.
+                            assert!(actual.is_none());
+                        } else if lane < width && (byte < 48 || byte > 57) {
                             if let Some((_, _, used)) = actual {
                                 assert!(used <= start + lane);
                             }
