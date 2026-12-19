@@ -112,15 +112,15 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                 let width = hint - start;
                 // A single remaining digit needs no variable-width
                 // reduction. Keep the full groups at constant widths.
-                let digits = if width == 1 {
+                let digits = if width >= 10 && width <= 16 {
+                    paired(bytes, start, value, width)?
+                } else if width == 1 {
                     last_digit(bytes, start, value, 0)?
                 } else if width <= 8 {
                     short(bytes, start, value, width)?
                 } else if width == 9 {
                     let prefix = short(bytes, start, value, 8)?;
                     last_digit(bytes, start + 8, prefix, 8)?
-                } else if width <= 16 {
-                    paired(bytes, start, value, width)?
                 } else {
                     let prefix = paired(bytes, start, value, 16)?;
                     last_digit(bytes, start + 16, prefix, 16)?
