@@ -109,7 +109,13 @@ End-to-end parsing and writing are covered by tests.
 
 ## Benchmarks
 
-The [six-library comparison](bench/PEERS.md) covers Canada, CITM Catalog
+The [scanner benchmark](bench/SCANS.md) compares Rason with its previous
+revision on seven upstream documents and twelve synthetic inputs. It
+separates indexed parsing from building an owned tree. Indexed Canada
+improved 2.12–2.20×. None of the seven upstream inputs reached 10×.
+Long decimal fractions and mixed padding exceeded 10× in stress tests.
+
+The earlier [six-library comparison](bench/PEERS.md) at `898b821` covers Canada, CITM Catalog
 and Twitter from four upstream benchmark suites, plus a typed Git Tree
 response with 929 entries. Each row uses identical bytes across drivers.
 The table shows median input MB/s for seed 42 on one logical CPU of a

@@ -1,6 +1,9 @@
 # Rason benchmarks
 
-Start with the [six-library comparison](PEERS.md). It covers seven files
+The [scanner comparison](SCANS.md) measures two Rason revisions on the
+same documents, including controlled series for long numbers and whitespace.
+
+The earlier [six-library comparison](PEERS.md) covers seven files
 from the Canada, CITM Catalog and Twitter suites plus typed Git Tree
 decoding. The report compares Rason, serde_json, simdjson, sonic-rs,
 simd-json and Go on the same host, with complete output checks.
