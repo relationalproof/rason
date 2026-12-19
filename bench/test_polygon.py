@@ -6,7 +6,8 @@ from unittest.mock import patch
 
 import polygon
 from check_floats import (
-    distant_midpoints, fixed_pair, integer_ties, normalization_edges, precision_reference, whole_midpoints, whole_residues,
+    compact_positions, distant_midpoints, fixed_pair, integer_ties, normalization_edges,
+    precision_reference, whole_midpoints, whole_residues,
 )
 from peers import coordinate_cases, coordinate_drivers, dom
 from report import audit, fixtures
@@ -45,6 +46,17 @@ class PolygonTest(unittest.TestCase):
             self.assertIn(set(tail), ({"0"}, {"9"}))
             seen.add(prefix)
         self.assertEqual(seen, {(1 << e) + d for e in range(59, 64) for d in (-1, 0, 1)})
+
+    def test_compact_positions_cover_each_whole_part_and_width(self):
+        cases = iter(compact_positions())
+        for width in range(1, 18):
+            for whole in range(1000):
+                for digit in "039":
+                    text, bits = next(cases)
+                    number = f"{whole}.{digit * width}"
+                    self.assertEqual(text, f"[{number},-{number}]")
+                    self.assertEqual(bits, struct.pack("<dd", float(number), -float(number)))
+        self.assertIsNone(next(cases, None))
 
     def test_integer_ties_match_round_to_nearest_even(self):
         cases = list(integer_ties())

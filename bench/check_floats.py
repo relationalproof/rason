@@ -87,6 +87,16 @@ def fixed_pair(n, places):
     return f"[{text},-{text}]", struct.pack("<QQ", bits, bits | (1 << 63))
 
 
+def compact_positions():
+    # Cover every short whole part, including zero and the first values
+    # needing a twentieth digit at 17 places. Keep both signs of zero.
+    for places in range(1, 18):
+        scale = 10**places
+        for whole in range(1000):
+            for fraction in (0, scale // 3, scale - 1):
+                yield fixed_pair(whole * scale + fraction, places)
+
+
 def integer_ties():
     # Probe either side of a midpoint, with both even and odd low bits.
     # Include the carry into each next binade and the first unsigned binade.
@@ -213,6 +223,7 @@ def main():
     check_positions(normalization_edges(), "signed suffixes across normalization shifts")
     check_positions(fixed_positions(), "signed fixed-point values")
     if args.stress:
+        check_positions(compact_positions(), "signed decimals with up to three whole digits")
         check_positions(distant_midpoints(), "signed midpoint neighbors at scale 2048")
         check_precision(precision_inputs)
         check_precision(sign_inputs)
