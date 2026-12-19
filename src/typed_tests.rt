@@ -127,6 +127,24 @@ fn direct_fixed_prefix_and_rounding_boundaries() {
 }
 
 #[test]
+fn direct_fixed_coefficient_at_binary64_precision_limit() {
+    // Casting the last coefficient before division would round it down
+    // to 2^53 and incorrectly produce the middle result a second time.
+    for (text, bits) in [("90071992.54740991", 0x4195798ee2308c39u64),
+                         ("90071992.54740992", 0x4195798ee2308c3a),
+                         ("90071992.54740993", 0x4195798ee2308c3b)] {
+        let mut data = format!("[{},-{}]", text, text);
+        for _ in 0..32 {
+            let parsed = crate::direct::from_slice::<Vec<f64>>(data.as_bytes()).unwrap();
+            assert!(parsed.len() == 2);
+            assert!(parsed[0].to_bits() == bits);
+            assert!(parsed[1].to_bits() == (bits | 0x8000000000000000));
+            data.push(' ');
+        }
+    }
+}
+
+#[test]
 fn direct_fixed_rejects_broken_tokens_at_vector_boundaries() {
     for bad in ["-01.0", "0.", "-.5", "0..1", "1.e1", "0.5e", "0.5E+", "1/2", "2.5.6"] {
         let mut data = format!("[{},0]", bad);

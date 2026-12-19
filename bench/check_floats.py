@@ -42,6 +42,8 @@ def fixed_positions():
     for places in range(22):
         den = 10 ** places
         cases = {0, 1, 10 ** 19 - 1, 10 ** 19, 10 ** 19 + 1}
+        # Above 2**53 a preliminary cast can introduce a second rounding.
+        cases.update(range((1 << 53) - 4, (1 << 53) + 5))
         for width in range(1, 22):
             cases.update(rng.randrange(10 ** (width - 1), 10 ** width) for _ in range(64))
         for power in range(-60, 68):
