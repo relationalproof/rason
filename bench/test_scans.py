@@ -194,6 +194,22 @@ class ScansTest(unittest.TestCase):
             if label.endswith("digits-20"):
                 self.assertEqual(max(values), (1 << 64) - 1)
 
+    def test_sticky_bit_changes_only_the_fraction(self):
+        cases = dict(fixtures(dict(only="scans", suite="sticky", seed=42)))
+        self.assertEqual(len(cases), 18)
+        for width in (2, 12, 33, 65, 256, 2048):
+            heads = None
+            for name, n in (("zero", 0), ("early", 10 ** (width - 1)), ("late", 1)):
+                data = cases[f"polygon/sticky-{name}-{width}"]
+                rings = json.loads(data, parse_float=str)["features"][0]["geometry"]["coordinates"]
+                whole, tail = zip(*(v.split(".") for ring in rings for pair in ring for v in pair))
+                self.assertEqual(set(tail), {str(n).zfill(width)})
+                if heads is None:
+                    heads = whole
+                    self.assertTrue(all(len(v.lstrip("-")) == 19 and v.startswith("-") == bool(i % 2)
+                                        for i, v in enumerate(heads)))
+                self.assertEqual(whole, heads)
+
     def test_scale_preserves_19_digits_signs_and_order(self):
         cases = split_inputs(42)
         reference = None

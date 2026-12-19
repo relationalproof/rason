@@ -230,6 +230,20 @@ def coefficient_inputs(seed):
             yield f"{order}-{width}", polygon_bytes(values)
 
 
+def sticky_inputs(seed):
+    # Keep all integer parts and signs fixed within each triplet.
+    # The first two pairs include ties of both parities and the upper limit.
+    rng = random.Random(seed)
+    values = [1000000000000000064, 1000000000000000192, 9223372036854776832, 10**19 - 1]
+    values.extend(rng.randrange(10**18, 10**19) for _ in range(8188))
+    heads = [str(-n if i % 2 else n) + "." for i, n in enumerate(values)]
+    for width in (2, 12, 33, 65, 256, 2048):
+        zeros = "0" * width
+        count = min(len(heads), 2 * (131072 // width))
+        for label, tail in (("zero", zeros), ("early", "1" + zeros[1:]), ("late", zeros[:-1] + "1")):
+            yield f"sticky-{label}-{width}", polygon_bytes([head + tail for head in heads[:count]])
+
+
 def scale_inputs(seed):
     yield from split_inputs(seed)
     yield from boundary_inputs(seed)
@@ -291,6 +305,7 @@ POLYGON_SUITES = {
     "suffixes": suffix_inputs,
     "coefficients": coefficient_inputs,
     "scale": scale_inputs,
+    "sticky": sticky_inputs,
     "integers": integer_inputs,
 }
 
@@ -306,6 +321,8 @@ def add_polygon_suites(fixtures):
                           help="compare signs on the same fractions at the coefficient and lookahead limits")
     fixtures.add_argument("--integers", dest="suite", action="store_const", const="integers",
                           help="decode 15 to 20 decimal digits to binary64 across integer boundaries")
+    fixtures.add_argument("--sticky", dest="suite", action="store_const", const="sticky",
+                          help="move the only nonzero fractional digit after 19 whole digits")
     fixtures.add_argument("--scale", dest="suite", action="store_const", const="scale",
                           help="move the decimal point through signed 19- and 20-digit coefficients")
     fixtures.add_argument("--coefficients", dest="suite", action="store_const", const="coefficients",
