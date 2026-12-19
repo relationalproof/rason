@@ -1,6 +1,7 @@
 """Exercise both sides of exact binary64 ties using only integer arithmetic."""
 
 import struct
+import subprocess
 
 from run import RASON, invoke
 
@@ -34,13 +35,39 @@ def main():
     data = (b'{"features":[{"geometry":{"coordinates":[['
             + ",".join(points).encode("ascii") + b']]}}]}')
     expected = b"".join(values)
-    actual = invoke((RASON, "coordinates"), data)
-    if len(actual) != len(expected):
-        raise ValueError(f"expected {len(expected)} bytes, got {len(actual)}")
-    for i, value in enumerate(values):
-        if actual[i * 16:i * 16 + 16] != value:
-            raise ValueError(f"incorrect rounding at point {i}: {points[i]}")
-    print(f"Checked {2 * len(points):,} signed quarter, halfway and three-quarter values.")
+    for mode in ("coordinates", "polygon"):
+        actual = invoke((RASON, mode), data)
+        if len(actual) != len(expected):
+            raise ValueError(f"{mode} expected {len(expected)} bytes, got {len(actual)}")
+        for i, value in enumerate(values):
+            if actual[i * 16:i * 16 + 16] != value:
+                raise ValueError(f"{mode} incorrect rounding at point {i}: {points[i]}")
+        print(f"{mode} checked {2 * len(points):,} signed quarter, halfway and three-quarter values.")
+    check_structure()
+
+
+def check_structure():
+    # Only the typed benchmark driver promises a single feature and pairs.
+    root = b'{"features":[{"geometry":{"coordinates":[[[1,2]]]}}]}'
+    for coordinates in (b"[[[1]]]", b"[[[1,2,3]]]", b"[[[1e400,0]]]", b"[[[1,2],]]",
+                        b"[[[1,2],null]]", b"[[[1,2],3,4]]", b"[[[1,2],[3,]]]",
+                        b"[[[true,0]]]", b'[[["1",0]]]', b"[[[0,01]]]"):
+        reject(root.replace(b"[[[1,2]]]", coordinates))
+    for bad in (b'{"features":[]}', b'{"features":[{}]}', root + b"[]",
+                root.replace(b'{"geometry"', b'{"other":[0,],"geometry"'),
+                root.replace(b'{"geometry"', b'{"geometry":{},"geometry"'),
+                root.replace(b'{"geometry"', b'{"geometry":{"coordinates":[]}},{"geometry"')):
+        reject(bad)
+    escaped = root.replace(b"coordinates", br"coordina\u0074es")
+    for data in (root, escaped, root.replace(b'{"geometry"', b'{"other":[1e400],"geometry"')):
+        if invoke((RASON, "polygon"), data) != struct.pack("<dd", 1, 2):
+            raise ValueError(f"unexpected typed polygon output on {data!r}")
+
+
+def reject(data):
+    child = subprocess.run([RASON, "polygon", "0"], input=data, capture_output=True, timeout=5)
+    if child.returncode != 1 or child.stdout:
+        raise ValueError(f"unexpected typed polygon result on {data!r}: {child!r}")
 
 
 if __name__ == "__main__":
