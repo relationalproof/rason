@@ -4,6 +4,7 @@ use std::simd::prelude::{u8x32, SimdPartialOrd};
 ghost { from Rattle.core.specs.Numbers.Simd use leading_unset };
 ghost { from std.Bool use not };
 ghost { from std.List use map };
+ghost { from Rattle.rason.types use Start };
 
 #[derive(Drop)]
 pub struct Number {
@@ -111,6 +112,33 @@ fn digits(block: u8x32) -> usize
     (!valid).first_set().unwrap_or(32)
 }
 
+#[inline(always)]
+#[total]
+fn extend(bytes: &[u8], start: usize, state: State) -> usize
+    requires bound { start ≤ length bytes.now }
+    requires prefix { specs.run Start (take start bytes.now) ≡ state }
+    requires suffix { specs.run state (drop start bytes.now) ≡ specs.run Start bytes.now }
+    ensures range { (start ≤ result) × (result ≤ length bytes.now) }
+    ensures prefix { specs.run Start (take result bytes.now) ≡ state }
+    ensures suffix { specs.run state (drop result bytes.now) ≡ specs.run Start bytes.now }
+{
+    let mut i = start;
+    // Only these three states loop on every digit. Keep ZeroInt scalar.
+    if matches!(state, Integer | Fraction | Exponent) {
+        let mut full = true;
+        while full && bytes.len() - i >= 32 {
+            let n = digits(u8x32::from_slice(&bytes[i..]));
+            if n == 32 {
+                i += 32;
+            } else {
+                i += n;
+                full = false;
+            }
+        }
+    }
+    i
+}
+
 /// Return a syntactically complete numeric prefix. The enclosing parser
 /// checks the delimiter or EOF, so '01' cannot be accepted as a document.
 #[total]
@@ -128,19 +156,7 @@ pub(crate) fn scan(bytes: &[u8]) -> Option<usize>
         if let Invalid = next { break; }
         state = next;
         i += 1;
-        // Only these three states loop on every digit. Keep ZeroInt scalar.
-        if matches!(state, Integer | Fraction | Exponent) {
-            let mut full = true;
-            while full && bytes.len() - i >= 32 {
-                let n = digits(u8x32::from_slice(&bytes[i..]));
-                if n == 32 {
-                    i += 32;
-                } else {
-                    i += n;
-                    full = false;
-                }
-            }
-        }
+        i = extend(bytes, i, state);
     }
     if accepts(state) { Some(i) } else { None }
 }

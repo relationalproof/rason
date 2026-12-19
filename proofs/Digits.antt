@@ -1,6 +1,6 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Digits ⦃this_target : ThisTarget⦄ where
-from Rattle.rason.crate.needs use number-scan-loop-full-preserved-goal
+from Rattle.rason.crate.needs use number-extend-loop-full-preserved-goal
 from Rattle.rason.crate.proofs.Masks use none
 from native.List use take-append-drop
 from native.Nat use min-eq_left
@@ -49,11 +49,11 @@ unfolding map
 stable _ [] _ = refl
 stable s (b ∷ xs) keep = grind_qf only (stable s xs keep, keep b)
 
-pub number-scan-loop-full-preserved {𝓁} : number-scan-loop-full-preserved-goal {𝓁}
-number-scan-loop-full-preserved known =
+pub number-extend-loop-full-preserved {𝓁} : number-extend-loop-full-preserved-goal {𝓁}
+number-extend-loop-full-preserved known =
     let xs = known.args.bytes.now in
     let i = known.loop-full.i in
-    let s = known.step-next.result in
+    let s = known.args.state in
     let n = known.digits-n.result in
     let tail = drop i xs in
     let block = take 32 tail in
@@ -65,5 +65,5 @@ number-scan-loop-full-preserved known =
     let prefix : run Start (take (i + n) xs) ≡ s =
         grind_qf only (known.loop-full.invariant, same, take-add i n xs, run_append Start (take i xs) (take n tail)) in
     grind_qf only (prefix, known.if-n-eq32.branch, known.loop-full.invariant, known.if-len-ge32.is,
-        known.len-then-full.ensures.value, known.digits-n.ensures.fits, take-append-drop (i + n) xs,
+        known.len.ensures.value, known.digits-n.ensures.fits, take-append-drop (i + n) xs,
         run_append Start (take (i + n) xs) (drop (i + n) xs))

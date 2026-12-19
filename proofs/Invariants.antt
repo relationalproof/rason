@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.rason.crate.given use utf8-find_end-given, utf8-bulk-given, parser-ascii_prefix-given, number-scan-given, number-unsigned-given
+from Rattle.rason.crate.given use utf8-find_end-given, utf8-bulk-given, parser-ascii_prefix-given, number-scan-given, number-extend-given, number-unsigned-given
 from Rattle.rason.specs use decimal, run
 from Rattle.rason.specs.Utf8 use Tail
 from Rattle.core.specs.Text.Str use is_utf8
@@ -11,14 +11,18 @@ from std.List use map
 from Rattle.rason.types use Start, Integer, ZeroInt
 from RattleGenerated.Prelude use ℕ, true, false, cond, eqb, drop, length, take, ◌-◌, ◌+◌, ◌≤◌, ◌≡◌
 
-abbrev pub number-scan {𝓁} : number-scan-given {𝓁, _}
-number-scan = record {
+abbrev pub number-extend {𝓁} : number-extend-given {𝓁, _}
+number-extend = record {
   loop-full = λ now.
     (now.i ≤ length now.bytes.now)
-    × (now.i-initial ≤ now.i)
-    × (run Start (take now.i now.bytes.now) ≡ now.state)
-    × (run now.state (drop now.i now.bytes.now) ≡ run Start now.bytes.now);
+    × (now.start ≤ now.i)
+    × (run Start (take now.i now.bytes.now) ≡ now.args.state)
+    × (run now.args.state (drop now.i now.bytes.now) ≡ run Start now.bytes.now);
   loop-full-measure = λ now. length now.bytes - now.i + cond now.full 1 0;
+}
+
+abbrev pub number-scan {𝓁} : number-scan-given {𝓁, _}
+number-scan = record {
   loop-i = λ now.
     (now.i ≤ length now.bytes.now)
     × (run Start (take now.i now.bytes.now) ≡ now.state)
