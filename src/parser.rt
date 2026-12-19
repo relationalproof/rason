@@ -1,26 +1,6 @@
 // A recursive descent parser. The tree owns all its strings and containers.
-use crate::{Error, MAX_DEPTH};
+use crate::{Error, MAX_DEPTH, Number, number};
 use std::collections::BTreeMap;
-
-/// A validated JSON number. Keep the spelling to avoid rounding IDs and decimals.
-#[derive(Drop)]
-pub struct Number(String);
-
-impl Number {
-    /// Accept exactly one number, without surrounding whitespace.
-    pub fn from_str(text: &str) -> Result<Number, Error> {
-        let mut p = Parser { input: text.as_bytes(), pos: 0 };
-        let number = p.number().ok_or(Error::Syntax(p.pos))?;
-        if p.pos != p.input.len() {
-            return Err(Error::Syntax(p.pos));
-        }
-        Ok(number)
-    }
-
-    pub fn as_str(&self) -> &str {
-        self.0.as_str()
-    }
-}
 
 #[derive(Drop)]
 pub enum Value {
@@ -154,26 +134,11 @@ impl<'a> Parser<'a> {
         Ok(Value::Object(fields))
     }
 
-    fn digits(&mut self) -> Option<()> {
-        let start = self.pos;
-        while self.pos < self.input.len() {
-            if !self.input[self.pos].is_ascii_digit() { break; }
-            self.pos += 1;
-        }
-        if self.pos == start { None } else { Some(()) }
-    }
-
     fn number(&mut self) -> Option<Number> {
-        let start = self.pos;
-        self.eat(b'-');
-        if !self.eat(b'0') { self.digits()?; }
-        if self.eat(b'.') { self.digits()?; }
-        if self.eat(b'e') || self.eat(b'E') {
-            if !self.eat(b'+') { self.eat(b'-'); }
-            self.digits()?;
-        }
-        let text = std::str::from_utf8(self.input.get(start..self.pos)?).ok()?;
-        Some(Number(text.to_string()))
+        if self.pos >= self.input.len() { return None; }
+        let (number, used) = number::prefix(&self.input[self.pos..])?;
+        self.pos += used;
+        Some(number)
     }
 
     fn hex4(&mut self) -> Option<u32> {

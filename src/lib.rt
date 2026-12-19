@@ -1,10 +1,12 @@
 //! Read and write one UTF-8 JSON document.
 #![targets("x86_64-linux")]
 
+mod number;
 mod parser;
 mod writer;
 
-pub use parser::{Number, Value, from_slice, from_str};
+pub use number::Number;
+pub use parser::{Value, from_slice, from_str};
 pub use writer::{to_string, to_string_pretty, to_vec, to_vec_pretty, to_writer, to_writer_pretty};
 use std::io::{self, Read};
 

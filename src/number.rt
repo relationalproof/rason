@@ -1,0 +1,97 @@
+//! The only constructor stores the exact bytes recognized by the number automaton.
+use crate::Error;
+
+#[derive(Drop)]
+pub struct Number {
+    spelling: String,
+    ghost valid: { specs.valid_number spelling ≡ true },
+}
+
+impl Number {
+    /// Accept exactly one number, without surrounding whitespace.
+    pub fn from_str(text: &str) -> Result<Number, Error> {
+        let (number, used) = prefix(text.as_bytes()).ok_or(Error::Syntax(0))?;
+        if used != text.len() {
+            return Err(Error::Syntax(used));
+        }
+        Ok(number)
+    }
+
+    pub fn as_str(&self) -> &str
+        ensures { specs.valid_number result.now ≡ true }
+    {
+        self.spelling.as_str()
+    }
+}
+
+pub(crate) fn prefix(bytes: &[u8]) -> Option<(Number, usize)>
+    ensures { (pair : _) → result ≡ Some pair → pair.1 ≤ length bytes.now }
+{
+    let used = scan(bytes)?;
+    let text = std::str::from_utf8(&bytes[..used]).ok()?;
+    Some((Number { spelling: String::from(text) }, used))
+}
+
+#[derive(Clone, Copy)]
+enum State {
+    Start, Minus, ZeroInt, Integer, Dot, Fraction, Exp, ExpSign, Exponent, Invalid,
+}
+
+use State::{Start, Minus, ZeroInt, Integer, Dot, Fraction, Exp, ExpSign, Exponent, Invalid};
+
+#[inline(always)]
+#[total]
+fn step(state: State, byte: u8) -> State
+    ensures { result ≡ specs.step state byte }
+{
+    let digit = byte >= b'0' && byte <= b'9';
+    let exp = byte == b'e' || byte == b'E';
+    match state {
+        Start | Minus => {
+            if let Start = state {
+                if byte == b'-' { return Minus; }
+            }
+            if byte == b'0' { ZeroInt } else if digit { Integer } else { Invalid }
+        }
+        Integer | ZeroInt => {
+            if let Integer = state {
+                if digit { return Integer; }
+            }
+            if byte == b'.' { Dot } else if exp { Exp } else { Invalid }
+        }
+        Dot => if digit { Fraction } else { Invalid },
+        Fraction => if digit { Fraction } else if exp { Exp } else { Invalid },
+        Exp => {
+            if byte == b'+' || byte == b'-' { ExpSign } else if digit { Exponent } else { Invalid }
+        }
+        ExpSign | Exponent => if digit { Exponent } else { Invalid },
+        Invalid => Invalid,
+    }
+}
+
+#[total]
+fn accepts(state: State) -> bool
+    ensures { result ≡ specs.accepts state }
+{
+    matches!(state, ZeroInt | Integer | Fraction | Exponent)
+}
+
+/// Return a syntactically complete numeric prefix. The enclosing parser
+/// checks the delimiter or EOF, so '01' cannot be accepted as a document.
+#[total]
+fn scan(bytes: &[u8]) -> Option<usize>
+    ensures {
+        (n : ℕ) → result ≡ Some n →
+        (n ≤ length bytes.now) × (specs.valid_number (take n bytes.now) ≡ true)
+    }
+{
+    let mut state = Start;
+    let mut i = 0;
+    while i < bytes.len() {
+        let next = step(state, bytes[i]);
+        if let Invalid = next { break; }
+        state = next;
+        i += 1;
+    }
+    if accepts(state) { Some(i) } else { None }
+}

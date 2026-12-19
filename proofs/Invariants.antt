@@ -1,0 +1,13 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.rason.crate.given use number-scan-given
+from Rattle.rason.specs use run
+from Rattle.rason.types use Start
+from RattleGenerated.Prelude use length, take, ◌-◌, ◌≤◌, ◌≡◌
+
+abbrev pub number-scan {𝓁} : number-scan-given {𝓁, _}
+number-scan = record {
+  loop-i = λ now. (now.i ≤ length now.bytes.now) × (run Start (take now.i now.bytes.now) ≡ now.state);
+  loop-i-measure = λ now. length now.bytes - now.i;
+}

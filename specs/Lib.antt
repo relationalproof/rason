@@ -1,0 +1,44 @@
+-- RFC 8259 §6. The four accepting states correspond to 0, a nonzero
+-- integer, a fraction with digits and an exponent with digits.
+from Rattle.rason.types use
+    number-State as State, Start, Minus, ZeroInt, Integer, Dot, Fraction, Exp, ExpSign, Exponent, Invalid
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, eqb, false, leb, true, ℕ, ◌&&◌, ◌||◌, ◌∷◌
+
+abbrev pub digit : ℕ → Bool
+digit b = leb 48 b && leb b 57
+
+abbrev pub leading : ℕ → State
+leading b = cond (eqb b 48) ZeroInt (cond (digit b) Integer Invalid)
+
+abbrev pub exponent : ℕ → State
+exponent b = cond (eqb b 69 || eqb b 101) Exp Invalid
+
+abbrev pub suffix : ℕ → State
+suffix b = cond (eqb b 46) Dot (exponent b)
+
+abbrev pub step : State → ℕ → State
+step Start b = cond (eqb b 45) Minus (leading b)
+step Minus b = leading b
+step ZeroInt b = suffix b
+step Integer b = cond (digit b) Integer (suffix b)
+step Dot b = cond (digit b) Fraction Invalid
+step Fraction b = cond (digit b) Fraction (exponent b)
+step Exp b = cond (eqb b 43 || eqb b 45) ExpSign (cond (digit b) Exponent Invalid)
+step ExpSign b = cond (digit b) Exponent Invalid
+step Exponent b = cond (digit b) Exponent Invalid
+step Invalid _ = Invalid
+
+abbrev pub run : State → List ℕ → State
+run s [] = s
+run s (b ∷ rest) = run (step s b) rest
+
+abbrev pub accepts : State → Bool
+accepts ZeroInt = true
+accepts Integer = true
+accepts Fraction = true
+accepts Exponent = true
+accepts _ = false
+
+abbrev pub valid_number : List ℕ → Bool
+valid_number bytes = accepts (run Start bytes)
