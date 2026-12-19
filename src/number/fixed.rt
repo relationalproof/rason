@@ -2,7 +2,7 @@
 use super::{State, step};
 use std::simd::prelude::{i8x32, u8x8, u8x32, u32x8, SimdPartialOrd, SimdUint};
 use State::{Integer, Minus, Invalid, Fraction};
-ghost { from Rattle.rason.types use Start, Dot, Fraction };
+ghost { from Rattle.rason.types use Start, Dot, Fraction, Integer };
 ghost { from native.List use get_or };
 ghost { from Prim.Native.Nat use ◌%◌ };
 ghost { from Rattle.core.specs.Numbers.Simd use any, leading_unset };
@@ -269,6 +269,49 @@ pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
     Some((f64::from_bits(x.to_bits() ^ sign), n))
 }
 
+// A 19-digit whole part fills the coefficient before the first
+// fractional digit. Validate the three leading digits and two groups
+// independently of the fractional scale.
+#[inline(always)]
+#[total]
+fn leading_three(bytes: &[u8], start: usize) -> Option<u64>
+    requires bound { (start ≤ 1) × (start + 3 ≤ length bytes.now) }
+    requires sign { start ≡ cond (eqb (get_or bytes.now 0 0) 45) 1 0 }
+    ensures prefix {
+        (v : ℕ) → result ≡ Some v →
+        let xs = take (start + 3) bytes.now in
+        (specs.run Start xs ≡ Integer) × (specs.after_point 0 xs ≡ 0)
+        × (specs.coefficient 0 xs ≡ v)
+        × (100 ≤ v) × (v < 1000)
+    }
+{
+    let a = bytes[start];
+    let b = bytes[start + 1];
+    let c = bytes[start + 2];
+    if a < b'1' || a > b'9' || b < b'0' || b > b'9' || c < b'0' || c > b'9' { return None; }
+    let head = (a - b'0') as u64 * 100 + (b - b'0') as u64 * 10 + (c - b'0') as u64;
+    Some(head)
+}
+
+#[inline(always)]
+#[total]
+fn whole(bytes: &[u8], start: usize) -> Option<u64>
+    requires bound { (start ≤ 1) × (start + 19 ≤ length bytes.now) }
+    requires sign { start ≡ cond (eqb (get_or bytes.now 0 0) 45) 1 0 }
+    ensures prefix {
+        (v : ℕ) → result ≡ Some v →
+        let xs = take (start + 19) bytes.now in
+        (specs.run Start xs ≡ Integer) × (specs.after_point 0 xs ≡ 0)
+        × (specs.coefficient 0 xs ≡ v)
+        × (1000000000000000000 ≤ v) × (v < 10000000000000000000)
+    }
+{
+    let head = leading_three(bytes, start)?;
+    let middle = eight(u8x8::from_slice(&bytes[start + 3..]))?;
+    let last = eight(u8x8::from_slice(&bytes[start + 11..]))?;
+    Some(head * 10_000_000_000_000_000 + middle * 100_000_000 + last)
+}
+
 // Keep 19 coefficient digits. The rest must all be fractional digits,
 // so the exact magnitude lies between value and value + 1 at this scale.
 // Matching endpoint conversions certify every value in between.
@@ -440,7 +483,31 @@ fn tail(block: u8x8, width: usize) -> Option<(u64, u64)>
 
 #[cfg(test)]
 mod tests {
-    use super::{boundary, eight, tail, u8x8, u8x32};
+    use super::{boundary, eight, tail, u8x8, u8x32, whole};
+
+    #[test]
+    fn whole_matches_scalar_for_each_byte_and_position() {
+        for i in 0..19 {
+            for b in 0..256u32 {
+                let mut digits = *b"1234567890123456789";
+                digits[i] = b as u8;
+                let mut scalar = Some(0u64);
+                for c in digits {
+                    if c < b'0' || c > b'9' || (scalar == Some(0) && c == b'0') {
+                        scalar = None;
+                        break;
+                    }
+                    scalar = Some(scalar.unwrap().checked_mul(10).unwrap().checked_add((c - b'0') as u64).unwrap());
+                }
+                if digits[0] != b'-' {
+                    assert!(whole(&digits, 0) == scalar);
+                }
+                let mut signed = *b"-1234567890123456789";
+                signed[i + 1] = b as u8;
+                assert!(whole(&signed, 1) == scalar);
+            }
+        }
+    }
 
     #[test]
     fn boundary_classifies_every_byte_in_every_lane() {

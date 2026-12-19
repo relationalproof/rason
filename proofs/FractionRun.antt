@@ -5,11 +5,11 @@ from Rattle.rason.crate.needs use
     number-fixed-fraction_tail-loop-i-init-goal, number-fixed-fraction_tail-returns-clause-stop-goal
 from Rattle.rason.crate.proofs.Digits use run_append, coefficient_append, point_append
 from Rattle.rason.specs use run, step, coefficient, after_point, digit
-from Rattle.rason.types use Start, Fraction, Exp, ExpSign, Exponent, Invalid
+from Rattle.rason.types use Start, Dot, Integer, Fraction, Exp, ExpSign, Exponent, Invalid
 from native.List use get_elem?-eq-get_or, length, length-take, length-drop, take, drop, take-add, take-append-drop
 from native.Nat use pow-add, mul-le-mul_right
 from RattleGenerated.Prelude use
-    List, [], true, ℕ, ◌∷◌, ◌≡◌, ◌≢◌, ◌<◌, ◌≤◌, ◌+◌, ◌-◌, ◌*◌, ◌^◌
+    ◌⊎◌, inr, refl, List, [], true, ℕ, ◌∷◌, ◌≡◌, ◌≢◌, ◌<◌, ◌≤◌, ◌+◌, ◌-◌, ◌*◌, ◌^◌
 
 -- Once a fraction leaves its digit loop, no suffix can restore that state.
 past : (xs : List ℕ) →
@@ -17,6 +17,16 @@ past : (xs : List ℕ) →
     × (run Exponent xs ≢ Fraction) × (run Invalid xs ≢ Fraction)
 past [] = grind_qf only
 past (b ∷ xs) = grind_qf only (past xs)
+
+-- A block accepted immediately after a decimal point contains only
+-- digits. The same block preserves the nonzero integer state and scale.
+pub integer_digits : (xs : List ℕ) → ((run Dot xs ≡ Fraction) ⊎ (run Fraction xs ≡ Fraction)) →
+    (run Integer xs ≡ Integer) × (after_point 0 xs ≡ 0)
+integer_digits [] _ = (refl, refl)
+integer_digits (b ∷ xs) ok =
+    let good : digit b ≡ true = grind_qf only (ok, past xs) in
+    let tail = integer_digits xs (inr (grind_qf only (ok, good))) in
+    grind_qf only (tail, good)
 
 -- 10a ≤ 10a+d < 10(a+1) for a digit d. Apply this to the
 -- remaining scale to enclose an arbitrarily long run of digits.
