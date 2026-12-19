@@ -332,6 +332,39 @@ fn direct_fixed_coefficient_at_binary64_precision_limit() {
 }
 
 #[test]
+fn direct_decimals_straddle_fifteen_coefficient_digits() {
+    // Expected bits from the integer oracle for (10^15 + delta) / 10^width.
+    // The first and last widths exercise the neighboring conversion rules.
+    for (text, bits) in [
+        ("9999999.99999999", 0x416312cffffffffbu64),
+        ("10000000.00000000", 0x416312d000000000u64),
+        ("10000000.00000001", 0x416312d000000005u64),
+        ("999999.999999999", 0x412e847ffffffff7u64),
+        ("1000000.000000000", 0x412e848000000000u64),
+        ("1000000.000000001", 0x412e848000000009u64),
+        ("99999.9999999999", 0x40f869fffffffff9u64),
+        ("100000.0000000000", 0x40f86a0000000000u64),
+        ("100000.0000000001", 0x40f86a0000000007u64),
+        ("9999.99999999999", 0x40c387fffffffffbu64),
+        ("10000.00000000000", 0x40c3880000000000u64),
+        ("10000.00000000001", 0x40c3880000000005u64),
+        ("999.999999999999", 0x408f3ffffffffff7u64),
+        ("1000.000000000000", 0x408f400000000000u64),
+        ("1000.000000000001", 0x408f400000000009u64),
+        ("99.9999999999999", 0x4058fffffffffff9u64),
+        ("100.0000000000000", 0x4059000000000000u64),
+        ("100.0000000000001", 0x4059000000000007u64),
+    ] {
+        for padding in ["", "                                "] {
+            let data = format!("[{},-{}]{}", text, text, padding);
+            let values = crate::direct::from_slice::<Vec<f64>>(data.as_bytes()).unwrap();
+            assert!(values.len() == 2 && values[0].to_bits() == bits);
+            assert!(values[1].to_bits() == (bits | 0x8000000000000000));
+        }
+    }
+}
+
+#[test]
 fn direct_longer_scales_straddle_the_exact_integer_limit() {
     // Binary64 bits of the exact rationals (2^53 + delta) / 10^places
     // for delta in {-1, 0, 1}. Include the scale just beyond 15 places.
