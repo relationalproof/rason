@@ -159,7 +159,15 @@ fn integer(bytes: &[u8]) -> Option<(State, usize)>
     let state = step(Minus, bytes[i]);
     if let Invalid = state { return None; }
     i += 1;
-    i = extend(bytes, i, state);
+    if let Integer = state {
+        // Short integers can reach the separator before a SIMD load pays off.
+        let stop = i + 3;
+        while i < bytes.len() && i < stop {
+            if bytes[i] < b'0' || bytes[i] > b'9' { return Some((Integer, i)); }
+            i += 1;
+        }
+        i = extend(bytes, i, Integer);
+    }
     Some((state, i))
 }
 
