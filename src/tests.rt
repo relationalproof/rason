@@ -63,6 +63,33 @@ fn number_runs_preserve_spelling_and_delimiters() {
 }
 
 #[test]
+fn number_transitions_consume_exact_prefixes() {
+    // A non-digit after a valid prefix may begin a fraction or exponent.
+    // Keep digits after the probe so both transitions can succeed.
+    for prefix in ["-0", "-7", "0.1", "7E-1"] {
+        for size in [1usize, 15, 16, 17, 31, 32, 33, 64] {
+            let mut input = String::from(prefix);
+            input.push('7');
+            for _ in 0..size { input.push('7'); }
+            let end = input.len();
+            input.push(',');
+            let mut bytes = input.into_bytes();
+            let i = prefix.len();
+            for code in 0u16..256 {
+                let b = code as u8;
+                assert!(i < bytes.len());
+                bytes[i] = b;
+                let digit = b >= b'0' && b <= b'9';
+                let dot = b == b'.' && (prefix == "-0" || prefix == "-7");
+                let exp = (b == b'e' || b == b'E') && prefix != "7E-1";
+                let n = if (digit && prefix != "-0") || dot || exp { end } else { i };
+                assert!(crate::number::scan(&bytes) == Some(n));
+            }
+        }
+    }
+}
+
+#[test]
 fn read_and_report_offsets() {
     let mut input: &[u8] = b"[true]";
     assert!(matches!(from_reader(&mut input), Ok(Value::Array(_))));
