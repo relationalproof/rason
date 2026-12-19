@@ -230,6 +230,22 @@ def coefficient_inputs(seed):
             yield f"{order}-{width}", polygon_bytes(values)
 
 
+def blend_inputs(seed):
+    # Use the same signs and digits with and without a decimal point.
+    # Shuffle only the choice of token kind, preserving order within each.
+    rng = random.Random(seed)
+    rows = [(rng.choice(("", "-")), str(rng.randrange(10**17, 10**18))) for _ in range(4096)]
+    grouped = [0] * len(rows) + [1] * len(rows)
+    shuffled = grouped.copy()
+    rng.shuffle(shuffled)
+    for width in (8, 11, 16, 18):
+        integers = [sign + digits[:width] for sign, digits in rows]
+        decimals = [sign + digits[:2] + "." + digits[2:width] for sign, digits in rows]
+        for label, order in (("grouped", grouped), ("alternating", [0, 1] * len(rows)), ("shuffled", shuffled)):
+            streams = (iter(integers), iter(decimals))
+            yield f"blend-{label}-{width}", polygon_bytes([next(streams[k]) for k in order])
+
+
 def compact_inputs(seed):
     # Use prefixes of the same signed magnitudes at every width. The
     # decimal cases hold total digits constant while moving the point.
@@ -332,6 +348,7 @@ def suffix_inputs(seed):
 
 # These generated documents are shared by revision and peer comparisons.
 PEER_POLYGONS = {
+    "blends": (blend_inputs, "vary integer and fraction order at a fixed coefficient width"),
     "compact": (compact_inputs, "sweep short integers and move the point within nine-digit coefficients"),
     "cutoffs": (cutoff_inputs, "group or shuffle coefficients across the decimal and binary conversion limits"),
     "scale": (scale_inputs, "move the decimal point through signed 19- and 20-digit coefficients"),

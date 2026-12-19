@@ -202,6 +202,35 @@ class ScansTest(unittest.TestCase):
             self.assertEqual(len(values), 16384)
             self.assertEqual({len(x.split(".")[1]) for x in values}, {width} if width else set(range(1, 18)))
 
+    def test_blends_only_change_the_order_of_integers_and_fractions(self):
+        cases = dict(fixtures(dict(only="scans", suite="blends", seed=42)))
+        self.assertEqual(len(cases), 12)
+        permutations = set()
+        for width in (8, 11, 16, 18):
+            pairs = []
+            for order in ("grouped", "alternating", "shuffled"):
+                data = cases[f"polygon/blend-{order}-{width}"]
+                doc = json.loads(data, parse_int=str, parse_float=str)
+                rings = doc["features"][0]["geometry"]["coordinates"]
+                values = [x for ring in rings for point in ring for x in point]
+                kinds = tuple("." in x for x in values)
+                if order == "grouped":
+                    self.assertEqual(kinds, (False,) * 4096 + (True,) * 4096)
+                elif order == "alternating":
+                    self.assertEqual(kinds, (False, True) * 4096)
+                else:
+                    self.assertTrue(3000 < sum(x != y for x, y in zip(kinds, kinds[1:])) < 5000)
+                    permutations.add(kinds)
+                ints = [x for x in values if "." not in x]
+                decimals = [x for x in values if "." in x]
+                self.assertEqual({len(x.removeprefix("-")) for x in ints}, {width})
+                self.assertEqual({len(x.split(".")[1]) for x in decimals}, {width - 2})
+                self.assertEqual(ints, [x.replace(".", "") for x in decimals])
+                pairs.append((ints, decimals, len(data)))
+            self.assertEqual(pairs[0], pairs[1])
+            self.assertEqual(pairs[0], pairs[2])
+        self.assertEqual(len(permutations), 1)
+
     def test_compact_widths_signs_points_and_permutation(self):
         cases = dict(fixtures(dict(only="scans", suite="compact", seed=8259)))
         self.assertEqual(len(cases), 24)
