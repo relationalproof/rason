@@ -1,12 +1,12 @@
 //! Fixed-point numbers for direct binary64 decoding.
 use super::{State, step};
-use std::simd::prelude::{i8x8, i8x32, mask8x8, u8x8, u8x32, u32x8, SimdPartialOrd, SimdUint};
+use std::simd::prelude::{i8x8, i8x32, mask8x8, u8x8, u8x32, u32x2, u32x4, u32x8, SimdPartialOrd, SimdUint};
 use State::{Integer, Minus, Invalid, Fraction};
 ghost { from Rattle.rason.types use Start, Dot, Fraction, Integer };
 ghost { from native.List use get_or };
 ghost { from Prim.Native.Nat use ◌%◌ };
-ghost { from Rattle.core.specs.Numbers.Simd use any, bools, leading_unset };
-ghost { from std.List use map };
+ghost { from Rattle.core.specs.Numbers.Simd use any, bools, leading_unset, unsigned };
+ghost { from std.List use map, foldl };
 ghost { from native.Bool use ltb };
 
 #[inline(always)]
@@ -754,6 +754,21 @@ const POWERS: &[u32; 16] = &[
     100000000, 10000000, 1000000, 100000, 10000, 1000, 100, 10, 1, 0, 0, 0, 0, 0, 0, 0,
 ];
 
+// Sum opposite halves, then quarters, without adding a zero lane.
+// All operations have the same wrapping semantics as reduce_sum.
+#[inline(always)]
+#[total]
+fn sum8(products: u32x8) -> u32
+    ensures value { result ≡ foldl (unsigned 32).add 0 products }
+{
+    let [a, b, c, d, e, f, g, h] = products.to_array();
+    let halves = u32x4::from_array([a, b, c, d]) + u32x4::from_array([e, f, g, h]);
+    let [i, j, k, l] = halves.to_array();
+    let pairs = u32x2::from_array([i, j]) + u32x2::from_array([k, l]);
+    let [x, y] = pairs.to_array();
+    x.wrapping_add(y)
+}
+
 // Compute the weighted digits and keep the validation mask in SIMD
 // lanes. The numeric fields are usable only after checking the mask.
 #[inline(always)]
@@ -779,7 +794,7 @@ fn group(block: u8x8, width: usize) -> (u64, u64, mask8x8)
     let limits = i8x8::from_slice(&LIMITS[offset..]);
     let bad = shifted.cast_signed().simd_gt(limits);
     let weights = u32x8::from_slice(&POWERS[offset + 1..]);
-    let value = (digits.cast::<u32>() * weights).reduce_sum();
+    let value = sum8(digits.cast::<u32>() * weights);
     (value as u64, POWERS[offset] as u64, bad)
 }
 

@@ -113,6 +113,44 @@ correct [ _, _, _, _, _, _ ] bad _ = absurd (omega only bad)
 correct [ _, _, _, _, _, _, _ ] bad _ = absurd (omega only bad)
 correct (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) bad _ = absurd (omega only bad)
 
+-- Expose the eight inputs so both orders of addition reduce to
+-- arithmetic modulo 2^32, even when an invalid block overflows.
+lanes8 : (xs : List ℕ) → length xs ≡ 8 →
+    xs ≡ [ get_or xs 0 0, get_or xs 1 0, get_or xs 2 0, get_or xs 3 0,
+           get_or xs 4 0, get_or xs 5 0, get_or xs 6 0, get_or xs 7 0 ]
+lanes8 [ a, b, c, d, e, f, g, h ] _ = refl
+lanes8 [] bad = absurd (omega only bad)
+lanes8 [ _ ] bad = absurd (omega only bad)
+lanes8 [ _, _ ] bad = absurd (omega only bad)
+lanes8 [ _, _, _ ] bad = absurd (omega only bad)
+lanes8 [ _, _, _, _ ] bad = absurd (omega only bad)
+lanes8 [ _, _, _, _, _ ] bad = absurd (omega only bad)
+lanes8 [ _, _, _, _, _, _ ] bad = absurd (omega only bad)
+lanes8 [ _, _, _, _, _, _, _ ] bad = absurd (omega only bad)
+lanes8 (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) bad = absurd (omega only bad)
+
+pub number-fixed-sum8-returns : needs.number-fixed-sum8-returns-goal
+unfolding zip_with foldl
+number-fixed-sum8-returns it =
+    let xs = it.args.products in
+    let len = it.ranges.products-length in
+    let input : xs ≡ [ it.element-value.value, it.element-value-2.value, it.element-value-3.value,
+                       it.element-value-4.value, it.element-value-5.value, it.element-value-6.value,
+                       it.element-value-7.value, it.element-value-8.value ] =
+        grind_qf only (lanes8 xs len, it.to_array-a.ensures.value,
+            it.element-value.is, it.element-value-2.is, it.element-value-3.is, it.element-value-4.is,
+            it.element-value-5.is, it.element-value-6.is, it.element-value-7.is, it.element-value-8.is,
+            get_elem?-eq-get_or xs 0 {n = 0} (omega only len), get_elem?-eq-get_or xs 0 {n = 1} (omega only len),
+            get_elem?-eq-get_or xs 0 {n = 2} (omega only len), get_elem?-eq-get_or xs 0 {n = 3} (omega only len),
+            get_elem?-eq-get_or xs 0 {n = 4} (omega only len), get_elem?-eq-get_or xs 0 {n = 5} (omega only len),
+            get_elem?-eq-get_or xs 0 {n = 6} (omega only len), get_elem?-eq-get_or xs 0 {n = 7} (omega only len)) in
+    grind_qf only (input, it.from_array.ensures.value, it.from_array-2.ensures.value,
+        it.add-halves.ensures.value, it.to_array-i.ensures.value,
+        it.element-value-9.is, it.element-value-10.is, it.element-value-11.is, it.element-value-12.is,
+        it.from_array-3.ensures.value, it.from_array-4.ensures.value,
+        it.add-pairs.ensures.value, it.to_array-x.ensures.value,
+        it.element-value-13.is, it.element-value-14.is, it.wrapping_add.ensures.value)
+
 pub number-fixed-group-returns-clause-complete : needs.number-fixed-group-returns-clause-complete-goal
 number-fixed-group-returns-clause-complete it good =
     let proof = correct it.args.block it.ranges.block-length it.ranges.block-lanes it.args.width it.requires.width in
@@ -131,9 +169,9 @@ number-fixed-group-returns-clause-sound it clear =
         grind_qf only (it.splat-2.ensures.value, it.add-shifted.ensures.value, it.cast_signed.ensures.lanes,
             it.offset.is, it.index.ensures.value, it.from_slice-limits.ensures.value,
             it.simd_gt-bad.ensures.value, clear) in
-    let value : it.reduce_sum-value.result ≡ weighted w xs =
+    let value : it.sum8-value.result ≡ weighted w xs =
         grind_qf only (digits, it.offset.is, it.index-2.ensures.value, it.from_slice-weights.ensures.value,
-            it.cast.ensures.value, it.mul.ensures.value, it.reduce_sum-value.ensures.value) in
+            it.cast.ensures.value, it.mul.ensures.value, it.sum8-value.ensures.value) in
     let fit : 8 - w < length powers = omega only in
     let factor : it.element-value.value ≡ get_or powers (8 - w) 0 =
         grind_qf only (it.offset.is, it.element-value.is, get_elem?-eq-get_or powers 0 fit) in
