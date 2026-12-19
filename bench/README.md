@@ -1,6 +1,12 @@
 # Rason benchmarks
 
-The [variable-width SIMD comparison](TAIL.md) measures CPU cycles,
+The [short decimal study](SHORT.md) compares direct polygon decoding
+against two previous Rason revisions and five other libraries. It
+includes guarded wall-clock timings and independent CPU counters.
+Use `bench/counters.py --rotate` to run each driver in every position
+and `bench/counters.py --rotate --audit FILE` to check a saved CSV.
+
+The [earlier variable-width SIMD comparison](TAIL.md) measures CPU cycles,
 branch misses and instructions across 25 polygon workloads. Use
 `bench/counters.py --tails --pairs 6 --before PATH` to alternate
 revisions and `--tails --pairs 6 --audit FILE` to check a saved CSV.

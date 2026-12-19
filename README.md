@@ -114,19 +114,28 @@ End-to-end parsing and writing are covered by tests.
 
 ### Direct polygon decoding
 
-The [variable-width SIMD reader](bench/TAIL.md) used **20–30% fewer
-user-space CPU cycles** when decimal lengths varied randomly. It
-needed 8–12% fewer cycles on the two Canada inputs than the previous
-reader. Some fixed lengths cost more, including four and nine decimal
-places. The comparison used two cores of a shared Ryzen AI MAX+ 395.
-These hardware counters do not measure elapsed time.
+The [short decimal benchmark](bench/SHORT.md) extracts 111,126 binary64
+components from a complete document with a known schema. Rason Direct
+reached **2,145–2,487 MB/s** on two Canada files in two runs on a
+shared Ryzen AI MAX+ 395. Both files describe the same geometry with
+different decimal spellings.
 
-The [previous revision's throughput benchmark](bench/FOUR.md) extracted
-111,126 binary64 components per file. In two runs on logical CPU 8,
-that revision reached 1,883–2,071 MB/s, or 1.03–1.13× simdjson On-Demand
-and 2.03–2.96× serde_json with `float_roundtrip`. Both Canada files
-describe the same geometry with different decimal spellings. These
-results apply to a single known schema.
+| Driver | Rason Direct throughput relative to driver | Faster pairs |
+|---|---:|---:|
+| simdjson On-Demand | 1.22–1.41× | 52/56 |
+| sonic-rs | 2.10–2.23× | 56/56 |
+| simd-json | 2.12–2.45× | 56/56 |
+| serde_json with `float_roundtrip` | 2.49–3.75× | 56/56 |
+| Go `encoding/json` | 9.88–10.71× | 56/56 |
+
+The ratios compare median throughputs within each file and run.
+All seven drivers, including Rason Indexed, agreed on every output
+byte. No pair reached 10× against serde_json.
+
+Compared with the [previous reader](bench/TAIL.md), throughput rose
+3–7% on Canada and 22–26% for one through seven fractional digits.
+A fixed width of 17 digits lost less than 0.4%. The [full results](bench/SHORT.md#comparing-rason-revisions)
+also compare directly against the [four-digit reader](bench/FOUR.md).
 
 ### Collecting floating-point coordinates through a DOM
 
