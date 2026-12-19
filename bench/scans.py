@@ -1,0 +1,93 @@
+"""Compare two Rason revisions, preserving number tokens on identical inputs."""
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import random
+
+from common import corpus
+from load_guard import LoadGuard
+from run import ROOT, RASON, invoke, measure, trees
+
+
+def inputs(seed):
+    yield from corpus()
+    for name, data in trees(seed):
+        if name in {"records", "numbers", "digits", "nested", "padded-16384"}:
+            yield name, data
+    # Keep the amount of fractional data constant as tokens get longer.
+    rng = random.Random(seed)
+    digits = rng.randbytes(262144).translate(bytes(48 + i % 10 for i in range(256)))
+    for n in (16, 64, 256, 1024, 4096):
+        yield f"fraction-{n}", b"[0." + b",0.".join(
+            digits[i:i + n] for i in range(0, len(digits), n)) + b"]"
+    yield "mixed-padding", b"[" + b"\r\n\t " * 65536 + b"1]"
+    value = list(range(4096))
+    for _ in range(64):
+        value = [value]
+    yield "deep-tabs", json.dumps(value, indent="\t").encode()
+
+
+def cases(seed):
+    for mode in ("document", "parse"):
+        for name, data in inputs(seed):
+            yield mode + "/" + name, data
+
+
+def tokens(data):
+    def number(spelling):
+        return ("number", spelling)
+
+    return json.loads(data, parse_int=number, parse_float=number)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--before", required=True, type=Path)
+    parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
+    parser.add_argument("--cycles", type=int, default=6, help="pairs of alternating rounds")
+    parser.add_argument("--ms", type=int, default=30)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--reverse", action="store_true")
+    parser.add_argument("--max-busy", type=int)
+    parser.add_argument("--out", type=Path, default=ROOT / "build/scans.json")
+    args = parser.parse_args()
+    if min(args.cycles, args.ms) < 1:
+        parser.error("cycles and ms must be positive")
+    if args.max_busy is not None and args.max_busy < 2:
+        parser.error("max-busy should allow for the benchmark CPU")
+    guard = LoadGuard(args.max_busy) if args.max_busy else None
+    os.sched_setaffinity(0, {args.cpu})
+    paths = {"before": args.before.resolve(), "rason": RASON}
+    if args.reverse:
+        paths = dict(reversed(list(paths.items())))
+    settings = dict(only="scans", seed=args.seed, cpu=args.cpu, rounds=args.cycles * 2,
+                    ms=args.ms, reverse=args.reverse, max_busy=args.max_busy,
+                    binary_sha256={k: hashlib.sha256(p.read_bytes()).hexdigest()
+                                   for k, p in paths.items()})
+    if guard:
+        settings["min_child_share"] = guard.min_share
+    report = {"settings": settings, "cases": {}}
+    print("Input MB/s".ljust(26), "   before    rason    ratio")
+    for label, data in cases(args.seed):
+        mode = label.split("/")[0]
+        group = {k: (p, mode) for k, p in paths.items()}
+        expected = invoke(group["before"], data)
+        if tokens(expected) != tokens(data):
+            raise ValueError(f"{label} baseline changed the input value or number spelling")
+        retries = guard.retries if guard else 0
+        result = measure(group, data, expected, settings["rounds"], args.ms,
+                         reference="before", sample=guard or invoke)
+        if guard:
+            result["load_retries"] = guard.retries - retries
+        report["cases"][label] = result
+        rows = result["measurements"]
+        print(f"{label:26} {rows['before']['MB_s']:9.1f} {rows['rason']['MB_s']:8.1f}"
+              f" {result['speedup']:7.2f}x", flush=True)
+    args.out.write_text(json.dumps(report, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

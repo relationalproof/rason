@@ -1,0 +1,45 @@
+import json
+import unittest
+from unittest.mock import patch
+
+from report import audit
+from run import measure
+from scans import inputs, tokens
+
+
+class ScansTest(unittest.TestCase):
+    def test_tokens(self):
+        self.assertNotEqual(tokens(b"[1.00]"), tokens(b"[1.0]"))
+        self.assertNotEqual(tokens(b"[1]"), tokens(b"[true]"))
+        self.assertNotEqual(tokens(b"[-0]"), tokens(b"[0]"))
+
+    @patch("scans.corpus", return_value=[])
+    def test_decimal_scale(self, _):
+        for name, data in inputs(42):
+            if name.startswith("fraction-"):
+                n = int(name.split("-")[1])
+                values = json.loads(data, parse_float=str)
+                self.assertEqual(len(values) * n, 262144)
+                self.assertTrue(all(len(x.split(".")[1]) == n for x in values))
+
+    @patch("scans.inputs", return_value=[("sample", b"[1]")])
+    def test_revision_ratio_and_audit(self, _):
+        def invoke(driver, data, count=0):
+            if count:
+                return str(count * driver).encode()
+            return b"[1]"
+
+        with patch("run.invoke", side_effect=invoke):
+            result = measure({"rason": 1000000, "before": 2000000}, b"[1]", b"[1]",
+                             2, 1, reference="before", sample=invoke)
+        self.assertEqual(result["paired_speedups"], [2, 2])
+        report = {"settings": dict(only="scans", seed=42, rounds=2),
+                  "cases": {"document/sample": result, "parse/sample": result}}
+        audit(report)
+        result["speedup"] = 10
+        with self.assertRaisesRegex(ValueError, "inconsistent ratios"):
+            audit(report)
+
+
+if __name__ == "__main__":
+    unittest.main()

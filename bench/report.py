@@ -12,11 +12,14 @@ from documents import inputs
 from github import layouts
 from peers import cases as peer_cases, dom, typed
 from run import arrays, trees
+from scans import cases as scan_cases
 
 
 def fixtures(settings):
     seed = settings["seed"]
     mode = settings["only"]
+    if mode == "scans":
+        yield from scan_cases(seed)
     if mode == "peers":
         for label, data, _ in peer_cases(seed):
             yield label, data
@@ -41,6 +44,7 @@ def audit(report):
     settings = report["settings"]
     cases = report["cases"]
     checked = set()
+    reference = "before" if settings["only"] == "scans" else "serde"
     for name, data in fixtures(settings):
         case = cases[name]
         if len(data) != case["input_bytes"] or hashlib.sha256(data).hexdigest() != case["sha256"]:
@@ -55,6 +59,8 @@ def audit(report):
                 raise ValueError(f"{name} invalid mismatch count")
         else:
             rounds = settings["rounds"]
+        if settings["only"] == "scans":
+            expected = {"rason", "before"}
         if settings["only"] == "github":
             if name.startswith("borrowed/"):
                 expected.remove("go")
@@ -79,8 +85,8 @@ def audit(report):
             ns = median(times[engine])
             if not (math.isclose(ns, row["ns_doc"]) and math.isclose(len(data) * 1000 / ns, row["MB_s"])):
                 raise ValueError(f"{name}/{engine} inconsistent timing or throughput")
-        pairs = [s / r for s, r in zip(times["serde"], times["rason"])]
-        ratio = median(times["serde"]) / median(times["rason"])
+        pairs = [s / r for s, r in zip(times[reference], times["rason"])]
+        ratio = median(times[reference]) / median(times["rason"])
         if pairs != case["paired_speedups"] or not math.isclose(ratio, case["speedup"]):
             raise ValueError(f"{name} inconsistent ratios")
         checked.add(name)
@@ -105,13 +111,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reports", nargs="+", type=Path)
     parser.add_argument("--engine", default="rason")
-    parser.add_argument("--reference", default="serde")
+    parser.add_argument("--reference")
     parser.add_argument("--group", help="Only compare cases with this prefix, e.g. dom or owned")
     parser.add_argument("--throughput", action="store_true", help="Show every driver in MB/s")
     args = parser.parse_args()
     reports = [json.loads(path.read_text()) for path in args.reports]
     for report in reports:
         audit(report)
+    if args.reference is None:
+        args.reference = "before" if reports[0]["settings"]["only"] == "scans" else "serde"
     cases = reports[0]["cases"]
     if any(item["cases"].keys() != cases.keys() for item in reports):
         parser.error("choose reports with the same cases")

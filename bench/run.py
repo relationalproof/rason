@@ -88,7 +88,7 @@ def differential(seed):
     print("Byte arrays: 20 valid inputs and 128 damaged positions passed on all five paths.", flush=True)
 
 
-def measure(drivers, data, expected, rounds, ms, *, normalize=None, sample=invoke):
+def measure(drivers, data, expected, rounds, ms, *, normalize=None, sample=invoke, reference="serde"):
     results = {}
     for name, driver in drivers.items():
         output = invoke(driver, data)
@@ -115,11 +115,11 @@ def measure(drivers, data, expected, rounds, ms, *, normalize=None, sample=invok
     for row in results.values():
         row["ns_doc"] = statistics.median(row["ns"]) / row["iterations"]
         row["MB_s"] = len(data) * 1000 / row["ns_doc"]
-    ratios = [(s / results["serde"]["iterations"]) / (r / results["rason"]["iterations"])
-              for s, r in zip(results["serde"]["ns"], results["rason"]["ns"])]
+    ratios = [(s / results[reference]["iterations"]) / (r / results["rason"]["iterations"])
+              for s, r in zip(results[reference]["ns"], results["rason"]["ns"])]
     return {"input_bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
             "measurements": results, "paired_speedups": ratios,
-            "speedup": results["serde"]["ns_doc"] / results["rason"]["ns_doc"]}
+            "speedup": results[reference]["ns_doc"] / results["rason"]["ns_doc"]}
 
 
 def main():
