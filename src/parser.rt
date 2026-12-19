@@ -152,25 +152,17 @@ impl<'a> Parser<'a> {
 
     fn escape(&mut self) -> Option<char> {
         match self.next()? {
-            b'"' => Some('"'),
-            b'\\' => Some('\\'),
-            b'/' => Some('/'),
-            b'b' => Some('\x08'),
-            b'f' => Some('\x0c'),
-            b'n' => Some('\n'),
-            b'r' => Some('\r'),
-            b't' => Some('\t'),
             b'u' => {
                 let high = self.hex4()?;
                 if high >= 0xd800 && high <= 0xdbff {
                     if !self.eat(b'\\') || !self.eat(b'u') { return None; }
                     let low = self.hex4()?;
                     if low < 0xdc00 || low > 0xdfff { return None; }
-                    return char::from_u32(0x10000 + (high - 0xd800) * 1024 + (low - 0xdc00));
+                    return char::from_u32(crate::strings::pair(high, low));
                 }
                 char::from_u32(high)
             }
-            _ => None,
+            code => crate::strings::decode(code),
         }
     }
 
@@ -182,7 +174,7 @@ impl<'a> Parser<'a> {
             let start = self.pos;
             while self.pos < self.input.len() {
                 let byte = self.input[self.pos];
-                if byte == b'"' || byte == b'\\' || byte < 32 { break; }
+                if crate::strings::must_escape(byte) { break; }
                 self.pos += 1;
             }
             let run = self.input.get(start..self.pos)?;

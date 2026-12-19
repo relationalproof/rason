@@ -1,0 +1,56 @@
+//! Both directions use the same specification for the one-letter JSON escapes.
+ghost { from Rattle.rason.specs.Strings use needs_escape, unescape };
+
+#[inline(always)]
+#[total]
+pub(crate) fn must_escape(byte: u8) -> bool
+    ensures { result ≡ needs_escape byte }
+{
+    byte < 32 || byte == b'"' || byte == b'\\'
+}
+
+#[total]
+pub(crate) fn decode(code: u8) -> Option<char>
+    ensures { result ≡ unescape code }
+{
+    match code {
+        b'"' => Some('"'),
+        b'\\' => Some('\\'),
+        b'/' => Some('/'),
+        b'b' => Some('\x08'),
+        b'f' => Some('\x0c'),
+        b'n' => Some('\n'),
+        b'r' => Some('\r'),
+        b't' => Some('\t'),
+        _ => None,
+    }
+}
+
+/// A short escape must decode to the original byte. Only control bytes
+/// need the six-byte fallback when a required escape has no short form.
+#[total]
+pub(crate) fn encode(byte: u8) -> Option<u8>
+    requires { needs_escape byte ≡ true }
+    ensures { elim result [ Some code ↦ unescape code ≡ Some byte | None ↦ byte < 32 ] }
+{
+    match byte {
+        b'"' => Some(b'"'),
+        b'\\' => Some(b'\\'),
+        8 => Some(b'b'),
+        12 => Some(b'f'),
+        b'\n' => Some(b'n'),
+        b'\r' => Some(b'r'),
+        b'\t' => Some(b't'),
+        _ => None,
+    }
+}
+
+/// Decode the two ten-bit payloads above the BMP.
+#[total]
+pub(crate) fn pair(high: u32, low: u32) -> u32
+    requires { (55296 ≤ high) × (high < 56320) × (56320 ≤ low) × (low < 57344) }
+    ensures { result ≡ 65536 + (high - 55296) * 1024 + (low - 56320) }
+    ensures scalar { (65536 ≤ result) × (result ≤ 1114111) }
+{
+    0x10000 + (high - 0xd800) * 1024 + (low - 0xdc00)
+}

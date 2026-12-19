@@ -1,6 +1,7 @@
 //! Compact and indented output use the same traversal and escaping rules.
 use crate::{Error, MAX_DEPTH, Value};
 use std::io::Write;
+ghost { from Rattle.rason.specs.Strings use needs_escape };
 
 pub fn to_string(value: &Value) -> Result<String, Error> {
     String::from_utf8(to_vec(value)?).map_err(|_| Error::Encoding)
@@ -82,25 +83,12 @@ fn encode<W: Write>(out: &mut W, value: &Value, depth: u8, pretty: bool) -> Resu
     }
 }
 
-/// RFC 8259 section 7. All other bytes pass through, including UTF-8 continuation bytes.
-#[inline(always)]
-#[total]
-fn must_escape(byte: u8) -> bool
-    ensures { result ≡ (ltb byte 32 || eqb byte 34 || eqb byte 92) }
+fn escape<W: Write>(out: &mut W, byte: u8) -> Result<(), Error>
+    requires { needs_escape byte ≡ true }
 {
-    byte < 32 || byte == b'"' || byte == b'\\'
-}
-
-fn escape<W: Write>(out: &mut W, byte: u8) -> Result<(), Error> {
-    match byte {
-        b'"' => put(out, b"\\\""),
-        b'\\' => put(out, b"\\\\"),
-        b'\n' => put(out, b"\\n"),
-        b'\r' => put(out, b"\\r"),
-        b'\t' => put(out, b"\\t"),
-        8 => put(out, b"\\b"),
-        12 => put(out, b"\\f"),
-        _ => {
+    match crate::strings::encode(byte) {
+        Some(code) => put(out, &[b'\\', code]),
+        None => {
             let hex = b"0123456789abcdef";
             let high = hex[(byte / 16) as usize];
             let low = hex[(byte % 16) as usize];
@@ -116,7 +104,7 @@ fn quoted<W: Write>(out: &mut W, text: &str) -> Result<(), Error> {
     let mut i = 0;
     while i < bytes.len() {
         let byte = bytes[i];
-        if must_escape(byte) {
+        if crate::strings::must_escape(byte) {
             if start < i { put(out, &bytes[start..i])?; }
             escape(out, byte)?;
             start = i + 1;

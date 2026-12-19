@@ -1,0 +1,16 @@
+-- RFC 8259 §7. Values are Unicode code points, equal to bytes for ASCII.
+from RattleGenerated.Prelude use Bool, None, Option, Some, cond, eqb, ltb, ℕ, ◌||◌
+
+abbrev pub needs_escape : ℕ → Bool
+needs_escape byte = ltb byte 32 || eqb byte 34 || eqb byte 92
+
+abbrev pub unescape : ℕ → Option ℕ
+unescape code =
+  cond (eqb code 34) (Some 34)
+  (cond (eqb code 92) (Some 92)
+  (cond (eqb code 47) (Some 47)
+  (cond (eqb code 98) (Some 8)
+  (cond (eqb code 102) (Some 12)
+  (cond (eqb code 110) (Some 10)
+  (cond (eqb code 114) (Some 13)
+  (cond (eqb code 116) (Some 9) None)))))))
