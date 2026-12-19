@@ -133,14 +133,33 @@ def float_inputs(seed):
         ("exponent", [f"{n}e-6" for n in coefficients]),
         ("long", [x + "0" * 32 for x in fixed]),
     ]:
-        points = (f"[{x},{y}]" for x, y in zip(values[::2], values[1::2]))
-        yield name, (b'{"features":[{"geometry":{"coordinates":[['
-                     + ",".join(points).encode("ascii") + b']]}}]}')
+        yield name, polygon_bytes(values)
+
+
+def polygon_bytes(values):
+    if len(values) % 2:
+        raise ValueError("coordinates must come in pairs")
+    points = (f"[{x},{y}]" for x, y in zip(values[::2], values[1::2]))
+    return (b'{"features":[{"geometry":{"coordinates":[['
+            + ",".join(points).encode("ascii") + b']]}}]}')
+
+
+def fraction_inputs(seed):
+    yield from float_inputs(seed)
+    # Move through the first and second eight-digit boundaries, keeping
+    # signs, integer parts, leading fractional digits and pair order fixed.
+    rng = random.Random(seed)
+    values = [f"{rng.randrange(-90, 91)}.{rng.randrange(10**17):017d}" for _ in range(16384)]
+    widths = (7, 8, 9, 12, 15, 16, 17)
+    for width in widths:
+        yield f"width-{width}", polygon_bytes([v[:len(v) - 17 + width] for v in values])
+    yield "mixed", polygon_bytes([v[:len(v) - 17 + rng.choice(widths)] for v in values])
 
 
 def cases(seed, *, suite="numbers"):
-    if suite == "floats":
-        for name, data in float_inputs(seed):
+    if suite in ("floats", "fractions"):
+        source = fraction_inputs if suite == "fractions" else float_inputs
+        for name, data in source(seed):
             yield "polygon/" + name, data
         return
     source = {
@@ -186,6 +205,8 @@ def main():
                           help="vary row width, spacing and transitions between numbers and nulls")
     fixtures.add_argument("--floats", dest="suite", action="store_const", const="floats",
                           help="compare direct binary64 extraction with bitwise output checks")
+    fixtures.add_argument("--fractions", dest="suite", action="store_const", const="fractions",
+                          help="add uniform and mixed widths around eight-digit boundaries")
     parser.set_defaults(suite="numbers")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--max-busy", type=int)

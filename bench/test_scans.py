@@ -141,6 +141,24 @@ class ScansTest(unittest.TestCase):
             self.assertEqual(polygon.reference(data["polygon/" + case]), expected)
         self.assertNotEqual(polygon.reference(data["polygon/integer"]), expected)
 
+    @patch("scans.float_inputs", return_value=[])
+    def test_fraction_widths_share_prefixes(self, _):
+        data = dict(fixtures(dict(only="scans", suite="fractions", seed=42)))
+
+        def spellings(case):
+            doc = json.loads(data["polygon/" + case], parse_float=str)
+            rings = doc["features"][0]["geometry"]["coordinates"]
+            return [x for ring in rings for point in ring for x in point]
+
+        full = spellings("width-17")
+        self.assertEqual(len(full), 16384)
+        widths = {7, 8, 9, 12, 15, 16, 17}
+        for w in widths:
+            self.assertEqual(spellings(f"width-{w}"), [x[:len(x) - 17 + w] for x in full])
+        mixed = spellings("mixed")
+        self.assertEqual({len(x.split(".")[1]) for x in mixed}, widths)
+        self.assertTrue(all(x.startswith(y) for x, y in zip(full, mixed)))
+
     @patch("scans.inputs", return_value=[("sample", b"[1]")])
     def test_revision_ratio_and_audit(self, _):
         def invoke(driver, data, count=0):
