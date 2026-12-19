@@ -2,7 +2,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from report import audit
+from report import audit, fixtures
 from run import measure
 from scans import inputs, string_inputs, tokens, unicode_inputs
 
@@ -45,6 +45,22 @@ class ScansTest(unittest.TestCase):
             self.assertEqual(len(strings), 262144 // n)
             self.assertTrue(all(len(s.encode()) == n for s in strings))
             self.assertEqual(strings[0].isascii(), name.startswith("ascii-"))
+
+    @patch("scans.inputs", return_value=[("digits", b"1")])
+    @patch("scans.string_inputs", return_value=[("text", b'"hi"')])
+    @patch("scans.unicode_inputs", return_value=[("unicode", b'"ok"')])
+    def test_archived_and_current_scan_suites(self, unicode, strings, numbers):
+        for settings, source in [
+            ({}, numbers), ({"strings": False}, numbers), ({"strings": True}, strings),
+            ({"suite": "numbers"}, numbers), ({"suite": "strings"}, strings),
+            ({"suite": "utf8"}, unicode),
+        ]:
+            with self.subTest(settings=settings):
+                name, data = source.return_value[0]
+                self.assertEqual(
+                    list(fixtures(dict(only="scans", seed=42, **settings))),
+                    [("document/" + name, data), ("parse/" + name, data)],
+                )
 
     @patch("scans.inputs", return_value=[("sample", b"[1]")])
     def test_revision_ratio_and_audit(self, _):
