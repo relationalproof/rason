@@ -335,6 +335,8 @@ fn representative(value: u64, nonzero: bool) -> u64
     ensures exact { nonzero ≡ false → result ≡ value }
     ensures odd { nonzero ≡ true → result ≡ 2 * (value / 2) + 1 }
     ensures bounds { (value ≤ result) × (result ≤ value + 1) }
+    ensures below { (m : ℕ) → (result < 2 * m) ↔ (value < 2 * m) }
+    ensures tie { (m : ℕ) → (result ≡ 2 * m) ↔ ((value ≡ 2 * m) × (nonzero ≡ false)) }
 {
     value + (nonzero & (value & 1 == 0)) as u64
 }
