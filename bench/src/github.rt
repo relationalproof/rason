@@ -1,0 +1,143 @@
+//! Decode every field of a Git Trees response. Keep this schema outside the library.
+use rason::{Error, Value, direct::{self, Decode, Fields, Input}, typed::{self, Serialize}};
+use std::collections::BTreeMap;
+use std::hint::black_box;
+use std::io::{self, Write};
+use std::time::Instant;
+
+#[derive(Drop)]
+struct Tree<T> {
+    sha: T,
+    url: T,
+    tree: Vec<Entry<T>>,
+    truncated: bool,
+}
+
+#[derive(Drop)]
+struct Entry<T> {
+    path: T,
+    mode: T,
+    kind: T,
+    sha: T,
+    size: Option<u64>,
+    url: T,
+}
+
+#[derive(Drop)]
+struct TreeFields<T> {
+    sha: Option<T>,
+    url: Option<T>,
+    tree: Option<Vec<Entry<T>>>,
+    truncated: Option<bool>,
+}
+
+#[derive(Drop)]
+struct EntryFields<T> {
+    path: Option<T>,
+    mode: Option<T>,
+    kind: Option<T>,
+    sha: Option<T>,
+    size: Option<Option<u64>>,
+    url: Option<T>,
+}
+
+fn assign<'a, T: Decode<'a>>(slot: &mut Option<T>, input: Input<'_, 'a>) -> Result<(), Error> {
+    if slot.is_some() { return Err(Error::Type("unique field")); }
+    *slot = Some(input.read()?);
+    Ok(())
+}
+
+impl<'a, T: Decode<'a>> Fields<'a> for TreeFields<T> {
+    fn field(&mut self, key: &str, input: Input<'_, 'a>) -> Result<(), Error> {
+        match key {
+            "sha" => assign(&mut self.sha, input),
+            "url" => assign(&mut self.url, input),
+            "tree" => assign(&mut self.tree, input),
+            "truncated" => assign(&mut self.truncated, input),
+            _ => input.skip(),
+        }
+    }
+}
+
+impl<'a, T: Decode<'a>> Fields<'a> for EntryFields<T> {
+    fn field(&mut self, key: &str, input: Input<'_, 'a>) -> Result<(), Error> {
+        match key {
+            "path" => assign(&mut self.path, input),
+            "mode" => assign(&mut self.mode, input),
+            "type" => assign(&mut self.kind, input),
+            "sha" => assign(&mut self.sha, input),
+            "size" => assign(&mut self.size, input),
+            "url" => assign(&mut self.url, input),
+            _ => input.skip(),
+        }
+    }
+}
+
+impl<'a, T: Decode<'a>> Decode<'a> for Tree<T> {
+    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
+        let mut fields = TreeFields { sha: None, url: None, tree: None, truncated: None };
+        input.object(&mut fields)?;
+        Ok(Tree {
+            sha: fields.sha.ok_or(Error::MissingField("sha"))?,
+            url: fields.url.ok_or(Error::MissingField("url"))?,
+            tree: fields.tree.ok_or(Error::MissingField("tree"))?,
+            truncated: fields.truncated.ok_or(Error::MissingField("truncated"))?,
+        })
+    }
+}
+
+impl<'a, T: Decode<'a>> Decode<'a> for Entry<T> {
+    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
+        let mut fields = EntryFields {
+            path: None, mode: None, kind: None, sha: None, size: None, url: None,
+        };
+        input.object(&mut fields)?;
+        Ok(Entry {
+            path: fields.path.ok_or(Error::MissingField("path"))?,
+            mode: fields.mode.ok_or(Error::MissingField("mode"))?,
+            kind: fields.kind.ok_or(Error::MissingField("type"))?,
+            sha: fields.sha.ok_or(Error::MissingField("sha"))?,
+            size: fields.size.unwrap_or(None),
+            url: fields.url.ok_or(Error::MissingField("url"))?,
+        })
+    }
+}
+
+impl<T: Serialize + Drop> Serialize for Tree<T> {
+    fn to_value(&self) -> Result<Value, Error> {
+        let mut obj = BTreeMap::new();
+        obj.insert("sha".to_string(), self.sha.to_value()?);
+        obj.insert("url".to_string(), self.url.to_value()?);
+        obj.insert("tree".to_string(), self.tree.to_value()?);
+        obj.insert("truncated".to_string(), self.truncated.to_value()?);
+        Ok(Value::Object(obj))
+    }
+}
+
+impl<T: Serialize + Drop> Serialize for Entry<T> {
+    fn to_value(&self) -> Result<Value, Error> {
+        let mut obj = BTreeMap::new();
+        obj.insert("path".to_string(), self.path.to_value()?);
+        obj.insert("mode".to_string(), self.mode.to_value()?);
+        obj.insert("type".to_string(), self.kind.to_value()?);
+        obj.insert("sha".to_string(), self.sha.to_value()?);
+        obj.insert("size".to_string(), self.size.to_value()?);
+        obj.insert("url".to_string(), self.url.to_value()?);
+        Ok(Value::Object(obj))
+    }
+}
+
+#[unconfined]
+pub fn measure<'a, T: Decode<'a> + Serialize>(data: &'a [u8], count: usize) {
+    let Ok(tree) = direct::from_slice::<Tree<T>>(data) else { std::process::exit(1); };
+    if count == 0 {
+        io::stdout().write_all(&typed::to_vec(&tree).unwrap()).unwrap();
+        return;
+    }
+    drop(tree);
+    let start = Instant::now();
+    for _ in 0..count {
+        black_box(direct::from_slice::<Tree<T>>(black_box(data)).unwrap());
+    }
+    println!("{}", start.elapsed().as_nanos());
+}
