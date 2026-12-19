@@ -6,6 +6,9 @@ use crate::{Error, MAX_DEPTH, Number, number};
 use std::collections::BTreeMap;
 use std::simd::prelude::{SimdPartialEq, SimdPartialOrd, u8x32};
 ghost { from native.List use replicate };
+ghost { from Rattle.rason.specs.Strings use needs_escape };
+ghost { from Rattle.core.specs.Numbers.Simd use any, leading_unset };
+ghost { from std.List use map };
 
 #[derive(Drop)]
 pub enum Value {
@@ -48,6 +51,21 @@ fn spaces(block: u8x32) -> bool
     ensures { result ≡ true → block ≡ replicate 32 32 }
 {
     block == u8x32::splat(b' ')
+}
+
+#[inline(always)]
+#[total]
+fn string_stop(block: u8x32) -> Option<usize>
+    ensures fits { (i : ℕ) → result ≡ Some i → i < 32 }
+    ensures first {
+        let flags = map needs_escape block in
+        result ≡ cond (any flags) (Some (leading_unset flags)) None
+    }
+{
+    let special = block.simd_lt(u8x32::splat(32))
+        | block.simd_eq(u8x32::splat(b'"'))
+        | block.simd_eq(u8x32::splat(b'\\'));
+    special.first_set()
 }
 
 impl<'a> Parser<'a> {
@@ -202,10 +220,7 @@ impl<'a> Parser<'a> {
         while self.pos < self.input.len() {
             if self.input.len() - self.pos < 32 { break; }
             let block = u8x32::from_slice(&self.input[self.pos..]);
-            let special = block.simd_lt(u8x32::splat(32))
-                | block.simd_eq(u8x32::splat(b'"'))
-                | block.simd_eq(u8x32::splat(b'\\'));
-            if let Some(i) = special.first_set() {
+            if let Some(i) = string_stop(block) {
                 self.pos += i;
                 return std::str::from_utf8(self.input.get(start..self.pos)?).ok();
             }

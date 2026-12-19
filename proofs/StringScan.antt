@@ -1,0 +1,29 @@
+from RattleGenerated.Prelude use ThisTarget
+mod StringScan ⦃this_target : ThisTarget⦄ where
+from Rattle.rason.crate.needs use parser-string_stop-returns-clause-first-goal
+from Rattle.rason.specs.Strings use needs_escape
+from Rattle.core.specs.Numbers.Simd use either
+from native.List use length, replicate
+from native.Bool use eqb, ltb
+from std.List use map, zip_with
+from RattleGenerated.Prelude use Bool, List, [], refl, ℕ, ◌∷◌, ◌≡◌
+
+-- Pointwise interpretation of the three SIMD comparisons and the two masks.
+abbrev flags : List ℕ → ℕ → List Bool
+flags xs n = zip_with either
+    (zip_with either (zip_with ltb xs (replicate n 32)) (zip_with eqb xs (replicate n 34)))
+    (zip_with eqb xs (replicate n 92))
+
+same_flags : (xs : List ℕ) → flags xs (length xs) ≡ map needs_escape xs
+unfolding zip_with map replicate
+same_flags [] = refl
+same_flags (x ∷ xs) = λ j. needs_escape x ∷ same_flags xs j
+
+pub parser-string_stop-returns-clause-first {𝓁} : parser-string_stop-returns-clause-first-goal {𝓁}
+parser-string_stop-returns-clause-first known =
+    let lanes = known.args.block in
+    let same : flags lanes 32 ≡ map needs_escape lanes =
+          grind_qf only (known.ranges.block-length, same_flags lanes) in
+    grind_qf only (same, known.splat.ensures.value, known.splat-2.ensures.value, known.splat-3.ensures.value,
+        known.simd_lt.ensures.value, known.simd_eq.ensures.value, known.simd_eq-2.ensures.value,
+        known.bitor.ensures.value, known.bitor-special.ensures.value, known.first_set.ensures.first)

@@ -2,6 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 pub mod RoundTrip
 pub mod ByteArray
+pub mod StringScan
 
 from Rattle.rason.crate.needs use parser-spaces-returns-goal
 from Rattle.core.specs.Lemmas.Traits.CmpLists use same_if_list_eq
