@@ -41,6 +41,9 @@ functional contracts go further.
   The [loop invariant](proofs/Invariants.antt) relates both the consumed prefix
   and the unread suffix to the full run. [Inductive lemmas](proofs/Lib.antt)
   establish how a new byte changes the run and that rejection is irreversible.
+  [SIMD digit scans](proofs/Digits.antt) count consecutive ASCII digits
+  and preserve the state of the automaton in the integer, fraction and
+  exponent loops. The leading-zero state cannot take this shortcut.
 - The direct `u64` scanner in [number.rt](src/number.rt) is total. On success
   it consumes a nonempty in-bounds prefix accepted by the number automaton
   and returns its exact decimal value. The loop invariant tracks both

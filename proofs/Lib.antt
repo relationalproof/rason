@@ -3,6 +3,7 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 pub mod RoundTrip
 pub mod ByteArray
 pub mod StringScan
+pub mod Digits
 
 from Rattle.rason.crate.needs use parser-direct-same_header-returns-goal
 from Rattle.core.specs.Lemmas.Traits.CmpLists use same_if_list_eq

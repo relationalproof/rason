@@ -34,6 +34,35 @@ fn number_tokens() {
 }
 
 #[test]
+fn number_runs_preserve_spelling_and_delimiters() {
+    let mut digits = String::from("7");
+    for _ in 0..100 {
+        let token = format!("-{}.{}E+{}", digits, digits, digits);
+        assert!(Number::from_str(&token).unwrap().as_str() == token.as_str());
+        let array = format!("[{},0]", token);
+        let doc = crate::document::from_slice(array.as_bytes()).unwrap();
+        assert!(crate::to_string(&doc.to_value().unwrap()).unwrap() == array);
+        assert!(Number::from_str(&format!("0{}", digits)).is_err());
+        assert!(Number::from_str(&format!("{}e-", digits)).is_err());
+        digits.push('0');
+    }
+    // Only an ASCII digit can continue the exponent before more digits.
+    let mut input = format!("1e{}", digits).into_bytes();
+    for i in 3..35 {
+        for c in 0u16..256 {
+            if i < input.len() {
+                input[i] = c as u8;
+                let valid = c >= 48 && c <= 57;
+                assert!(from_slice(&input).is_ok() == valid);
+                assert!(crate::document::from_slice(&input).is_ok() == valid);
+                assert!(crate::validate(&input).is_ok() == valid);
+                input[i] = b'0';
+            }
+        }
+    }
+}
+
+#[test]
 fn read_and_report_offsets() {
     let mut input: &[u8] = b"[true]";
     assert!(matches!(from_reader(&mut input), Ok(Value::Array(_))));

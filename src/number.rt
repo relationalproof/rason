@@ -1,5 +1,9 @@
 //! A Number stores the exact bytes recognized by the number automaton.
 use crate::Error;
+use std::simd::prelude::{u8x32, SimdPartialOrd};
+ghost { from Rattle.core.specs.Numbers.Simd use leading_unset };
+ghost { from std.Bool use not };
+ghost { from std.List use map };
 
 #[derive(Drop)]
 pub struct Number {
@@ -86,6 +90,16 @@ fn accepts(state: State) -> bool
     matches!(state, ZeroInt | Integer | Fraction | Exponent)
 }
 
+#[inline(always)]
+#[total]
+fn digits(block: u8x32) -> usize
+    ensures fits { result ≤ 32 }
+    ensures count { result ≡ leading_unset (map not (map specs.digit block)) }
+{
+    let valid = block.simd_ge(u8x32::splat(b'0')) & block.simd_le(u8x32::splat(b'9'));
+    (!valid).first_set().unwrap_or(32)
+}
+
 /// Return a syntactically complete numeric prefix. The enclosing parser
 /// checks the delimiter or EOF, so '01' cannot be accepted as a document.
 #[total]
@@ -103,6 +117,11 @@ pub(crate) fn scan(bytes: &[u8]) -> Option<usize>
         if let Invalid = next { break; }
         state = next;
         i += 1;
+        // Only these three states loop on every digit. Keep ZeroInt scalar.
+        if matches!(state, Integer | Fraction | Exponent) && bytes.len() - i >= 32 {
+            i += digits(u8x32::from_slice(&bytes[i..]));
+            continue;
+        }
     }
     if accepts(state) { Some(i) } else { None }
 }
