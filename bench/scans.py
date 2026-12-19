@@ -72,9 +72,32 @@ def fused_inputs(seed):
         yield f"late-{size}", encode([ascii_text + "水"] * count)
 
 
+def structure_inputs(seed):
+    yield from corpus()
+    yield next(documents())
+    for name, data in trees(seed):
+        if name != "padded-4096":
+            yield name, data
+    # Preserve the tokens and vary only JSON whitespace.
+    rows = [{"id": i, "flags": [True, False, None], "data": {"name": "水", "empty": []}}
+            for i in range(2000)]
+    yield "layout-compact", encode(rows)
+    for label, indent in [("spaces", "    "), ("tabs", "\t"), ("mixed", " \t ")]:
+        yield "layout-" + label, json.dumps(rows, ensure_ascii=False, indent=indent).encode()
+    yield "flat-scalars", encode([None, False, True, 1, -1, "a"] * 8192)
+    yield "empty-containers", encode([{}, []] * 8192)
+    yield "deep", b'[{"a":' * 63 + b'0' + b'}]' * 63
+    yield "mixed-padding", b"[" + b"\r\n\t " * 65536 + b"1]"
+
+
 def cases(seed, *, suite="numbers"):
-    source = {"numbers": inputs, "strings": string_inputs,
-              "utf8": unicode_inputs, "fused": fused_inputs}[suite]
+    source = {
+        "numbers": inputs,
+        "strings": string_inputs,
+        "utf8": unicode_inputs,
+        "fused": fused_inputs,
+        "structure": structure_inputs,
+    }[suite]
     for mode in ("document", "parse"):
         for name, data in source(seed):
             yield mode + "/" + name, data
@@ -101,6 +124,8 @@ def main():
                           help="include long strings from multiple scripts")
     fixtures.add_argument("--fused", dest="suite", action="store_const", const="fused",
                           help="include equal-length strings with early and late UTF-8")
+    fixtures.add_argument("--structure", dest="suite", action="store_const", const="structure",
+                          help="compare container loops and whitespace layouts")
     parser.set_defaults(suite="numbers")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--max-busy", type=int)

@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from report import audit, fixtures
 from run import measure
-from scans import fused_inputs, inputs, string_inputs, tokens, unicode_inputs
+from scans import fused_inputs, inputs, string_inputs, structure_inputs, tokens, unicode_inputs
 
 
 class ScansTest(unittest.TestCase):
@@ -58,15 +58,32 @@ class ScansTest(unittest.TestCase):
             self.assertTrue(all(s == "水" + "x" * (size - 3) for s in early))
             self.assertEqual(late, [s[::-1] for s in early])
 
+    @patch("scans.corpus", return_value=[])
+    @patch("scans.documents", return_value=iter([("github", b"{}")]))
+    def test_structure_layouts(self, documents, corpus):
+        fixtures = dict(structure_inputs(42))
+        layouts = [d for n, d in fixtures.items() if n.startswith("layout-")]
+        self.assertEqual(len(set(layouts)), 4)
+        expected = tokens(fixtures["layout-compact"])
+        for data in layouts:
+            self.assertEqual(tokens(data), expected)
+        self.assertEqual(len(tokens(fixtures["empty-containers"])), 16384)
+        root = tokens(fixtures["deep"])
+        for _ in range(63):
+            root = root[0]["a"]
+        self.assertEqual(root, ("number", "0"))
+
     @patch("scans.inputs", return_value=[("digits", b"1")])
     @patch("scans.string_inputs", return_value=[("text", b'"hi"')])
     @patch("scans.unicode_inputs", return_value=[("unicode", b'"ok"')])
     @patch("scans.fused_inputs", return_value=[("late", b'"end"')])
-    def test_archived_and_current_scan_suites(self, fused, unicode, strings, numbers):
+    @patch("scans.structure_inputs", return_value=[("deep", b"[{}]")])
+    def test_archived_and_current_scan_suites(self, structure, fused, unicode, strings, numbers):
         for settings, source in [
             ({}, numbers), ({"strings": False}, numbers), ({"strings": True}, strings),
             ({"suite": "numbers"}, numbers), ({"suite": "strings"}, strings),
             ({"suite": "utf8"}, unicode), ({"suite": "fused"}, fused),
+            ({"suite": "structure"}, structure),
         ]:
             with self.subTest(settings=settings):
                 name, data = source.return_value[0]
