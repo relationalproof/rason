@@ -1,0 +1,38 @@
+-- Reading an emitted tree must leave the rest of the input untouched.
+from Rattle.rason.specs.Structure use
+    Kind, val, items, members, Tree, null, boolean, number, string,
+    emptyArray, array, emptyObject, object, last, cons, field, entry,
+    Token, rightArray, rightObject, comma,
+    Stack, push, tailA, tailO, emit, read, reduce, finish, parse, serialize
+from RattleGenerated.Prelude use List, Some, [], refl, ◌∷◌, ◌≡◌
+from std.Path use ap
+
+abbrev settle : Kind → Stack → Stack
+settle val s = s
+settle items s = reduce s
+settle members s = reduce s
+
+abbrev place : (k : Kind) → Tree k → Stack → Stack
+place val t s = push t s
+place items t s = tailA t s
+place members t s = tailO t s
+
+read_emit : {k : Kind} (t : Tree k) (rest : List Token) →
+    settle k (read (emit t rest)) ≡ place k t (read rest)
+read_emit null _ = refl
+read_emit (boolean _) _ = refl
+read_emit (number _) _ = refl
+read_emit (string _) _ = refl
+read_emit emptyArray _ = refl
+read_emit emptyObject _ = refl
+read_emit (array xs) rest = rw (read_emit xs rest) refl
+read_emit (object xs) rest = rw (read_emit xs rest) refl
+read_emit (last x) rest = rw (read_emit x (rightArray ∷ rest)) refl
+read_emit (cons x xs) rest =
+    rw (read_emit x (comma ∷ emit xs rest), read_emit xs rest) refl
+read_emit (field key x) rest = rw (read_emit x (rightObject ∷ rest)) refl
+read_emit (entry key x xs) rest =
+    rw (read_emit x (comma ∷ emit xs rest), read_emit xs rest) refl
+
+pub round_trip : (t : Tree val) → parse (serialize t) ≡ Some t
+round_trip t = ap finish (read_emit t [])

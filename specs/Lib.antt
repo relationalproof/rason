@@ -1,3 +1,4 @@
+pub mod Structure
 pub mod Strings
 
 -- RFC 8259 §6. The four accepting states correspond to 0, a nonzero

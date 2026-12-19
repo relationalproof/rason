@@ -1,0 +1,113 @@
+-- Compact JSON after lexing. Keys and string tokens carry decoded UTF-8.
+-- Number tokens carry their spelling. No assumption about the payload is
+-- needed to prove that grouping and order survive recursive serialization.
+from RattleGenerated.Prelude use Bool, List, None, Option, Some, [], ℕ, ◌∷◌
+
+pub data Kind : Type 0 where
+  val : Kind
+  items : Kind
+  members : Kind
+
+-- Nonempty lists have a distinct last element, so there is no trailing comma.
+pub data Tree : Kind → Type 0 where
+  null : Tree val
+  boolean : Bool → Tree val
+  number : List ℕ → Tree val
+  string : List ℕ → Tree val
+  emptyArray : Tree val
+  array : Tree items → Tree val
+  emptyObject : Tree val
+  object : Tree members → Tree val
+  last : Tree val → Tree items
+  cons : Tree val → Tree items → Tree items
+  field : List ℕ → Tree val → Tree members
+  entry : List ℕ → Tree val → Tree members → Tree members
+
+pub data Token : Type 0 where
+  nilToken : Token
+  boolToken : Bool → Token
+  numToken : List ℕ → Token
+  textToken : List ℕ → Token
+  leftArray : Token
+  rightArray : Token
+  leftObject : Token
+  rightObject : Token
+  colon : Token
+  comma : Token
+
+-- List tails own their closing delimiter. The continuation avoids appends.
+abbrev pub emit : {k : Kind} → Tree k → List Token → List Token
+emit null rest = nilToken ∷ rest
+emit (boolean b) rest = boolToken b ∷ rest
+emit (number n) rest = numToken n ∷ rest
+emit (string s) rest = textToken s ∷ rest
+emit emptyArray rest = leftArray ∷ rightArray ∷ rest
+emit (array xs) rest = leftArray ∷ emit xs rest
+emit emptyObject rest = leftObject ∷ rightObject ∷ rest
+emit (object xs) rest = leftObject ∷ emit xs rest
+emit (last x) rest = emit x (rightArray ∷ rest)
+emit (cons x xs) rest = emit x (comma ∷ emit xs rest)
+emit (field key x) rest = textToken key ∷ colon ∷ emit x (rightObject ∷ rest)
+emit (entry key x xs) rest = textToken key ∷ colon ∷ emit x (comma ∷ emit xs rest)
+
+-- Shift from right to left. A colon records the value waiting for its key.
+pub data Stack : Type 0 where
+  end : Stack
+  error : Stack
+  push : Tree val → Stack → Stack
+  named : Tree val → Stack → Stack
+  closeA : Stack → Stack
+  closeO : Stack → Stack
+  tailA : Tree items → Stack → Stack
+  tailO : Tree members → Stack → Stack
+
+abbrev pub reduce : Stack → Stack
+reduce (push x (closeA r)) = tailA (last x) r
+reduce (push x (tailA xs r)) = tailA (cons x xs) r
+reduce (push (string key) (named x (closeO r))) = tailO (field key x) r
+reduce (push (string key) (named x (tailO xs r))) = tailO (entry key x xs) r
+reduce (closeA r) = closeA r
+reduce (closeO r) = closeO r
+reduce _ = error
+
+abbrev pub openA : Stack → Stack
+openA (closeA r) = push emptyArray r
+openA (tailA xs r) = push (array xs) r
+openA _ = error
+
+abbrev pub openO : Stack → Stack
+openO (closeO r) = push emptyObject r
+openO (tailO xs r) = push (object xs) r
+openO _ = error
+
+abbrev pub separate : Stack → Stack
+separate (tailA xs r) = tailA xs r
+separate (tailO xs r) = tailO xs r
+separate _ = error
+
+abbrev pub bind : Stack → Stack
+bind (push x r) = named x r
+bind _ = error
+
+abbrev pub read : List Token → Stack
+read [] = end
+read (nilToken ∷ rest) = push null (read rest)
+read (boolToken b ∷ rest) = push (boolean b) (read rest)
+read (numToken n ∷ rest) = push (number n) (read rest)
+read (textToken s ∷ rest) = push (string s) (read rest)
+read (leftArray ∷ rest) = openA (reduce (read rest))
+read (leftObject ∷ rest) = openO (reduce (read rest))
+read (rightArray ∷ rest) = closeA (read rest)
+read (rightObject ∷ rest) = closeO (read rest)
+read (colon ∷ rest) = bind (read rest)
+read (comma ∷ rest) = separate (reduce (read rest))
+
+abbrev pub finish : Stack → Option (Tree val)
+finish (push x end) = Some x
+finish _ = None
+
+abbrev pub parse : List Token → Option (Tree val)
+parse input = finish (read input)
+
+abbrev pub serialize : Tree val → List Token
+serialize x = emit x []
