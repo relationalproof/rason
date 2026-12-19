@@ -230,6 +230,21 @@ def coefficient_inputs(seed):
             yield f"{order}-{width}", polygon_bytes(values)
 
 
+def scale_inputs(seed):
+    # Move only the decimal point through the same 19 significant digits.
+    # Both sides of 3 and 11 integer digits matter for eight-lane blocks.
+    rng = random.Random(seed)
+    digits = [str(10**18), str(10**19 - 1)]
+    digits.extend(str(rng.randrange(10**18, 10**19)) for _ in range(8190))
+    splits = [rng.randrange(1, 19) for _ in digits]
+    for width in (*range(1, 19), None):
+        values = []
+        for i, text in enumerate(digits):
+            point = width or splits[i]
+            values.append(("-" if i % 2 else "") + text[:point] + "." + text[point:])
+        yield f"whole-{width or 'mixed'}", polygon_bytes(values)
+
+
 def suffix_inputs(seed):
     # The fraction scanner keeps 19 places on these subunit numbers.
     # Straddle two 32-byte steps and the previous 64-byte token limit.
@@ -252,6 +267,7 @@ POLYGON_SUITES = {
     "signs": sign_inputs,
     "suffixes": suffix_inputs,
     "coefficients": coefficient_inputs,
+    "scale": scale_inputs,
     "integers": integer_inputs,
 }
 
@@ -267,6 +283,8 @@ def add_polygon_suites(fixtures):
                           help="compare signs on the same fractions at the coefficient and lookahead limits")
     fixtures.add_argument("--integers", dest="suite", action="store_const", const="integers",
                           help="decode 15 to 20 decimal digits to binary64 across integer boundaries")
+    fixtures.add_argument("--scale", dest="suite", action="store_const", const="scale",
+                          help="move the decimal point through signed 19-digit coefficients")
     fixtures.add_argument("--coefficients", dest="suite", action="store_const", const="coefficients",
                           help="vary decimal scale and order across the exact integer limit of binary64")
     fixtures.add_argument("--suffixes", dest="suite", action="store_const", const="suffixes",

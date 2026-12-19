@@ -194,6 +194,24 @@ class ScansTest(unittest.TestCase):
             if label.endswith("digits-20"):
                 self.assertEqual(max(values), (1 << 64) - 1)
 
+    def test_scale_preserves_19_digits_signs_and_order(self):
+        cases = fixtures(dict(only="scans", suite="scale", seed=42))
+        reference = None
+        for width, (label, data) in zip((*range(1, 19), "mixed"), cases, strict=True):
+            self.assertEqual(label, f"polygon/whole-{width}")
+            rings = json.loads(data, parse_float=str)["features"][0]["geometry"]["coordinates"]
+            values = [v for ring in rings for point in ring for v in point]
+            self.assertEqual(len(values), 8192)
+            points = {v.lstrip("-").index(".") for v in values}
+            self.assertEqual(points, set(range(1, 19)) if width == "mixed" else {width})
+            digits = [int(v.replace(".", "")) for v in values]
+            if reference is None:
+                self.assertEqual(digits[:2], [10**18, 1 - 10**19])
+                self.assertTrue(all(10**18 <= abs(n) < 10**19 and (n < 0) == (i % 2 == 1)
+                                    for i, n in enumerate(digits)))
+                reference = digits
+            self.assertEqual(digits, reference)
+
     def test_coefficient_order_and_decimal_scale_are_independent(self):
         cases = dict(fixtures(dict(only="scans", suite="coefficients", seed=42)))
         self.assertEqual(len(cases), 24)

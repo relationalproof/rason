@@ -9,7 +9,7 @@ import subprocess
 import polygon
 from peers import coordinate_drivers
 from run import RASON, invoke
-from scans import coefficient_inputs, integer_inputs, precision_inputs, sign_inputs, suffix_inputs
+from scans import coefficient_inputs, integer_inputs, precision_inputs, scale_inputs, sign_inputs, suffix_inputs
 
 
 def neighbors(field, fraction):
@@ -167,6 +167,7 @@ def main():
         check_precision(precision_inputs)
         check_precision(sign_inputs)
         check_precision(coefficient_inputs)
+        check_precision(scale_inputs, peers=args.peers)
         check_precision(integer_inputs, peers=args.peers)
         check_precision(suffix_inputs, peers=args.peers)
         rng = random.Random(0xF64)
