@@ -1,5 +1,11 @@
 # Rason benchmarks
 
+The [large integer study](INTEGERS.md) measures conversion of integer
+tokens to binary64 across the exact integer and signed 64-bit boundaries.
+Use `--integers` with `scans.py`, `peers.py` or `counters.py`.
+The separate `--coefficients` control in `scans.py` and `counters.py`
+moves the decimal point and shuffles values around `2^53`.
+
 The [fraction suffix study](SUFFIXES.md) compares two versions of the
 SIMD digit scan with the previous reader and five other libraries.
 Use `--suffixes` with `scans.py` for revision comparisons or `peers.py`

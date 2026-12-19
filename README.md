@@ -114,7 +114,13 @@ End-to-end parsing and writing are covered by tests.
 
 ### Direct polygon decoding
 
-The [latest polygon benchmark](bench/SUFFIXES.md) measured Rason
+The [integer benchmark](bench/INTEGERS.md) compares Rason `d7a232c`
+with `b4ab894`. On generated polygons whose integer magnitudes ranged
+from `2^53 + 1` through `2^64 − 1`, Direct used **56–69% fewer CPU
+cycles** to decode coordinates into a vector of doubles. Canada showed
+no consistent improvement. These are hardware counts.
+
+The [Canada throughput benchmark](bench/SUFFIXES.md) measured Rason
 Direct at **2,243–2,563 MB/s** on two Canada files. For decoding
 111,126 binary64 coordinates to a flat vector, this was **2.57–3.83×**
 the throughput of serde_json and **1.29–1.47×** that of simdjson

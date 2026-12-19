@@ -89,6 +89,16 @@ functional contracts go further.
   after the decimal point. Both callers bound the eight-byte load and
   require a coefficient below `10^11` for SIMD accumulation. Remaining
   digits use the scalar loop.
+  For integer tokens, the accumulator checks multiplication and addition
+  when a twentieth digit could overflow `u64`. Overflow defers to the
+  general reader. Up to `2^53` inclusive, the integer conversion is exact.
+  Above that threshold the [normalization proof](proofs/Fixed.antt)
+  places the leading bit at position 63. The rounded significand is in
+  `[2^52, 2^53]`, within half a step of the normalized integer and
+  even on a tie. The upper bound allows a carry into the next binade.
+  [Integer tests](bench/INTEGERS.md) compare both signs through the
+  unsigned boundary, including 198 signed midpoint neighbors.
+
   For one to eight fractional digits and a coefficient at most `2^53`,
   the reader divides two exactly representable integers. The
   [arithmetic proofs](proofs/Fixed.antt) check the scale table, invoke
@@ -121,7 +131,9 @@ functional contracts go further.
   240 signed neighbors of exact midpoints at 2048 fractional places,
   including subnormal inputs. With `--peers --stress`, all seven
   drivers are checked against integer rounding on 201,224 components
-  in the [long fraction sweeps](bench/SUFFIXES.md). The
+  in the [long fraction sweeps](bench/SUFFIXES.md) and 147,456 in the
+  [integer sweeps](bench/INTEGERS.md). The two Rason paths also check
+  393,216 fractional components around the exact integer limit. The
   [native tests](src/typed_tests.rt) mix positive and negative zeros
   across both SIMD boundaries and try every byte before a negative
   number after a comma.
