@@ -44,14 +44,24 @@ class PeersTest(unittest.TestCase):
 
     @patch("load_guard.time.sleep")
     @patch("load_guard.busy_cpus", side_effect=[9, 12, 3, 4])
-    @patch("load_guard.snapshot")
+    @patch("load_guard.snapshot", side_effect=[(i, 0) for i in range(8)])
+    @patch("load_guard.child_time", side_effect=[0, 1, 1, 2])
     @patch("load_guard.invoke", side_effect=[b"100", b"900"])
-    def test_contention_retries_even_fast_samples(self, invoke, snapshot, busy, sleep):
+    def test_contention_retries_even_fast_samples(self, invoke, child_time, snapshot, busy, sleep):
         guard = LoadGuard(8)
         self.assertEqual(guard(None, b"data", 3), b"900")
         self.assertEqual(guard.retries, 1)
         self.assertEqual(sleep.call_count, 2)
         self.assertEqual(invoke.call_count, 2)
+
+    @patch("load_guard.time.sleep")
+    @patch("load_guard.snapshot", side_effect=[(i, 0) for i in range(6)])
+    @patch("load_guard.child_time", side_effect=[0, 0.5, 0.5, 1.5])
+    @patch("load_guard.invoke", side_effect=[b"100", b"900"])
+    def test_descheduled_process_on_quiet_host(self, invoke, cpu, snapshot, sleep):
+        guard = LoadGuard(16)
+        self.assertEqual(guard(None, b"data", 3), b"900")
+        self.assertEqual(guard.retries, 1)
 
     @patch("load_guard.os.sysconf", return_value=100)
     def test_busy_cpu_units(self, _):

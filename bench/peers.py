@@ -80,6 +80,8 @@ def main():
     check_schema(typed)
     settings = dict(cpu=args.cpu, cycles=args.cycles, ms=args.ms, seed=args.seed,
                     reverse=args.reverse, max_busy=args.max_busy, only="peers")
+    if guard:
+        settings["min_child_share"] = guard.min_share
     settings["binary_sha256"] = {
         path.name if path != RUST else "peers-rust": hashlib.sha256(path.read_bytes()).hexdigest()
         for path in (RASON, GO, SERDE, RUST, CPP)
