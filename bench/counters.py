@@ -48,7 +48,9 @@ def collect(driver, data, expected, cpu, count, events=EVENTS):
 ROTATION_SUITES = (None, *GENERATED_POLYGONS)
 
 
-def workloads(before, seed, *, suite=None, rotate=False):
+def workloads(before, seed, *, suite=None, rotate=False, candidate=None):
+    if candidate is not None and before is None:
+        raise ValueError("a candidate requires a baseline")
     if suite is not None and suite not in POLYGON_SUITES:
         raise ValueError("unknown polygon suite")
     if rotate and (before or suite not in ROTATION_SUITES):
@@ -58,7 +60,8 @@ def workloads(before, seed, *, suite=None, rotate=False):
             raise ValueError("numeric controls require a revision comparison")
         yield from coordinate_cases(suite or "polygon", seed)
     else:
-        drivers = {"before": (before.resolve(), "polygon"), "rason": (RASON, "polygon")}
+        current = candidate.resolve() if candidate is not None else RASON
+        drivers = {"before": (before.resolve(), "polygon"), "rason": (current, "polygon")}
         for name, data in scan_cases(seed, suite=suite or "fractions"):
             yield name, data, drivers
 
@@ -175,12 +178,15 @@ def main():
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--iterations", type=int, default=120)
     parser.add_argument("--before", type=Path, help="compare revisions on the fraction suite instead of peers")
+    parser.add_argument("--candidate", type=Path, help="use a saved candidate executable with --before")
     parser.add_argument("--seed", type=int, default=42, help="seed for generated inputs")
     add_polygon_suites(parser.add_mutually_exclusive_group())
     parser.add_argument("--misses", action="store_true", help="also collect user-space branch mispredictions")
     parser.add_argument("--pairs", type=int, default=0, help="even number of alternating revision pairs with cycles")
     parser.add_argument("--rotate", action="store_true", help="run peers once in each order position with cycles")
     args = parser.parse_args()
+    if args.candidate and (not args.before or args.audit):
+        parser.error("--candidate requires --before and a live comparison")
     if args.rotate and (args.pairs or args.suite not in ROTATION_SUITES or args.before):
         parser.error("--rotate is for peer measurements only")
     if args.pairs and (args.pairs < 2 or args.pairs % 2 or not (args.before or args.audit)):
@@ -211,7 +217,8 @@ def main():
     if args.rotate:
         events, columns = PAIRED, ROTATED_COLUMNS
     out.writerow(columns)
-    for name, data, drivers in workloads(args.before, args.seed, suite=args.suite, rotate=args.rotate):
+    inputs = workloads(args.before, args.seed, suite=args.suite, rotate=args.rotate, candidate=args.candidate)
+    for name, data, drivers in inputs:
         expected = polygon.reference(data)
         for pair, engine in order(drivers, args.pairs, rotate=args.rotate):
             driver = drivers[engine]

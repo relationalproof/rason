@@ -1,4 +1,7 @@
+import hashlib
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -12,6 +15,30 @@ from scans import (
 
 
 class ScansTest(unittest.TestCase):
+    @patch("builtins.print")
+    @patch("scans.os.sched_setaffinity")
+    def test_saved_executable_identity_is_checked_before_writing(self, affinity, output):
+        from scans import main
+        with TemporaryDirectory() as tmp:
+            old, new, out = [Path(tmp, name) for name in ("old", "new", "report.json")]
+            old.write_bytes(b"baseline")
+            new.write_bytes(b"candidate")
+            argv = ["scans.py", "--before", str(old), "--candidate", str(new), "--out", str(out)]
+            with patch("sys.argv", argv), patch("scans.cases", return_value=[]):
+                main()
+                hashes = json.loads(out.read_bytes())["settings"]["binary_sha256"]
+                self.assertEqual(hashes["rason"], hashlib.sha256(new.read_bytes()).hexdigest())
+                out.unlink()
+
+                def replace(*args, **kwargs):
+                    new.write_bytes(b"recompiled")
+                    return []
+
+                with patch("scans.cases", side_effect=replace):
+                    with self.assertRaisesRegex(ValueError, "executable changed"):
+                        main()
+                self.assertFalse(out.exists())
+
     def test_tokens(self):
         self.assertNotEqual(tokens(b"[1.00]"), tokens(b"[1.0]"))
         self.assertNotEqual(tokens(b"[1]"), tokens(b"[true]"))

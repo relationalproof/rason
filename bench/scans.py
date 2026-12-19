@@ -381,6 +381,7 @@ def tokens(data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--before", required=True, type=Path)
+    parser.add_argument("--candidate", type=Path, default=RASON, help="use a saved candidate executable")
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--cycles", type=int, default=6, help="pairs of alternating rounds")
     parser.add_argument("--ms", type=int, default=30)
@@ -414,7 +415,7 @@ def main():
         parser.error("busy-timeout must be positive")
     guard = LoadGuard(args.max_busy, timeout=args.busy_timeout) if args.max_busy else None
     os.sched_setaffinity(0, {args.cpu})
-    paths = {"before": args.before.resolve(), "rason": RASON}
+    paths = {"before": args.before.resolve(), "rason": args.candidate.resolve()}
     if args.reverse:
         paths = dict(reversed(list(paths.items())))
     settings = dict(only="scans", seed=args.seed, cpu=args.cpu, rounds=args.cycles * 2,
@@ -446,6 +447,9 @@ def main():
         rows = result["measurements"]
         print(f"{label:26} {rows['before']['MB_s']:9.1f} {rows['rason']['MB_s']:8.1f}"
               f" {result['speedup']:7.2f}x", flush=True)
+    for name, path in paths.items():
+        if hashlib.sha256(path.read_bytes()).hexdigest() != settings["binary_sha256"][name]:
+            raise ValueError(f"{name} executable changed during the run")
     args.out.write_text(json.dumps(report, indent=2) + "\n")
 
 

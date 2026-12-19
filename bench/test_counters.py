@@ -61,6 +61,14 @@ class CounterTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 list(workloads(old, 42, suite=suite, rotate=True))
 
+    @patch("counters.scan_cases", return_value=[("polygon/sample", polygon.PROBE)])
+    def test_saved_candidate_is_only_for_revision_comparisons(self, _):
+        old, new = Path("old"), Path("new")
+        [(_, _, drivers)] = workloads(old, 42, candidate=new)
+        self.assertEqual(drivers, {"before": (old.resolve(), "polygon"), "rason": (new.resolve(), "polygon")})
+        with self.assertRaisesRegex(ValueError, "baseline"):
+            list(workloads(None, 42, candidate=new))
+
     def test_counter_suites_are_mutually_exclusive(self):
         from counters import main
         with patch("sys.argv", ["counters.py", "--before", "old", "--precision", "--signs"]), \
