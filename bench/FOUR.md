@@ -149,12 +149,7 @@ input and expected output.
 
 ## Reproduce
 
-Use the [build prerequisites](| Serde | 8 | 42 | 2,071.3 | 945.8 | 704.1 | 1,829.4 | 1,116.5 | 1,072.7 | 241.6 |
-| sonic-rs | 8 | 42 | 1,910.8 | 912.6 | 928.1 | 1,824.7 | 1,070.0 | 1,058.8 | 233.4 |
-| Serde | 8 | 8259 | 2,066.2 | 937.1 | 698.4 | 1,822.5 | 1,122.2 | 1,060.3 | 238.7 |
-| sonic-rs | 8 | 8259 | 1,883.4 | 911.5 | 926.0 | 1,822.1 | 1,055.5 | 1,061.3 | 230.5 |
-| Serde | 13 | 42 | 2,040.9 | 928.0 | 696.4 | 1,806.1 | 1,115.6 | 1,027.6 | 237.9 |
-| sonic-rs | 13 | 42 | 1,821.0 | 871.4 | 895.3 | 1,685.1 | 997.9 | 1,008.9 | 219.5 |.md#reproduce) and the
+Use the [build prerequisites](PEERS.md#reproduce) and the
 [polygon toolchain](POLYGON.md#reproduce). Choose CPU numbers and a
 load threshold suitable for the host.
 
