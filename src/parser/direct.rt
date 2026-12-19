@@ -238,9 +238,7 @@ impl<'a, T: Decode<'a>> Decode<'a> for Vec<T> {
         if !p.eat(b']') {
             loop {
                 items.push(p.direct_value(input.depth - 1, input.keys)?);
-                p.space();
-                if p.eat(b']') { break; }
-                if !p.eat(b',') { return Err(Error::Syntax(p.pos)); }
+                if !p.more(b']')? { break; }
             }
         }
         *input.complete = true;

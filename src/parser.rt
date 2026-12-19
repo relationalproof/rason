@@ -186,6 +186,21 @@ impl<'a> Parser<'a> {
         while self.pos < self.input.len() && whitespace(self.input[self.pos]) { self.pos += 1; }
     }
 
+    #[inline(always)]
+    fn more(&mut self, close: u8) -> Result<bool, Error> {
+        self.space();
+        if self.pos >= self.input.len() { return Err(Error::Syntax(self.pos)); }
+        let separator = self.input[self.pos];
+        if separator == close {
+            self.pos += 1;
+            return Ok(false);
+        }
+        if separator != b',' { return Err(Error::Syntax(self.pos)); }
+        self.pos += 1;
+        self.space();
+        Ok(true)
+    }
+
     fn literal(&mut self, word: &[u8]) -> Result<(), Error> {
         for &byte in word {
             if !self.eat(byte) {
