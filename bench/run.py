@@ -1,6 +1,7 @@
 """Measure the public APIs. All input, checking and printing are outside the timers."""
 
 import argparse
+from decimal import Decimal
 import hashlib
 import json
 import math
@@ -13,8 +14,9 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 RASON = ROOT / "bazel-bin/bench/rason_bench"
 SERDE = ROOT / "build/serde/release/serde-bench"
+GO = ROOT / "build/go-bench"
 CONTROL = ROOT / "build/byte-control"
-TYPED = {"rason": (RASON, "bytes"), "serde": (SERDE, "bytes"),
+TYPED = {"rason": (RASON, "bytes"), "serde": (SERDE, "bytes"), "go": (GO, "bytes"),
          "scalar": (RASON, "scalar"), "rust_simd": (CONTROL, "bytes")}
 
 
@@ -80,7 +82,7 @@ def differential(seed):
             proc = subprocess.run([binary, mode, "0"], input=invalid, capture_output=True, timeout=5)
             if proc.returncode != 1 or proc.stdout:
                 raise ValueError((binary, mode, i, proc.returncode))
-    print("Byte arrays: 20 valid inputs and 128 damaged positions passed on all four paths.", flush=True)
+    print("Byte arrays: 20 valid inputs and 128 damaged positions passed on all five paths.", flush=True)
 
 
 def measure(drivers, data, expected, rounds, ms):
@@ -131,14 +133,14 @@ def main():
     os.sched_setaffinity(0, {args.cpu})
     report = {"settings": {k: v for k, v in vars(args).items() if k != "out"}, "cases": {}}
     differential(args.seed)
-    print("Median input MB/s          Rason     serde     ratio    scalar  Rust SIMD")
+    print("Median input MB/s          Rason     serde     ratio        Go    scalar  Rust SIMD")
     for mode in [args.only] if args.only else ["bytes", "parse", "write"]:
         rng = random.Random(args.seed)
         if mode == "bytes":
             drivers = TYPED
             fixtures = arrays(rng)
         else:
-            drivers = {"rason": (RASON, mode), "serde": (SERDE, mode)}
+            drivers = {"rason": (RASON, mode), "serde": (SERDE, mode), "go": (GO, mode)}
             fixtures = ((label, data, {"canonical": canonical(data)}) for label, data in trees(args.seed))
         for label, data, expected in fixtures:
             name = f"{mode}/{label}"
@@ -148,7 +150,7 @@ def main():
             if mode == "bytes":
                 control = f"{rows['scalar']['MB_s']:10.1f}{rows['rust_simd']['MB_s']:11.1f}"
             print(f"{name:22}{rows['rason']['MB_s']:10.1f}{rows['serde']['MB_s']:10.1f}"
-                  f"{case['speedup']:9.2f}x{control}", flush=True)
+                  f"{case['speedup']:9.2f}x{rows['go']['MB_s']:10.1f}{control}", flush=True)
             report["cases"][name] = case
     if not args.only:
         digests = {report["cases"][f"{mode}/digits"]["sha256"] for mode in ("bytes", "parse", "write")}
@@ -158,8 +160,12 @@ def main():
 
 
 def canonical(data):
-    return json.dumps(json.loads(data), ensure_ascii=False, separators=(",", ":"),
-                      sort_keys=True).encode()
+    # Go marshals integral floats without ".0". Compare exact numerical
+    # values, tagging them so that Python cannot equate true with 1.
+    def number(token):
+        return ("number", Decimal(token))
+
+    return json.loads(data, parse_int=number, parse_float=number)
 
 
 if __name__ == "__main__":
