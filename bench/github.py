@@ -2,6 +2,7 @@
 
 import argparse
 import copy
+import hashlib
 from itertools import permutations
 import json
 import os
@@ -43,13 +44,15 @@ def expected(data):
     return {"canonical": canonical(encode(obj))}
 
 
-def drivers(mode, baseline=None):
+def drivers(mode, baseline=None, control=None):
     option = "github" if mode == "owned" else "github-borrow"
     result = {"rason": (RASON, option), "serde": (SERDE, option)}
     if mode == "owned":
         result["go"] = (GO, option)
     if baseline:
         result["before"] = (Path(baseline).resolve(), option)
+    if control:
+        result["control"] = (Path(control).resolve(), option)
     return result
 
 
@@ -106,7 +109,8 @@ def main():
     parser.add_argument("--rounds", type=int, default=12)
     parser.add_argument("--ms", type=int, default=75)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--before", type=Path, help="Optional rason_bench from 68e2a82")
+    parser.add_argument("--before", type=Path, help="Optional earlier rason_bench")
+    parser.add_argument("--control", type=Path, help="Optional intermediate rason_bench")
     parser.add_argument("--out", type=Path, default=ROOT / "build/github.json")
     args = parser.parse_args()
     if min(args.rounds, args.ms) < 1:
@@ -114,10 +118,14 @@ def main():
     os.sched_setaffinity(0, {args.cpu})
     check_schema()
     settings = dict(cpu=args.cpu, rounds=args.rounds, ms=args.ms, seed=args.seed,
-                    only="github", before=bool(args.before))
+                    only="github", before=bool(args.before), control=bool(args.control))
+    settings["binary_sha256"] = {
+        name: hashlib.sha256(path.read_bytes()).hexdigest()
+        for name, (path, _) in drivers("owned", args.before, args.control).items()
+    }
     report = {"settings": settings, "cases": {}}
     for mode in ("owned", "borrowed"):
-        group = drivers(mode, args.before)
+        group = drivers(mode, args.before, args.control)
         print("MB/s".ljust(20), *(f"{d:>10}" for d in group), "  vs serde")
         for name, data in layouts(args.seed):
             label = mode + "/" + name

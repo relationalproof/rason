@@ -47,6 +47,8 @@ def audit(report):
                 expected.remove("go")
             if settings["before"]:
                 expected.add("before")
+            if settings.get("control"):
+                expected.add("control")
         if settings["only"] == "documents":
             expected.add("document")
             if settings["before"]:
@@ -89,8 +91,8 @@ def comparison(case, engine, reference):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reports", nargs="+", type=Path)
-    parser.add_argument("--engine", choices=("rason", "document"), default="rason")
-    parser.add_argument("--reference", choices=("serde", "go", "before", "rason"), default="serde")
+    parser.add_argument("--engine", choices=("rason", "document", "control"), default="rason")
+    parser.add_argument("--reference", choices=("serde", "go", "before", "control", "rason"), default="serde")
     args = parser.parse_args()
     reports = [json.loads(path.read_text()) for path in args.reports]
     for report in reports:
