@@ -1,19 +1,23 @@
-use super::{bulk, read};
+use super::{bulk, read, run};
 
 fn compare(bytes: &[u8]) {
     let reference = std::str::from_utf8(bytes).ok();
     let used = bulk(bytes);
     assert!(read(bytes, used) == reference);
-    if bytes.len() >= 64 && reference.is_some() {
-        // The verified prefix cannot include JSON delimiters or control bytes.
-        let mut end = 0;
-        while end < bytes.len() && !crate::strings::must_escape(bytes[end]) {
-            end += 1;
-        }
-        assert!(used <= end);
-        // Always returning zero would also pass the equality check.
-        if used <= end { assert!(end - used <= 32); }
+    // Independent byte scan, including the exact offset on invalid input.
+    let mut end = 0;
+    while end < bytes.len() {
+        let b = bytes[end];
+        if b < 32 || b == 34 || b == 92 { break; }
+        end += 1;
     }
+    let (count, text) = run(bytes);
+    assert!(count == end && used <= count);
+    if end <= bytes.len() {
+        assert!(text == std::str::from_utf8(&bytes[..end]).ok());
+    }
+    // Always returning zero would also pass the equality check.
+    if text.is_some() && used <= count { assert!(count - used <= 32); }
 }
 
 #[test]
@@ -51,6 +55,28 @@ fn restricted_pairs_and_block_carry() {
                     if lead >= 0xf0 { bytes[start + 3] = 0x80; }
                     compare(&bytes);
                 }
+            }
+        }
+    }
+}
+
+#[test]
+fn stop_before_unrelated_bytes() {
+    // A quote, escape or control may be followed by arbitrary bytes.
+    // In particular, lookahead after the delimiter cannot invalidate the run.
+    for stop in [b'"', b'\\', 0x1f] {
+        for pos in 64usize..128 {
+            let mut bytes = [b'x'; 160];
+            if pos < 159 && pos >= 3 {
+                bytes[pos - 3] = 0xe6;
+                bytes[pos - 2] = 0xb0;
+                bytes[pos - 1] = 0xb4;
+                bytes[pos] = stop;
+                bytes[pos + 1] = 0xff;
+                compare(&bytes);
+                // The same invalid byte inside the run must trigger rejection.
+                bytes[pos - 1] = 0xff;
+                compare(&bytes);
             }
         }
     }
