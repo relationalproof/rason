@@ -1,5 +1,8 @@
 # Where Rason reaches 10× the throughput of serde_json
 
+For the newer owned and borrowed parsers, see [full document benchmarks](DOCUMENTS.md).
+The results below describe the earlier benchmark revision listed under measured environment.
+
 Two input patterns cleared 10× on this machine. Long runs of single digits
 and commas can be decoded directly into a byte vector. A small JSON object
 with 16 KiB of total space-padded storage also crosses 10× when parsed into
