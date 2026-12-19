@@ -118,3 +118,19 @@ Twitter and long text. It lost 13–14% versus the earlier executable on
 the depth-32 array input. Treat these numbers as measurements of the
 specific revisions above. Code layout and run-to-run variability can
 also affect the observed differences.
+
+## Array allocation follow-up
+
+A shorter repeat with the same two owned binaries did not reproduce the
+depth-32 regression consistently. In an eight-round run with seed 8259 the
+current parser reached 174 MB/s and the earlier version 169 MB/s.
+The original measurements above are retained in full.
+
+Two experimental growth policies were also tried on that run. Reserving one
+element on each nonempty array reached 190 MB/s on the depth-32 case, but
+reduced the ordinary nested fixture from 852 to 790 MB/s. Allocating an
+exact singleton after reading the first element yielded 175 and 812 MB/s
+respectively. Both alternatives reduced nested throughput in a separate
+four-round run with seed 42 as well. Rason retains the standard vector
+growth policy. These exploratory checks are separate from the archived
+five-driver runs.
