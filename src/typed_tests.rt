@@ -127,6 +127,27 @@ fn direct_fixed_prefix_and_rounding_boundaries() {
 }
 
 #[test]
+fn direct_fixed_sign_is_local_to_each_number() {
+    // A zero may use the scalar reader, either SIMD window or a fallback.
+    // Mix both signs and vary padding across the lookahead thresholds.
+    for zeros in [0, 1, 6, 8, 15, 18, 19, 20, 29, 30, 60, 61, 62] {
+        let mut text = String::from("0");
+        if zeros > 0 { text.push('.'); }
+        for _ in 0..zeros { text.push('0'); }
+        let mut data = format!("[-{},{},{},-{},-{},{}]", text, text, text, text, text, text);
+        for _ in 0..34 {
+            let values = crate::direct::from_slice::<Vec<f64>>(data.as_bytes()).unwrap();
+            assert!(values.len() == 6);
+            for i in 0..6 {
+                let sign = if i == 0 || i == 3 || i == 4 { 1u64 << 63 } else { 0 };
+                assert!(values[i].to_bits() == sign);
+            }
+            data.push(' ');
+        }
+    }
+}
+
+#[test]
 fn direct_fixed_handles_both_signs_at_the_last_decimal_scale() {
     use crate::number::fixed::prefix;
     for text in ["0.0000000000000000001", "-0.0000000000000000001",
@@ -237,7 +258,8 @@ fn direct_fixed_coefficient_at_binary64_precision_limit() {
 
 #[test]
 fn direct_fixed_rejects_broken_tokens_at_vector_boundaries() {
-    for bad in ["-01.0", "0.", "-.5", "0..1", "1.e1", "0.5e", "0.5E+", "1/2", "2.5.6"] {
+    for bad in ["-", "--0", "-+1", "+0", "- 1", "-01.0", "0.", "-.5", "0..1",
+                "1.e1", "0.5e", "0.5E+", "1/2", "2.5.6"] {
         let mut data = format!("[{},0]", bad);
         for _ in 0..36 {
             assert!(crate::direct::from_slice::<Vec<f64>>(data.as_bytes()).is_err());
