@@ -90,9 +90,10 @@ functional contracts go further.
   handles up to 17 fractional places. The [composition proof](proofs/Tail.antt)
   joins a full group to a variable-width group and establishes
   the exact coefficient, fractional count and final state. At widths
-  1 and 9 the last reduction has constant width one. At width 17,
-  the reader checks the coefficient is below `10^18` before appending
-  a scalar digit after two full groups. In the general path, each SIMD
+  1, 9 and 17 the [scalar step](proofs/Lib.antt) checks the last
+  byte is a digit and the coefficient is below `10^18` before
+  appending it. The proof tracks the resulting coefficient, state
+  and fractional count. In the general path, each SIMD
   accumulation needs eight readable bytes and a coefficient below
   `10^11`. Any remaining digits use the scalar loop.
   For integer tokens, the accumulator checks multiplication and addition
@@ -105,8 +106,10 @@ functional contracts go further.
   [Integer tests](bench/INTEGERS.md) compare both signs through the
   unsigned boundary, including 198 signed midpoint neighbors.
 
-  For one to eight fractional digits and a coefficient at most `2^53`,
-  the reader divides two exactly representable integers. The
+  The reader divides two exactly representable integers for one to
+  eight fractional digits with a coefficient at most `2^53`. At nine
+  places the [division path](bench/NINE.md) requires a coefficient
+  strictly below `10^15`. Larger coefficients use reciprocals. The
   [arithmetic proofs](proofs/Fixed.antt) check the scale table, invoke
   exact integer conversion for both operands and rule out NaN.
   The reciprocal path checks all 20 reciprocal rows and the normalization
