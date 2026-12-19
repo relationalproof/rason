@@ -16,14 +16,18 @@ from run import arrays, trees
 from scans import cases as scan_cases
 
 
+def default_reference(settings):
+    return {"scans": "before", "stages": "indexed"}.get(settings["only"], "serde")
+
+
 def fixtures(settings):
     seed = settings["seed"]
     mode = settings["only"]
     if mode == "scans":
         legacy = "strings" if settings.get("strings") else "numbers"
         yield from scan_cases(seed, suite=settings.get("suite", legacy))
-    if mode == "coordinates":
-        for label, data, _ in coordinate_cases():
+    if mode in ("coordinates", "polygon", "stages"):
+        for label, data, _ in coordinate_cases(mode):
             yield label, data
     if mode == "peers":
         for label, data, _ in peer_cases(seed):
@@ -49,14 +53,14 @@ def audit(report):
     settings = report["settings"]
     cases = report["cases"]
     checked = set()
-    reference = "before" if settings["only"] == "scans" else "serde"
+    reference = default_reference(settings)
     for name, data in fixtures(settings):
         case = cases[name]
         if len(data) != case["input_bytes"] or hashlib.sha256(data).hexdigest() != case["sha256"]:
             raise ValueError(f"{name} input does not match this checkout")
         expected = {"rason", "serde", "go"}
-        if settings["only"] == "coordinates":
-            expected = set(coordinate_drivers())
+        if settings["only"] in ("coordinates", "polygon", "stages"):
+            expected = set(coordinate_drivers(settings["only"]))
             rounds = settings["cycles"] * len(expected)
             signs = settings["negative_zero"]
             if set(signs) != expected or set(signs.values()) - {"preserved", "positive"}:
@@ -127,22 +131,27 @@ def main():
     parser.add_argument("--engine", default="rason")
     parser.add_argument("--reference")
     parser.add_argument("--group", help="Only compare cases with this prefix, e.g. dom or owned")
-    parser.add_argument("--throughput", action="store_true", help="Show every driver in MB/s")
+    metrics = parser.add_mutually_exclusive_group()
+    metrics.add_argument("--throughput", action="store_true", help="Show every driver in MB/s")
+    metrics.add_argument("--latency", action="store_true", help="Show every driver in µs/document")
     args = parser.parse_args()
     reports = [json.loads(path.read_text()) for path in args.reports]
     for report in reports:
         audit(report)
     if args.reference is None:
-        args.reference = "before" if reports[0]["settings"]["only"] == "scans" else "serde"
+        args.reference = default_reference(reports[0]["settings"])
     cases = reports[0]["cases"]
     if any(item["cases"].keys() != cases.keys() for item in reports):
         parser.error("choose reports with the same cases")
     names = [n for n in cases if not args.group or n.startswith(args.group + "/")]
     if not names:
         parser.error("no cases match the requested group")
-    if args.throughput:
+    if args.throughput or args.latency:
+        if args.throughput and reports[0]["settings"]["only"] == "stages":
+            parser.error("prepared stage inputs have no JSON byte throughput, use --latency")
+        unit = "µs/document" if args.latency else "Input MB/s"
         for report in reports:
-            print(f"Input MB/s, seed {report['settings']['seed']}")
+            print(f"{unit}, seed {report['settings']['seed']}")
             order = []
             for name in names:
                 rows = report["cases"][name]["measurements"]
@@ -151,7 +160,9 @@ def main():
                     if set(order) != set(rows):
                         order = list(rows)
                     print("case".ljust(25), *(f"{d:>10}" for d in order))
-                print(f"{name:25}", *(f"{rows[d]['MB_s']:10.1f}" for d in order))
+                values = (rows[d]["ns_doc"] / 1000 if args.latency else rows[d]["MB_s"]
+                          for d in order)
+                print(f"{name:25}", *(f"{v:10.1f}" for v in values))
         return
     for report in reports:
         for name in names:

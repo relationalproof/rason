@@ -1,4 +1,4 @@
-"""Compare native DOMs and typed Git Trees as separate workloads."""
+"""Compare DOMs, typed Git Trees and polygon extraction as separate workloads."""
 
 import argparse
 import hashlib
@@ -44,7 +44,26 @@ def dom(name):
     }
 
 
-def coordinate_drivers():
+def coordinate_drivers(suite="coordinates"):
+    if suite == "stages":
+        return {
+            "rason": (RASON, "polygon"),
+            "indexed": (RASON, "coordinates"),
+            "project": (RASON, "project"),
+            "collect": (RASON, "collect"),
+        }
+    if suite == "polygon":
+        return {
+            "rason": (RASON, "polygon"),
+            "indexed": (RASON, "coordinates"),
+            "serde": (RUST, "polygon"),
+            "go": (GO, "polygon"),
+            "simdjson": (CPP, "polygon"),
+            "sonic": (RUST, "sonic-polygon"),
+            "simd": (RUST, "simd-polygon"),
+        }
+    if suite != "coordinates":
+        raise ValueError(f"unknown coordinate suite {suite}")
     return {
         "rason": (RASON, "coordinates"),
         "serde": (RUST, "coordinates"),
@@ -55,10 +74,10 @@ def coordinate_drivers():
     }
 
 
-def coordinate_cases():
+def coordinate_cases(suite="coordinates"):
     for name, data in corpus():
         if name.endswith("-canada"):
-            yield "coordinates/" + name, data, coordinate_drivers()
+            yield suite + "/" + name, data, coordinate_drivers(suite)
 
 
 def cases(seed):
@@ -81,8 +100,13 @@ def differing_leaves(a, b):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--coordinates", action="store_true",
+    suites = parser.add_mutually_exclusive_group()
+    suites.add_argument("--coordinates", dest="suite", action="store_const", const="coordinates",
                         help="measure DOM construction and extraction of all Canada coordinates")
+    suites.add_argument("--polygon", dest="suite", action="store_const", const="polygon",
+                        help="compare typed polygon decoders with an indexed Rason control")
+    suites.add_argument("--stages", dest="suite", action="store_const", const="stages",
+                        help="measure Rason polygon decoding and prepared-input controls")
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--cycles", type=int, default=2, help="full driver order rotations")
     parser.add_argument("--ms", type=int, default=40)
@@ -103,16 +127,16 @@ def main():
     os.sched_setaffinity(0, {args.cpu})
     settings = dict(cpu=args.cpu, cycles=args.cycles, ms=args.ms, seed=args.seed,
                     reverse=args.reverse, max_busy=args.max_busy,
-                    only="coordinates" if args.coordinates else "peers")
+                    only=args.suite or "peers")
     if guard:
         settings["min_child_share"] = guard.min_share
         settings["busy_timeout"] = guard.timeout
-    if args.coordinates:
-        inputs = coordinate_cases()
-        binaries = (RASON, GO, RUST, CPP)
+    if args.suite:
+        inputs = coordinate_cases(args.suite)
+        binaries = (RASON,) if args.suite == "stages" else (RASON, GO, RUST, CPP)
         settings["negative_zero"] = {
             name: polygon.probe(invoke(driver, polygon.PROBE))
-            for name, driver in coordinate_drivers().items()
+            for name, driver in coordinate_drivers(args.suite).items()
         }
         print("Negative zero probe", settings["negative_zero"], flush=True)
     else:
@@ -123,16 +147,19 @@ def main():
         path.name if path != RUST else "peers-rust": hashlib.sha256(path.read_bytes()).hexdigest()
         for path in binaries
     }
-    settings["simdjson"] = subprocess.check_output(
-        ["pkg-config", "--modversion", "simdjson"], text=True).strip()
+    if args.suite != "stages":
+        settings["simdjson"] = subprocess.check_output(
+            ["pkg-config", "--modversion", "simdjson"], text=True).strip()
+    reference = "indexed" if args.suite == "stages" else "serde"
     report = {"settings": settings, "cases": {}}
     previous = None
+    unit = "µs/document" if args.suite == "stages" else "MB/s"
     for label, data, group in inputs:
         if previous != list(group):
-            print("MB/s".ljust(25), *(f"{name:>10}" for name in group), flush=True)
+            print(unit.ljust(25), *(f"{name:>10}" for name in group), flush=True)
             previous = list(group)
         order = dict(reversed(list(group.items()))) if args.reverse else group
-        if args.coordinates:
+        if args.suite:
             normalize = None
             want = polygon.reference(data)
         else:
@@ -140,17 +167,19 @@ def main():
             want = {"canonical": normalize(data)} if label.startswith("dom/") else expected(data)
         retries = guard.retries if guard else 0
         result = measure(order, data, want, args.cycles * len(group), args.ms,
-                         normalize=normalize, sample=guard or invoke)
+                         normalize=normalize, sample=guard or invoke, reference=reference)
         if guard:
             result["load_retries"] = guard.retries - retries
-        if args.coordinates:
+        if args.suite:
             result.update(polygon.metadata(want))
         elif label.endswith("-canada"):
             result["serde_default_differences"] = differing_leaves(
                 want["canonical"], coordinates(invoke((SERDE, "parse"), data)))
         report["cases"][label] = result
         rows = result["measurements"]
-        print(f"{label:25}", *(f"{rows[d]['MB_s']:10.1f}" for d in group), flush=True)
+        values = (rows[d]["ns_doc"] / 1000 if args.suite == "stages" else rows[d]["MB_s"]
+                  for d in group)
+        print(f"{label:25}", *(f"{v:10.1f}" for v in values), flush=True)
     args.out.write_text(json.dumps(report, indent=2) + "\n")
 
 
