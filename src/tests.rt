@@ -131,3 +131,14 @@ fn writer_retries_short_writes() {
     crate::to_writer(&mut out, &value).unwrap();
     assert!(out.0 == crate::to_vec(&value).unwrap());
 }
+
+#[test]
+fn byte_array_grammar() {
+    use crate::byte_array::from_slice;
+    assert!(from_slice(b" []\n").unwrap().is_empty());
+    assert!(from_slice(b"\n [ 0, 1,9,\t10,99,100,255 ] ").unwrap() == vec![0, 1, 9, 10, 99, 100, 255]);
+    for bad in ["", "[", "[00]", "[1,]", "[,1]", "[0 1]", "[1]x", "[+1]", "[-0]", "[-1]",
+                "[2.0]", "[3e1]", "[256]", "[1000]", "[null]", "[true]", "[[]]", "0", "[\"0\"]"] {
+        assert!(from_slice(bad.as_bytes()).is_err());
+    }
+}

@@ -1,0 +1,40 @@
+//! Direct decoding for JSON arrays of unsigned byte literals.
+//! Reject fractions, exponents, signs and out-of-range numbers.
+use super::Parser;
+use crate::Error;
+
+pub fn from_slice(input: &[u8]) -> Result<Vec<u8>, Error> {
+    let mut p = Parser { input, pos: 0 };
+    p.space();
+    if !p.eat(b'[') { return Err(Error::Syntax(p.pos)); }
+    p.space();
+    let mut out = Vec::new();
+    if !p.eat(b']') {
+        loop {
+            p.space();
+            out.push(p.byte()?);
+            p.space();
+            if p.eat(b']') { break; }
+            if !p.eat(b',') { return Err(Error::Syntax(p.pos)); }
+        }
+    }
+    p.space();
+    if p.pos == input.len() { Ok(out) } else { Err(Error::Syntax(p.pos)) }
+}
+
+impl<'a> Parser<'a> {
+    fn byte(&mut self) -> Result<u8, Error> {
+        if self.eat(b'0') { return Ok(0); }
+        let start = self.pos;
+        let mut n: u8 = 0;
+        while self.pos < self.input.len() {
+            let c = self.input[self.pos];
+            if c < b'0' || c > b'9' { break; }
+            let next = (n as u16) * 10 + (c - b'0') as u16;
+            if next > 255 { return Err(Error::Syntax(self.pos)); }
+            n = next as u8;
+            self.pos += 1;
+        }
+        if self.pos == start { Err(Error::Syntax(start)) } else { Ok(n) }
+    }
+}
