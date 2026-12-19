@@ -1,5 +1,8 @@
 # Direct polygon decoding into a flat vector
 
+This report measures the original array visitor. The [fixed-point
+follow-up](FIXED.md) repeats the comparison with faster direct conversion.
+
 On both Canada files in both runs, simdjson On-Demand led and Rason's
 direct decoder ranked second. The direct path delivered **25–31% more
 throughput** than constructing a Rason index and extracting the same

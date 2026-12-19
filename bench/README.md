@@ -1,6 +1,11 @@
 # Rason benchmarks
 
-The [typed polygon benchmark](POLYGON.md) compares six libraries
+The [direct binary64 comparison](FIXED.md) measures the fixed-point
+reader against the previous Rason revision and five other libraries.
+Use `bench/scans.py --floats --before PATH` to compare revisions, including
+exponent and long-fraction controls.
+
+The [earlier typed polygon benchmark](POLYGON.md) compares six libraries
 extracting a contiguous vector of doubles from the two Canada files.
 It includes a Rason index control and [timings for prepared inputs](POLYGON.md#where-the-time-goes).
 Run `bench/peers.py --polygon` for the full workload and `--stages`

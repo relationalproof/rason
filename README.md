@@ -105,8 +105,8 @@ Rason accepts all 95 required positives and rejects all 188 negatives.
 Of the 35 implementation-defined cases, it accepts 10 and rejects 25.
 
 The build checks [AnTT proofs](CONFORMANCE.md#proof-boundary) for selected
-operations including number recognition, unsigned integer values, finite
-binary64 conversion, SIMD string scanning and UTF-8 validation. A separate structural model proves a
+operations including number recognition, unsigned integer values,
+`Number::as_f64`, direct rounding intervals, SIMD string scanning and UTF-8 validation. A separate structural model proves a
 token-level round trip.
 End-to-end parsing and writing are covered by tests.
 
@@ -114,16 +114,17 @@ End-to-end parsing and writing are covered by tests.
 
 ### Direct polygon decoding
 
-The [typed polygon benchmark](bench/POLYGON.md) reads a known schema
-and collects 111,126 binary64 coordinates into one vector. In both runs
-on both Canada files, simdjson On-Demand led and Rason ranked second.
-Rason's [array visitor](bench/src/polygon.rt) delivered **25–31% more
-throughput** than the Rason index followed by extraction in the same runs.
+The [typed polygon benchmark](bench/FIXED.md) reads a known schema and
+collects 111,126 binary64 components into one vector. The direct reader
+gained **23–32% throughput** over [the previous revision](bench/POLYGON.md)
+on the two Canada files. Both encode the same geometry.
 
-Relative to the other typed decoders, Rason reached 1.29–1.69× the
-throughput of serde_json and 1.07–1.18× that of sonic-rs. Both files
-describe the same polygon. The [stage measurements](bench/POLYGON.md#where-the-time-goes)
-separate full decoding from extracting numbers out of an existing index.
+In two runs on each file, Rason ranked second at **1,386–1,504 MB/s**,
+reaching 80–85% of simdjson On-Demand throughput, 1.58–2.18× that of
+serde_json and 1.36–1.37× that of sonic-rs. All seven paths matched every
+output bit on the timed inputs. The [fixed-point optimization](src/number/fixed.rt)
+helps short decimal numbers. Separate controls showed little change for
+exponents and long fractions.
 
 ### Collecting floating-point coordinates through a DOM
 
