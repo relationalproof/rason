@@ -187,12 +187,27 @@ def sign_inputs(seed):
             yield f"{order}-{width}", polygon_bytes([s + x for s, x in zip(signs, values, strict=True)])
 
 
+def suffix_inputs(seed):
+    # The fraction scanner keeps 19 places on these subunit numbers.
+    # Straddle two 32-byte steps and the previous 64-byte token limit.
+    rng = random.Random(seed)
+    digits = [""] * 8192
+    for width in (20, 30, 50, 51, 52, 60, 61, 62, 63, 82, 83, 84, 128, 256, 512, 1024, 2048):
+        count = min(len(digits), 2 * (262144 // width))
+        extra = width - len(digits[0])
+        limit = 10 ** extra
+        digits = [x + f"{rng.randrange(limit):0{extra}d}" for x in digits[:count]]
+        values = [("-0." if i % 2 else "0.") + x for i, x in enumerate(digits)]
+        yield f"dense-{width}", polygon_bytes(values)
+
+
 POLYGON_SUITES = {
     "floats": float_inputs,
     "fractions": fraction_inputs,
     "tails": lambda seed: fraction_inputs(seed, tails=True),
     "precision": precision_inputs,
     "signs": sign_inputs,
+    "suffixes": suffix_inputs,
 }
 
 
@@ -205,6 +220,8 @@ def add_polygon_suites(fixtures):
                           help="include every fractional width from one to seventeen and a mixture of all widths")
     fixtures.add_argument("--precision", dest="suite", action="store_const", const="precision",
                           help="compare signs on the same fractions at the coefficient and lookahead limits")
+    fixtures.add_argument("--suffixes", dest="suite", action="store_const", const="suffixes",
+                          help="vary dense fractional suffixes across SIMD boundaries up to 2048 places")
     fixtures.add_argument("--signs", dest="suite", action="store_const", const="signs",
                           help="vary sign order at fixed magnitudes, widths and byte counts")
 

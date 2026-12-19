@@ -175,6 +175,22 @@ class ScansTest(unittest.TestCase):
             self.assertEqual(len(values), 16384)
             self.assertEqual({len(x.split(".")[1]) for x in values}, {width} if width else set(range(1, 18)))
 
+    def test_suffix_inputs_extend_the_same_signed_prefixes(self):
+        cases = fixtures(dict(only="scans", suite="suffixes", seed=42))
+        widths = (20, 30, 50, 51, 52, 60, 61, 62, 63, 82, 83, 84, 128, 256, 512, 1024, 2048)
+        previous = None
+        for width, (label, data) in zip(widths, cases, strict=True):
+            self.assertEqual(label, f"polygon/dense-{width}")
+            rings = json.loads(data, parse_float=str)["features"][0]["geometry"]["coordinates"]
+            values = [v for ring in rings for point in ring for v in point]
+            self.assertEqual(len(values), min(8192, 2 * (262144 // width)))
+            for i, text in enumerate(values):
+                self.assertTrue(text.startswith("-0." if i % 2 else "0."))
+                self.assertEqual(len(text.split(".")[1]), width)
+                if previous is not None:
+                    self.assertTrue(text.startswith(previous[i]))
+            previous = values
+
     def test_sign_order_preserves_magnitudes_and_input_size(self):
         data = dict(fixtures(dict(only="scans", suite="signs", seed=42)))
         self.assertEqual(len(data), 18)
