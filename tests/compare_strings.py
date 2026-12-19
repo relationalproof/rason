@@ -22,6 +22,19 @@ def cases():
         yield data[:index] + rng.randbytes(1) + data[index+1:]
 
 
+def long_cases():
+    # The byte offset of a rejection must survive both a failed vector
+    # probe and a failed scalar tail. Vary how much ASCII can be reused.
+    block = "水🚀é".encode() * 12
+    for prefix in (0, 31, 32, 63, 64, 4096):
+        for lane in range(32):
+            head = b'["' + b"x" * prefix + block + b"z" * lane
+            for unit in (b"", b"\x80", b"\xed\xa0\x80", b"\xf4\x90\x80\x80", b"\xe2\x82"):
+                # End at a quote, hit an escape or continue into another block.
+                for suffix in (b"", b"\\n" + block, block):
+                    yield head + unit + suffix + b'",true]'
+
+
 def outcome(binary, mode, data):
     proc = subprocess.run([binary, *mode], input=data, capture_output=True, timeout=5)
     if proc.returncode not in (0, 1):
@@ -34,16 +47,22 @@ def outcome(binary, mode, data):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--before", required=True, type=Path)
-    before = parser.parse_args().before.resolve()
+    parser.add_argument("--long", action="store_true", help="check long mixed runs in every CLI mode")
+    args = parser.parse_args()
+    before = args.before.resolve()
     modes = [(), ("--document",), ("--validate",)]
     rejected = 0
-    for count, data in enumerate(cases(), 1):
-        mode = modes[count % len(modes)]
-        old = outcome(before, mode, data)
-        new = outcome(CLI, mode, data)
-        if old != new:
-            raise AssertionError(f"case {count}, {mode}, {data!r}: {old!r} != {new!r}")
-        rejected += old[0]
+    count = 0
+    inputs = long_cases() if args.long else cases()
+    for index, data in enumerate(inputs, 1):
+        selected = modes if args.long else [modes[index % len(modes)]]
+        for mode in selected:
+            old = outcome(before, mode, data)
+            new = outcome(CLI, mode, data)
+            if old != new:
+                raise AssertionError(f"case {index}, {mode}, {data[:100]!r}: {old!r} != {new!r}")
+            rejected += old[0]
+            count += 1
     print(f"{count} identical results including {rejected} syntax error offsets")
 
 
