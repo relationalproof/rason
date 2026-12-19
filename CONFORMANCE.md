@@ -96,6 +96,16 @@ functional contracts go further.
   and fractional count. In the general path, each SIMD
   accumulation needs eight readable bytes and a coefficient below
   `10^11`. Any remaining digits use the scalar loop.
+
+  With a full lookahead and nonzero leading digit, the
+  [integer reader](bench/COMPACT.md) can append two groups after
+  the first three digits. The [integer proof](proofs/Tail.antt)
+  checks that each successful reduction leaves the state at Integer,
+  preserves a zero fractional count and appends the exact digits.
+  A failed group leaves the cursor at its first byte. A coefficient
+  below `10^3` stays below `10^11` after eight digits and below
+  `10^19` after eight more. The [point transition](proofs/Lib.antt)
+  connects the integer prefix to the fractional scan.
   For integer tokens, the accumulator checks multiplication and addition
   when a twentieth digit could overflow `u64`. Overflow defers to the
   general reader. Up to `2^53` inclusive, the integer conversion is exact.
