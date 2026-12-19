@@ -140,9 +140,13 @@ fn direct_fixed_rejects_broken_tokens_at_vector_boundaries() {
 #[test]
 fn direct_fraction_matches_preserved_tokens_across_block_boundaries() {
     // Change only trailing padding to enable the SIMD lookahead at 32 bytes.
-    // The 11-digit integer limit allows exactly eight more coefficient digits.
-    for text in ["0.0000000", "-0.00000000", "0.00000001", "1.23456789", "1.234567890",
+    // Exercise both sides of the 19-digit limit with four, eight and twelve fractional digits.
+    for text in ["0.000", "-0.0000", "0.00001", "0.000000", "0.0000000",
+                 "-0.00000000", "0.00000001", "1.23456789", "1.234567890",
                  "99999999999.99999999", "100000000000.00000000", "99999999999.999999999",
+                 "999999999999999.9999", "1000000000000000.0000", "0.12345678901",
+                 "-0.000000000000", "9999999.999999999999", "10000000.000000000000",
+                 "-1.2345678901234", "0.1234e-3", "1.234567890123E+2",
                  "-0.9999999999999999", "123.4567890123456789", "0.0000000000000000001",
                  "0.12345678e+1", "-1.23456789E-2"] {
         let expected = crate::Number::from_str(text).unwrap().as_f64().unwrap().to_bits();
@@ -159,7 +163,9 @@ fn direct_fraction_matches_preserved_tokens_across_block_boundaries() {
 
 #[test]
 fn direct_fraction_stops_at_damaged_lane() {
-    for bad in ["0.1234567/", "1.2345678-", "1.234.5678", "1.23456789.", "1.12345678e-",
+    for bad in ["0.123/", "0.12.4", "0.1234e-", "1.23456789/", "1.234567890-",
+                "1.2345678901.", "1.23456789012/", "1.234567890123e+", "0.1234567/",
+                "1.2345678-", "1.234.5678", "1.23456789.", "1.12345678e-",
                 "1.12345678+", "1.12345678 9", "1.0000000e", "0.123456789012345/"] {
         let mut data = format!("[{},1]", bad);
         for _ in 0..32 {
