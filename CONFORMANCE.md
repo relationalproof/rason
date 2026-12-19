@@ -65,10 +65,14 @@ functional contracts go further.
 - The direct [fixed-point reader](src/number/fixed.rt) has a separate
   proof boundary. A successful prefix is nonempty, in bounds and accepted
   by the number automaton. Its [loop invariants](proofs/Invariants.antt)
-  establish the exact unsigned coefficient and fractional digit count.
+  establish the exact unsigned coefficient and fractional digit count
+  of the retained prefix.
   The [lookahead proof](proofs/Boundary.antt) identifies the first byte
   outside `'-'..='9'` across 32 lanes, or proves that none was found.
-  This range includes punctuation. Only validated digits advance the
+  The reader tries a second block only if the first has no boundary
+  and at least 64 bytes are available. The [same proof](proofs/Boundary.antt)
+  also checks that setting the ASCII case bit recognizes exactly the two
+  exponent markers. The lookahead range includes punctuation. Only validated digits advance the
   coefficient. A successful tail reaching the boundary can return early
   because the caller has already excluded exponent markers there.
   The [SIMD proof](proofs/Tail.antt) checks each width `w` from 1 to 8
@@ -91,11 +95,17 @@ functional contracts go further.
   `h + 2`. The rounding helper only returns a significand when that open
   interval fits between consecutive midpoints. Otherwise the decoder
   restarts at the original cursor with `number_at` and `finite`.
-  The final bit assembly, sign application, path selection and cursor
-  update are tested. The optimized reader has no end-to-end equivalence
+  For longer fractions, a [loop proof](proofs/Lib.antt) checks that
+  appending `k` digits to a retained coefficient `a` yields a coefficient
+  in `[a × 10^k, (a + 1) × 10^k)`, increases the fractional scale by
+  `k` places and leaves the number automaton in its fraction state.
+  The reader requires identical binary64 bits at both endpoints.
+  The final bit assembly, rounding of the endpoints, sign application,
+  path selection and cursor update are tested. The optimized reader has no end-to-end equivalence
   proof against `float_of`. [Bitwise checks](bench/check_floats.py)
-  cover 90,590 signed fixed-point inputs and 24,564 signed values at
+  cover 351,022 signed fixed-point inputs and 24,564 signed values at
   and around binary64 ties, with expected bits computed using integers.
+  The stress run adds 1.5 million signed decimals near midpoints.
 - The [indexed](src/parser/document.rt) and [direct](src/parser/direct.rt)
   readers share the total `number_at` helper in [number.rt](src/number.rt).
   On success, the returned cursor is strictly greater than the
