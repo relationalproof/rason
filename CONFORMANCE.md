@@ -86,10 +86,14 @@ functional contracts go further.
   and 448 documents mixing ASCII and multibyte runs in keys and values.
 - [Whitespace recognition](src/parser.rt) is total and checks exactly four
   byte values. The SIMD mask uses the same predicate at every lane and
-  returns the first non-whitespace index or none. After a full block, a
-  separate 64-byte comparison proves each skipped padding block consists
-  entirely of ASCII spaces. Tests substitute every
-  byte at every position of a second block of mixed whitespace.
+  returns the first non-whitespace index or none. The [indentation
+  proof](proofs/Whitespace.antt) also covers a narrower 32-byte check.
+  When it finds a non-space byte at offset `i`, the first `i` bytes
+  are all spaces. The parser takes this shortcut only if the next byte
+  is above 32. Otherwise it runs the full whitespace scan. A separate
+  64-byte comparison covers long padding. Tests substitute all 256
+  byte values in each lane of the indentation probe and in a second
+  block of mixed whitespace.
 - The [direct typed parser](src/parser/direct.rt) caches up to eight member
   prefixes per document by field position. A prefix spans the whitespace
   before a key, the quoted unescaped key, optional whitespace and the colon.
@@ -129,7 +133,9 @@ Run `./test.sh` from this repository.
    They check long whitespace runs, byte literals 0 through 999 and every
    byte substitution at a digit and comma in a second SIMD block.
    [Document tests](src/document_tests.rt) cover preorder offsets, duplicate
-   keys, escapes, bounds and nesting.
+   keys, empty siblings, escapes, bounds and nesting. Both the indexed
+   reader and validator check the depth limit with alternating arrays
+   and objects.
    [Typed tests](src/typed_tests.rt) cover a custom record and schema errors.
    [Direct decoding](src/direct_tests.rt) checks field order, repeated keys,
    escape handling, key prefixes, missing values, overflow and depth limits.
@@ -138,16 +144,17 @@ Run `./test.sh` from this repository.
    Bazel runs the tests and builds the library and CLI with proofs enabled.
 2. [Generated cases](tests/properties.py) compare 1,260 distinct number strings
    to an independent regular expression. Another 280 documents check number
-   boundaries at EOF and inside arrays through 4,096 digits. The generated
-   cases also cover every ASCII control
-   character, UTF-8 boundaries, 500 seeded documents and 500 NUL insertions.
+   boundaries at EOF and inside arrays through 4,096 digits. Four layouts
+   of a nested tree and 784 truncations or delimiter mutations check
+   container transitions against Python. Other cases exercise ASCII
+   controls, UTF-8 boundaries, 500 seeded documents and 500 NUL insertions.
 3. [Corpus checks](tests/corpus.py) use the pinned
    [JSONTestSuite](https://github.com/nst/JSONTestSuite/tree/1ef36fa01286573e846ac449e8683f8833c5b26a/test_parsing).
    All 95 `y_` cases must parse and all 188 `n_` cases must fail. The 35 `i_`
    cases test local policy separately. Crashes, timeouts and I/O errors cannot
    count as syntax rejections.
-4. For accepted corpus and generated documents, [the test driver](tests/interop.py)
-   decodes the input and both writer formats with Python. It compares trees
+4. For round-trip cases, [the test driver](tests/interop.py) decodes
+   the input and both writer formats with Python. It compares trees
    while retaining numeric spelling, rejects duplicate output keys and checks
    that reparsing either output gives identical compact bytes. Every compact
    invocation also runs the document parser and materializes its tree. Exit
@@ -156,6 +163,13 @@ Run `./test.sh` from this repository.
    checks that `--validate` matches the status and diagnostic exactly and
    emits no bytes. This exercises the same discard logic as `Input::skip` on
    all generated and corpus cases.
+
+For a differential check against an older CLI, run
+`python3 tests/compare_containers.py --before /path/to/rason_cli` after
+`./test.sh`. The [comparison](tests/compare_containers.py) covers the four
+layouts and their mutations, plus gaps before and after tokens near SIMD
+boundaries. It compares exit status, output bytes and diagnostics for
+each of the three parser modes.
 
 The separate [Git Tree benchmark](bench/github.py) checks all 720 orders
 of six entry fields and all 120 orders without the optional size against
