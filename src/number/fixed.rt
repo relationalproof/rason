@@ -107,12 +107,13 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
             }
             if i == hint { return Some((value, 0, i)); }
             // The lookahead gives us room for both loads. A point
-            // here ends a whole part of at most three digits.
+            // here ends a whole part of at most three digits. Both
+            // bounds are safe to evaluate together in this window.
             if bytes[i] == b'.' && ((i + 2 <= hint) & (hint <= i + 18)) {
                 let start = i + 1;
                 let width = hint - start;
-                // A single remaining digit needs no variable-width
-                // reduction. Keep the full groups at constant widths.
+                // Longer fractions need two groups. Only the
+                // seventeenth digit falls outside their window.
                 let digits = if width > 9 {
                     if width <= 16 {
                         paired(bytes, start, value, width)?
@@ -290,10 +291,10 @@ fn large_integer(value: u64) -> f64
     f64::from_bits((bias << 52) + significand)
 }
 
-// Every scale in this table is an exactly representable integer.
+const EXACT: u64 = 1u64 << 53;
+
 // Each row contains an exact binary64 divisor and the largest
 // coefficient accepted on the division path at this scale.
-const EXACT: u64 = 1u64 << 53;
 const DIVISORS: &[(u32, u64); 10] = &[
     (1, EXACT), (10, EXACT), (100, EXACT), (1_000, EXACT), (10_000, EXACT),
     (100_000, EXACT), (1_000_000, EXACT), (10_000_000, EXACT), (100_000_000, EXACT),
