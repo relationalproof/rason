@@ -72,6 +72,28 @@ class PolygonTest(unittest.TestCase):
             self.assertEqual((name, data), scan)
             self.assertEqual((name, data), report)
 
+    def test_suffix_audit_rejects_mislabeled_seed_and_missing_peer(self):
+        drivers = coordinate_drivers("suffixes")
+        settings = dict(only="suffixes", seed=8259, cycles=1,
+                        negative_zero=dict.fromkeys(drivers, "preserved"))
+        report = dict(settings=settings, cases={})
+        for name, data, group in coordinate_cases("suffixes", settings["seed"]):
+            expected = polygon.reference(data)
+
+            def sample(driver, data, count=0):
+                return b"1000000" if count else expected
+
+            with patch("run.invoke", side_effect=sample):
+                case = measure(group, data, expected, len(group), 1, sample=sample)
+            case.update(polygon.metadata(expected))
+            report["cases"][name] = case
+        audit(report)
+        with patch.dict(settings, seed=42), self.assertRaisesRegex(ValueError, "input"):
+            audit(report)
+        del report["cases"]["polygon/dense-2048"]["measurements"]["simdjson"]
+        with self.assertRaisesRegex(ValueError, "drivers"):
+            audit(report)
+
     def test_stage_controls_do_not_enter_peer_rankings(self):
         stages = coordinate_drivers("stages")
         peers = coordinate_drivers("polygon")
