@@ -85,11 +85,16 @@ functional contracts go further.
   regardless of later bytes in the load. The scalar coefficient after
   these digits equals `v * 10^w + result` for any starting value `v`.
   The [first block](proofs/Eight.antt) specializes this reduction to
-  width eight. The next block starts after that group or immediately
-  after the decimal point. Both callers bound the eight-byte load and
-  require a coefficient below `10^11` for SIMD accumulation. Remaining
-  digits use the scalar loop, including a single digit left at the
-  lookahead boundary.
+  width eight. With a full lookahead and one to three whole digits
+  starting with a nonzero digit, the [compact reader](bench/PAIRED.md)
+  handles up to 17 fractional places. The [composition proof](proofs/Tail.antt)
+  joins a full group to a variable-width group and establishes
+  the exact coefficient, fractional count and final state. At widths
+  1 and 9 the last reduction has constant width one. At width 17,
+  the reader checks the coefficient is below `10^18` before appending
+  a scalar digit after two full groups. In the general path, each SIMD
+  accumulation needs eight readable bytes and a coefficient below
+  `10^11`. Any remaining digits use the scalar loop.
   For integer tokens, the accumulator checks multiplication and addition
   when a twentieth digit could overflow `u64`. Overflow defers to the
   general reader. Up to `2^53` inclusive, the integer conversion is exact.
