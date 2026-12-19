@@ -1,8 +1,13 @@
 """Exercise both sides of exact binary64 ties using only integer arithmetic."""
 
+import argparse
+import json
+import random
 import struct
 import subprocess
 
+import polygon
+from peers import coordinate_drivers
 from run import RASON, invoke
 
 
@@ -31,6 +36,9 @@ def positions():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--peers", action="store_true", help="check typed drivers on generated polygons")
+    args = parser.parse_args()
     points, values = zip(*positions())
     data = (b'{"features":[{"geometry":{"coordinates":[['
             + ",".join(points).encode("ascii") + b']]}}]}')
@@ -44,6 +52,32 @@ def main():
                 raise ValueError(f"{mode} incorrect rounding at point {i}: {points[i]}")
         print(f"{mode} checked {2 * len(points):,} signed quarter, halfway and three-quarter values.")
     check_structure()
+    if args.peers:
+        check_peers()
+
+
+def generated_polygons():
+    rng = random.Random(8259)
+    for i in range(20):
+        rings = [[[rng.randint(-180000000, 180000000) / 1e6,
+                   rng.randint(-90000000, 90000000) / 1e6] for _ in range(n)]
+                 for n in (1, 2, 7, 16, 32, 64)]
+        geometry = dict(name="測試", coordinates=rings, other=[0.25, {"k": "snow"}])
+        doc = dict(features=[dict(id=42, geometry=geometry, tail=1)], extra=[{"z": 1e35}])
+        data = json.dumps(doc, indent=2 if i % 2 == 0 else None, ensure_ascii=False).encode()
+        if i % 3 == 1:
+            data = data.replace(b"coordinates", br"coordina\u0074es")
+        yield data
+
+
+def check_peers():
+    drivers = coordinate_drivers("polygon")
+    for i, data in enumerate(generated_polygons()):
+        expected = polygon.reference(data)
+        for name, driver in drivers.items():
+            if invoke(driver, data) != expected:
+                raise ValueError(f"{name} disagrees on generated polygon {i}")
+    print("All typed drivers and the index matched 20 generated polygons.")
 
 
 def check_structure():
