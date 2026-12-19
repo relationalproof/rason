@@ -56,6 +56,15 @@ def drivers(mode, baseline=None, control=None):
     return result
 
 
+def unsigned_cases():
+    # Boundaries for decimal digit counts and binary integer widths.
+    limit = 2**64
+    edges = {base**i + k for base in (2, 10) for i in range(65)
+             for k in (-1, 0, 1) if 0 <= base**i + k < limit}
+    rng = random.Random(8259)
+    return sorted(edges) + [rng.randrange(limit) for _ in range(4096)]
+
+
 def check_schema():
     item = dict(path="雪", mode="0644", type="blob", sha="s", size=2**64 - 1, url="u")
     tree = dict(sha="s", url="u", tree=[item], truncated=False)
@@ -83,11 +92,17 @@ def check_schema():
             rows.append(raw)
     data_orders = encode(dict(tree, tree=[])).replace(b'[]', b'[' + b','.join(rows) + b']')
     want = expected(data_orders)["canonical"]
+    sizes = unsigned_cases()
+    size_data = encode(dict(tree, tree=[dict(item, path=str(i), size=size)
+                                        for i, size in enumerate(sizes)]))
+    want_sizes = expected(size_data)["canonical"]
     for mode in ("owned", "borrowed"):
         group = drivers(mode)
         for driver in group.values():
             if canonical(invoke(driver, data_orders)) != want:
                 raise ValueError((driver, "entry field permutations"))
+            if canonical(invoke(driver, size_data)) != want_sizes:
+                raise ValueError((driver, "unsigned integer conversion"))
             for size in [None, 0, 2**64 - 1]:
                 data = encode(dict(tree, tree=[dict(item, size=size)]))
                 if canonical(invoke(driver, data)) != expected(data)["canonical"]:
@@ -99,7 +114,7 @@ def check_schema():
                 p = subprocess.run([binary, option, "0"], input=data, capture_output=True, timeout=5)
                 if p.returncode != 1 or p.stdout:
                     raise ValueError((engine, mode, data[:160], p.returncode))
-    print(f"All decoders matched {len(rows)} field orders.")
+    print(f"All decoders matched {len(rows)} field orders and {len(sizes)} u64 values.")
     print(f"Rust and Rason rejected {len(invalid)} invalid inputs in each ownership mode.")
 
 

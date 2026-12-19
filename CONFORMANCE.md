@@ -115,7 +115,9 @@ Run `./test.sh` from this repository.
 
 The separate [Git Tree benchmark](bench/github.py) checks all 720 orders
 of six entry fields and all 120 orders without the optional size against
-the same expected output in Rason, Rust and Go.
+the same expected output in Rason, Rust and Go. It also compares 246
+unsigned values at binary and decimal boundaries and 4,096 deterministic
+random values using exact decimal comparisons.
 
 To iterate on contracts, run `./build.sh run //:rason.dev`. Use `./test.sh`
 for a verdict and executable checks. As a negative control, temporarily
