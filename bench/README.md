@@ -1,6 +1,7 @@
 # Where Rason reaches 10× the throughput of serde_json
 
-For the newer owned and borrowed parsers, see [full document benchmarks](DOCUMENTS.md).
+See [full document benchmarks](DOCUMENTS.md) for the two tree formats and
+[typed GitHub benchmarks](GITHUB.md) for decoding into application structs.
 The results below describe the earlier benchmark revision listed under measured environment.
 
 Two input patterns cleared 10× on this machine. Long runs of single digits
