@@ -122,6 +122,7 @@ trait Sink<'a> {
 }
 
 impl<'a> Sink<'a> for Document<'a> {
+    #[inline(always)]
     fn string(&mut self, p: &mut Parser<'a>) -> Option<Node<'a>> {
         if !p.eat(b'"') { return None; }
         let first = p.string_run()?;
