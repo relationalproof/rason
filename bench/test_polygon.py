@@ -32,6 +32,41 @@ class PolygonTest(unittest.TestCase):
             peer = "document" if name == "rason" else name
             self.assertEqual(path, dom("serde-canada")[peer][0])
 
+    def test_stage_controls_do_not_enter_peer_rankings(self):
+        stages = coordinate_drivers("stages")
+        peers = coordinate_drivers("polygon")
+        self.assertEqual(set(stages) & set(peers), {"rason", "indexed"})
+        self.assertEqual(peers["indexed"], coordinate_drivers()["rason"])
+        self.assertEqual(peers["rason"], stages["rason"])
+        self.assertEqual(len(set(peers.values())), 7)
+        with self.assertRaises(ValueError):
+            coordinate_drivers("other")
+
+    def test_stage_audit_uses_indexed_reference(self):
+        drivers = coordinate_drivers("stages")
+        expected = polygon.reference(polygon.PROBE)
+        label = "stages/probe"
+
+        def run(driver, data, count=0):
+            return b"1000000" if count else expected
+
+        def sample(driver, data, count):
+            return b"2000000" if driver == drivers["indexed"] else b"1000000"
+
+        with patch("run.invoke", side_effect=run):
+            case = measure(drivers, polygon.PROBE, expected, len(drivers), 1,
+                           sample=sample, reference="indexed")
+        self.assertEqual(case["speedup"], 2.0)
+        case.update(polygon.metadata(expected))
+        settings = dict(only="stages", seed=42, cycles=1,
+                        negative_zero=dict.fromkeys(drivers, "preserved"))
+        report = dict(settings=settings, cases={label: case})
+        with patch("report.coordinate_cases", return_value=[(label, polygon.PROBE, drivers)]):
+            audit(report)
+            case["speedup"] = 1.0
+            with self.assertRaisesRegex(ValueError, "ratios"):
+                audit(report)
+
     def test_signed_zero_change_fails_timed_fixture_check(self):
         expected = polygon.reference(polygon.PROBE)
         with patch("run.invoke", return_value=bytes(8) + expected[8:]):
