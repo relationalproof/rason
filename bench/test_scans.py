@@ -269,6 +269,26 @@ class ScansTest(unittest.TestCase):
         self.assertCountEqual(reference["shuffled"], reference["grouped"])
         self.assertNotEqual(reference["shuffled"], reference["grouped"])
 
+    def test_cutoffs_keep_the_same_offsets_and_permutation(self):
+        cases = dict(fixtures(dict(only="scans", suite="cutoffs", seed=8259)))
+        self.assertEqual(len(cases), 28)
+        reference = {}
+        for label, first in (("decimal", 10**15), ("binary", (1 << 53) + 1)):
+            for width in (1, 8, 9, 12, 13, 14, 15):
+                for order in ("grouped", "shuffled"):
+                    data = cases[f"polygon/{label}-{order}-{width}"]
+                    rings = json.loads(data, parse_float=str)["features"][0]["geometry"]["coordinates"]
+                    values = [v for ring in rings for point in ring for v in point]
+                    self.assertEqual(len(values), 8192)
+                    self.assertEqual({len(x.split(".")[1]) for x in values}, {width})
+                    offsets = [int(v.replace(".", "")) - first for v in values]
+                    self.assertEqual(offsets, reference.setdefault(order, offsets))
+        grouped = reference["grouped"]
+        self.assertEqual(max(grouped[:4096]), -1)
+        self.assertEqual(min(grouped[4096:]), 0)
+        self.assertCountEqual(reference["shuffled"], grouped)
+        self.assertNotEqual(reference["shuffled"], grouped)
+
     def test_suffix_inputs_extend_the_same_signed_prefixes(self):
         cases = fixtures(dict(only="scans", suite="suffixes", seed=42))
         widths = (20, 30, 50, 51, 52, 60, 61, 62, 63, 82, 83, 84, 128, 256, 512, 1024, 2048)

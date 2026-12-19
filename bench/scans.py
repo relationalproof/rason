@@ -230,6 +230,22 @@ def coefficient_inputs(seed):
             yield f"{order}-{width}", polygon_bytes(values)
 
 
+def cutoff_inputs(seed):
+    # The first coefficient routed to the other path at each cutoff.
+    # Reuse the distances and permutation across both limits and all scales.
+    rng = random.Random(seed)
+    offsets = [0, 1, 2, 3] + [rng.randrange(10**13) for _ in range(4092)]
+    offsets = [-1 - n for n in offsets] + offsets
+    shuffled = offsets.copy()
+    rng.shuffle(shuffled)
+    for label, first in (("decimal", 10**15), ("binary", (1 << 53) + 1)):
+        for width in (1, 8, 9, 12, 13, 14, 15):
+            for order, deltas in (("grouped", offsets), ("shuffled", shuffled)):
+                digits = (str(first + delta) for delta in deltas)
+                values = [(x[:-width] or "0") + "." + x[-width:] for x in digits]
+                yield f"{label}-{order}-{width}", polygon_bytes(values)
+
+
 def sticky_inputs(seed):
     # Keep all integer parts and signs fixed within each triplet.
     # The first two pairs include ties of both parities and the upper limit.
@@ -304,6 +320,7 @@ POLYGON_SUITES = {
     "signs": sign_inputs,
     "suffixes": suffix_inputs,
     "coefficients": coefficient_inputs,
+    "cutoffs": cutoff_inputs,
     "scale": scale_inputs,
     "sticky": sticky_inputs,
     "integers": integer_inputs,
@@ -325,6 +342,8 @@ def add_polygon_suites(fixtures):
                           help="move the only nonzero fractional digit after 19 whole digits")
     fixtures.add_argument("--scale", dest="suite", action="store_const", const="scale",
                           help="move the decimal point through signed 19- and 20-digit coefficients")
+    fixtures.add_argument("--cutoffs", dest="suite", action="store_const", const="cutoffs",
+                          help="group or shuffle coefficients across the decimal and binary conversion limits")
     fixtures.add_argument("--coefficients", dest="suite", action="store_const", const="coefficients",
                           help="vary decimal scale and order across the exact integer limit of binary64")
     fixtures.add_argument("--suffixes", dest="suite", action="store_const", const="suffixes",
