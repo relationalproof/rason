@@ -38,25 +38,27 @@ class CounterTest(unittest.TestCase):
             collect(("unused", "polygon"), b"{}", b"good", 0, 1)
         run.assert_not_called()
 
-    @patch("counters.scan_cases", return_value=[("polygon/width-4", polygon.PROBE)])
-    def test_tail_counters_require_two_revisions(self, source):
+    @patch("counters.scan_cases", return_value=[("polygon/sample", polygon.PROBE)])
+    def test_polygon_controls_only_compare_revisions(self, source):
+        for suite in ("tails", "precision", "signs", "floats", "fractions"):
+            with self.subTest(suite=suite):
+                with self.assertRaises(ValueError):
+                    list(workloads(None, 42, suite=suite))
+                [(label, data, drivers)] = workloads(Path("old"), 42, suite=suite)
+                source.assert_called_once_with(42, suite=suite)
+                source.reset_mock()
+                self.assertEqual((label, data), ("polygon/sample", polygon.PROBE))
+                self.assertEqual(set(drivers), {"rason", "before"})
         with self.assertRaises(ValueError):
-            list(workloads(None, 42, tails=True))
-        [(label, data, drivers)] = workloads(Path("old"), 42, tails=True)
-        source.assert_called_once_with(42, suite="tails")
-        self.assertEqual((label, data), ("polygon/width-4", polygon.PROBE))
-        self.assertEqual(set(drivers), {"rason", "before"})
+            list(workloads(Path("old"), 42, suite="strings"))
 
-    @patch("counters.scan_cases", return_value=[("polygon/negative-19", polygon.PROBE)])
-    def test_precision_controls_only_compare_revisions(self, source):
-        with self.assertRaises(ValueError):
-            list(workloads(None, 42, precision=True))
-        with self.assertRaises(ValueError):
-            list(workloads(Path("old"), 42, tails=True, precision=True))
-        [(label, data, drivers)] = workloads(Path("old"), 42, precision=True)
-        source.assert_called_once_with(42, suite="precision")
-        self.assertEqual((label, data), ("polygon/negative-19", polygon.PROBE))
-        self.assertEqual(set(drivers), {"rason", "before"})
+    def test_counter_suites_are_mutually_exclusive(self):
+        from counters import main
+        with patch("sys.argv", ["counters.py", "--before", "old", "--precision", "--signs"]), \
+                patch("sys.stderr", new_callable=io.StringIO) as errors:
+            with self.assertRaises(SystemExit):
+                main()
+            self.assertIn("not allowed with argument", errors.getvalue())
 
     def test_paired_cycles_require_valid_counts(self):
         base = ("100,,instructions:u,1,100.00,,\n50,,branches:u,1,100.00,,\n"
@@ -106,7 +108,7 @@ class CounterTest(unittest.TestCase):
                         [rows[0].replace(",100,", ",0,")] + rows[1:]]:
                 with self.assertRaises(ValueError):
                     audit(io.StringIO(header + "".join(bad)), 42, rotate=True)
-            for options in [{}, {"pairs": 2}, {"tails": True}]:
+            for options in [{}, {"pairs": 2}, {"suite": "tails"}]:
                 with self.assertRaises(ValueError):
                     audit(io.StringIO(source), 42, rotate=bool(options), **options)
 

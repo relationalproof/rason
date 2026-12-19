@@ -13,7 +13,7 @@ import sys
 import polygon
 from peers import coordinate_cases
 from run import RASON, invoke
-from scans import cases as scan_cases
+from scans import POLYGON_SUITES, add_polygon_suites, cases as scan_cases
 
 
 EVENTS = ("instructions:u", "branches:u")
@@ -45,17 +45,16 @@ def collect(driver, data, expected, cpu, count, events=EVENTS):
     return counters(result.stderr.decode(), events)
 
 
-def workloads(before, seed, *, tails=False, precision=False):
-    if tails and precision:
-        raise ValueError("choose a single revision suite")
+def workloads(before, seed, *, suite=None):
+    if suite is not None and suite not in POLYGON_SUITES:
+        raise ValueError("unknown polygon suite")
     if before is None:
-        if tails or precision:
+        if suite:
             raise ValueError("numeric controls require a revision comparison")
         yield from coordinate_cases("polygon")
     else:
         drivers = {"before": (before.resolve(), "polygon"), "rason": (RASON, "polygon")}
-        suite = "precision" if precision else "tails" if tails else "fractions"
-        for name, data in scan_cases(seed, suite=suite):
+        for name, data in scan_cases(seed, suite=suite or "fractions"):
             yield name, data, drivers
 
 
@@ -78,12 +77,12 @@ def order(drivers, pairs, *, rotate=False):
             yield i + 1, name
 
 
-def audit(source, seed, *, tails=False, precision=False, pairs=0, rotate=False):
+def audit(source, seed, *, suite=None, pairs=0, rotate=False):
     """Rebuild the fixtures and check that each comparison uses consistent binaries."""
     reader = csv.DictReader(source)
     headers = (PAIRED_COLUMNS,) if pairs else (COLUMNS, COLUMNS + ("branch_misses_u",))
     if rotate:
-        if pairs or tails or precision:
+        if pairs or suite:
             raise ValueError("peer rotation cannot compare revisions")
         headers = (ROTATED_COLUMNS,)
     if tuple(reader.fieldnames or ()) not in headers:
@@ -112,7 +111,7 @@ def audit(source, seed, *, tails=False, precision=False, pairs=0, rotate=False):
     binaries = {}
     sequence = []
     summaries = {}
-    for name, data, drivers in workloads(before, seed, tails=tails, precision=precision):
+    for name, data, drivers in workloads(before, seed, suite=suite):
         inputs = hashlib.sha256(data).hexdigest()
         output = hashlib.sha256(polygon.reference(data)).hexdigest()
         samples = {driver: [] for driver in drivers}
@@ -160,22 +159,20 @@ def main():
     parser.add_argument("--iterations", type=int, default=120)
     parser.add_argument("--before", type=Path, help="compare revisions on the fraction suite instead of peers")
     parser.add_argument("--seed", type=int, default=42, help="generated inputs in revision mode")
-    suite = parser.add_mutually_exclusive_group()
-    suite.add_argument("--precision", action="store_true", help="compare signs at coefficient and lookahead limits")
-    suite.add_argument("--tails", action="store_true", help="use the expanded width sweep with --before or --audit")
+    add_polygon_suites(parser.add_mutually_exclusive_group())
     parser.add_argument("--misses", action="store_true", help="also collect user-space branch mispredictions")
     parser.add_argument("--pairs", type=int, default=0, help="even number of alternating revision pairs with cycles")
     parser.add_argument("--rotate", action="store_true", help="run peers once in each order position with cycles")
     args = parser.parse_args()
-    if args.rotate and (args.pairs or args.tails or args.precision or args.before):
+    if args.rotate and (args.pairs or args.suite or args.before):
         parser.error("--rotate is for peer measurements only")
     if args.pairs and (args.pairs < 2 or args.pairs % 2 or not (args.before or args.audit)):
         parser.error("--pairs needs an even count of at least two and --before or --audit")
-    if (args.tails or args.precision) and not (args.before or args.audit):
+    if args.suite and not (args.before or args.audit):
         parser.error("numeric controls need --before or --audit")
     if args.audit:
         with args.audit.open(newline="") as source:
-            summaries = audit(source, args.seed, tails=args.tails, precision=args.precision,
+            summaries = audit(source, args.seed, suite=args.suite,
                               pairs=args.pairs, rotate=args.rotate)
         if args.rotate:
             print("Medians".ljust(37), "instructions     branches       misses       cycles")
@@ -199,7 +196,7 @@ def main():
     if args.rotate:
         events, columns = PAIRED, ROTATED_COLUMNS
     out.writerow(columns)
-    for name, data, drivers in workloads(args.before, args.seed, tails=args.tails, precision=args.precision):
+    for name, data, drivers in workloads(args.before, args.seed, suite=args.suite):
         expected = polygon.reference(data)
         for pair, engine in order(drivers, args.pairs, rotate=args.rotate):
             driver = drivers[engine]

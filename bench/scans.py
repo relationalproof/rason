@@ -196,6 +196,19 @@ POLYGON_SUITES = {
 }
 
 
+def add_polygon_suites(fixtures):
+    fixtures.add_argument("--floats", dest="suite", action="store_const", const="floats",
+                          help="compare direct binary64 extraction with bitwise output checks")
+    fixtures.add_argument("--fractions", dest="suite", action="store_const", const="fractions",
+                          help="add uniform and mixed widths around eight-digit boundaries")
+    fixtures.add_argument("--tails", dest="suite", action="store_const", const="tails",
+                          help="include every fractional width from one to seventeen and a mixture of all widths")
+    fixtures.add_argument("--precision", dest="suite", action="store_const", const="precision",
+                          help="compare signs on the same fractions at the coefficient and lookahead limits")
+    fixtures.add_argument("--signs", dest="suite", action="store_const", const="signs",
+                          help="vary sign order at fixed magnitudes, widths and byte counts")
+
+
 def cases(seed, *, suite="numbers"):
     if suite in POLYGON_SUITES:
         for name, data in POLYGON_SUITES[suite](seed):
@@ -242,16 +255,7 @@ def main():
                           help="vary digit run lengths in integers, fractions and exponents")
     fixtures.add_argument("--arrays", dest="suite", action="store_const", const="arrays",
                           help="vary row width, spacing and transitions between numbers and nulls")
-    fixtures.add_argument("--floats", dest="suite", action="store_const", const="floats",
-                          help="compare direct binary64 extraction with bitwise output checks")
-    fixtures.add_argument("--fractions", dest="suite", action="store_const", const="fractions",
-                          help="add uniform and mixed widths around eight-digit boundaries")
-    fixtures.add_argument("--tails", dest="suite", action="store_const", const="tails",
-                          help="include every fractional width from one to seventeen and a mixture of all widths")
-    fixtures.add_argument("--precision", dest="suite", action="store_const", const="precision",
-                          help="compare signs on the same fractions at the coefficient and lookahead limits")
-    fixtures.add_argument("--signs", dest="suite", action="store_const", const="signs",
-                          help="vary sign order at fixed magnitudes, widths and byte counts")
+    add_polygon_suites(fixtures)
     parser.set_defaults(suite="numbers")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--max-busy", type=int)
