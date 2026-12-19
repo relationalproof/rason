@@ -35,11 +35,48 @@ def positions():
                 yield f"[{text},-{text}]", struct.pack("<QQ", bits, bits | (1 << 63))
 
 
+def fixed_positions():
+    # Move the point through all digit widths. Compute expected bits with
+    # integer division on the exact rational, including ties to even.
+    rng = random.Random(8259)
+    for places in range(22):
+        den = 10 ** places
+        cases = {0, 1, 10 ** 19 - 1, 10 ** 19, 10 ** 19 + 1}
+        for width in range(1, 22):
+            cases.update(rng.randrange(10 ** (width - 1), 10 ** width) for _ in range(64))
+        for power in range(-60, 68):
+            # Straddle a binade and the first two halfway points above it.
+            for step in (0, 1, 3):
+                center = (((1 << 53) + step) * den << max(power - 53, 0)) >> max(53 - power, 0)
+                cases.update(range(max(0, center - 1), center + 3))
+        for n in sorted(cases):
+            digits = str(n).zfill(places + 1)
+            text = digits[:-places] + "." + digits[-places:] if places else digits
+            bits = 0
+            if n:
+                exponent = n.bit_length() - den.bit_length()
+                if n << max(0, -exponent) < den << max(0, exponent):
+                    exponent -= 1
+                divisor = den << max(0, exponent - 52)
+                sig, rem = divmod(n << max(0, 52 - exponent), divisor)
+                sig += 2 * rem > divisor or (2 * rem == divisor and sig & 1)
+                bits = ((exponent + 1022) << 52) + sig
+            yield f"[{text},-{text}]", struct.pack("<QQ", bits, bits | (1 << 63))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--peers", action="store_true", help="check typed drivers on generated polygons")
     args = parser.parse_args()
-    points, values = zip(*positions())
+    check_positions(positions(), "signed quarter, halfway and three-quarter values")
+    check_positions(fixed_positions(), "signed fixed-point values")
+    check_structure()
+    if args.peers:
+        check_peers()
+
+
+def check_positions(samples, description):
+    points, values = zip(*samples)
     data = (b'{"features":[{"geometry":{"coordinates":[['
             + ",".join(points).encode("ascii") + b']]}}]}')
     expected = b"".join(values)
@@ -50,10 +87,7 @@ def main():
         for i, value in enumerate(values):
             if actual[i * 16:i * 16 + 16] != value:
                 raise ValueError(f"{mode} incorrect rounding at point {i}: {points[i]}")
-        print(f"{mode} checked {2 * len(points):,} signed quarter, halfway and three-quarter values.")
-    check_structure()
-    if args.peers:
-        check_peers()
+        print(f"{mode} checked {2 * len(points):,} {description}.")
 
 
 def generated_polygons():
@@ -87,6 +121,9 @@ def check_structure():
                         b"[[[1,2],null]]", b"[[[1,2],3,4]]", b"[[[1,2],[3,]]]",
                         b"[[[true,0]]]", b'[[["1",0]]]', b"[[[0,01]]]"):
         reject(root.replace(b"[[[1,2]]]", coordinates))
+    for bad in (b"-", b"-.1", b"1.", b"1.e2", b"0.0.1", b"-00.1", b"+1.5",
+                b"1.1e-", b"1.2E+", b"2.3\xff", b"1234567890123456789."):
+        reject(root.replace(b"1,2", bad + b",2"))
     for bad in (b'{"features":[]}', b'{"features":[{}]}', root + b"[]",
                 root.replace(b'{"geometry"', b'{"other":[0,],"geometry"'),
                 root.replace(b'{"geometry"', b'{"geometry":{},"geometry"'),
