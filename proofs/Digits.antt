@@ -64,6 +64,6 @@ number-extend-loop-full-preserved known =
             known.digits-n.ensures.count, known.from_slice.ensures.value, known.index.ensures.value) in
     let prefix : run Start (take (i + n) xs) ≡ s =
         grind_qf only (known.loop-full.invariant, same, take-add i n xs, run_append Start (take i xs) (take n tail)) in
-    grind_qf only (prefix, known.if-n-eq32.branch, known.loop-full.invariant, known.if-len-ge32.is,
+    grind_qf only (prefix, known.i.is, known.loop-full.invariant, known.if-len-ge32.is,
         known.len.ensures.value, known.digits-n.ensures.fits, take-append-drop (i + n) xs,
         run_append Start (take (i + n) xs) (drop (i + n) xs))
