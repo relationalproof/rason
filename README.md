@@ -104,17 +104,24 @@ Of the 35 implementation-defined cases, it accepts 10 and rejects 25.
 
 The build checks [AnTT proofs](CONFORMANCE.md#proof-boundary) for selected
 operations including number recognition, unsigned integer values and SIMD
-string scanning. A separate structural model proves a token-level round trip.
+string scanning and UTF-8 validation. A separate structural model proves a
+token-level round trip.
 End-to-end parsing and writing are covered by tests.
 
 ## Benchmarks
 
-The [string scanner benchmark](bench/STRINGS.md) compares the ASCII
+The [UTF-8 benchmark](bench/UTF8.md) compares `93af316` with `a97ef73`
+on 30 inputs. Indexed throughput rose 6–8% across three Twitter files
+and reached 3.03–3.57× on arrays of long multilingual strings. Mixed
+prose reached 2.04–2.06×. Pure ASCII strings of 4–8 KiB lost 13–17%
+on the indexed path and 8–9% when building an owned tree.
+
+The earlier [string scanner benchmark](bench/STRINGS.md) compares the ASCII
 fast path against `42cc989` on 19 inputs. Indexed throughput improved
 6–25% across the three Twitter files. Mixed prose lost about 5% on both
 APIs. Indexed parsing of the Serde CITM file lost 3–6%.
 
-The earlier [number and whitespace benchmark](bench/SCANS.md) compares
+The [number and whitespace benchmark](bench/SCANS.md) compares
 two revisions on seven upstream documents and twelve synthetic inputs. It
 separates indexed parsing from building an owned tree. Indexed Canada
 improved 2.12–2.20×. None of the seven upstream inputs reached 10×.

@@ -4,6 +4,9 @@ We compared the byte parsers in Rason `42cc989` and `c5205c7`. The
 [benchmark harness](scans.py) at `e732904` can reproduce both the earlier
 [number and whitespace run](SCANS.md) and this string experiment.
 
+The [UTF-8 follow-up](UTF8.md) revisits the mixed prose regression
+and adds ten multilingual workloads and a longer ASCII control.
+
 ## Results
 
 **Indexed parsing improved on all three Twitter fixtures** by 6–25%,

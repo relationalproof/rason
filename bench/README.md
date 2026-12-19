@@ -1,5 +1,9 @@
 # Rason benchmarks
 
+The [UTF-8 comparison](UTF8.md) measures the 32-byte validator on 30
+inputs, including long multilingual strings and pure ASCII controls.
+Both the indexed and owned parsers run on every input.
+
 The [string scanner comparison](STRINGS.md) measures the effects of
 borrowing verified ASCII prefixes. It covers the shared documents, a Git
 Tree, unescaped and escaped strings, and multibyte text. The earlier
