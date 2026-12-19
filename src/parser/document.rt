@@ -189,17 +189,30 @@ impl<'a> Parser<'a> {
                 let text = number::spelling(&rest[..n]);
                 Node::Number(text)
             }
-            b'[' | b'{' => return self.index_container(doc, depth),
+            b'[' => return self.index_array(doc, depth),
+            b'{' => return self.index_object(doc, depth),
             _ => return Err(Error::Syntax(self.pos)),
         };
         doc.push(node);
         Ok(())
     }
 
+    // Specialize the shared loop once per kind. An array has no key
+    // handling in its hot path and both loops have a constant closer.
     #[inline(never)]
-    fn index_container<S: Sink<'a>>(&mut self, doc: &mut S, depth: u8) -> Result<(), Error> {
+    fn index_array<S: Sink<'a>>(&mut self, doc: &mut S, depth: u8) -> Result<(), Error> {
+        self.index_container(doc, depth, false)
+    }
+
+    #[inline(never)]
+    fn index_object<S: Sink<'a>>(&mut self, doc: &mut S, depth: u8) -> Result<(), Error> {
+        self.index_container(doc, depth, true)
+    }
+
+    #[inline(always)]
+    fn index_container<S: Sink<'a>>(&mut self, doc: &mut S, depth: u8, object: bool) -> Result<(), Error> {
         if depth == 0 { return Err(Error::DepthLimit); }
-        let object = self.next() == Some(b'{');
+        self.next(); // index_value already matched the opener.
         let close = if object { b'}' } else { b']' };
         let index = doc.push(Node::Null);
         self.space();
