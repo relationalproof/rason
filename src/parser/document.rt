@@ -31,7 +31,7 @@ pub fn from_slice<'a>(input: &'a [u8]) -> Result<Document<'a>, Error> {
         escaped: Vec::new(),
     };
     p.space();
-    p.index_value(&mut doc, MAX_DEPTH)?;
+    p.index_value(&mut doc, MAX_DEPTH, false)?;
     p.space();
     if p.pos != input.len() { return Err(Error::Syntax(p.pos)); }
     Ok(doc)
@@ -188,19 +188,20 @@ impl<'a> Parser<'a> {
     pub(super) fn discard(&mut self, depth: u8) -> Result<(), Error> {
         let mut sink = Discard;
         self.space();
-        self.index_value(&mut sink, depth)
+        self.index_value(&mut sink, depth, false)
     }
 
     // Only a container needs a recursive call. Scalars can be appended
     // directly in the loop that reads their parent.
     #[inline(always)]
-    fn index_value<S: Sink<'a>>(&mut self, doc: &mut S, depth: u8) -> Result<(), Error> {
+    fn index_value<S: Sink<'a>>(&mut self, doc: &mut S, depth: u8, array: bool) -> Result<(), Error> {
         let node = match self.peek() {
             b'n' => { self.literal(b"null")?; Node::Null }
             b't' => { self.literal(b"true")?; Node::Bool(true) }
             b'f' => { self.literal(b"false")?; Node::Bool(false) }
             b'"' => doc.string(self).ok_or(Error::Syntax(self.pos))?,
             b'-' | b'0'..=b'9' => {
+                if array { return self.number_run(doc); }
                 let (token, end) = number_at(self.input, self.pos)?;
                 self.pos = end;
                 Node::Number(token)
@@ -226,6 +227,26 @@ impl<'a> Parser<'a> {
         self.pos += 1;
         self.space();
         Ok(true)
+    }
+
+    // A comma belongs to this run only when another number follows.
+    // Leave every other separator to the ordinary container grammar.
+    #[inline(always)]
+    fn number_run<S: Sink<'a>>(&mut self, doc: &mut S) -> Result<(), Error> {
+        let mut pos = self.pos;
+        loop {
+            let (token, end) = number_at(self.input, pos)?;
+            doc.push(Node::Number(token));
+            if end < self.input.len() && self.input[end] == b',' {
+                let next = end + 1;
+                if next < self.input.len() && matches!(self.input[next], b'-' | b'0'..=b'9') {
+                    pos = next;
+                    continue;
+                }
+            }
+            self.pos = end;
+            return Ok(());
+        }
     }
 
     // Specialize the shared loop once per kind. An array has no key
@@ -256,7 +277,7 @@ impl<'a> Parser<'a> {
                 if !self.eat(b':') { return Err(Error::Syntax(self.pos)); }
                 self.space();
             }
-            self.index_value(doc, depth - 1)?;
+            self.index_value(doc, depth - 1, !object)?;
             if !self.more(close)? { return doc.close(index, object); }
         }
     }
