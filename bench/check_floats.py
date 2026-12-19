@@ -47,7 +47,7 @@ def fixed_positions():
         cases.update(range((1 << 53) - 4, (1 << 53) + 5))
         for width in range(1, 22):
             cases.update(rng.randrange(10 ** (width - 1), 10 ** width) for _ in range(64))
-        # Long dense fractions exercise the second lookahead block.
+        # Long dense fractions exercise the scan beyond the retained digits.
         if places >= 30:
             cases.update(rng.randrange(10 ** places) for _ in range(512))
         for power in range(-60, 68):

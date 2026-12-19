@@ -229,10 +229,10 @@ fn direct_extended_fraction_crosses_successive_block_boundaries() {
     let mut text = String::from("-0.5");
     for length in 4..196 {
         let padded = format!("{},                                                    ", text);
-        if length >= 31 {
+        if length >= 22 {
             let (value, n) = prefix(padded.as_bytes()).unwrap();
             assert!(n == length && value.to_bits() == 0xbfe0000000000000);
-            // At 31 bytes the unpadded slice still uses the scalar fallback.
+            // With fewer than 32 bytes, an unpadded slice has no SIMD lookahead.
             if length >= 32 {
                 let (last, used) = prefix(text.as_bytes()).unwrap();
                 assert!(used == length && last.to_bits() == value.to_bits());
