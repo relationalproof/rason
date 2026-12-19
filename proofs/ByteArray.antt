@@ -1,0 +1,39 @@
+from RattleGenerated.Prelude use ThisTarget
+mod ByteArray ⦃this_target : ThisTarget⦄ where
+from Rattle.rason.crate.needs use parser-byte_array-unpack-returns-goal
+from Rattle.core.specs.Lemmas.Numbers.Simd use get_or-zip_with, none_set
+from Rattle.core.specs.Lemmas.Traits.CmpLists use same_if_list_eq
+from Rattle.core.specs.Numbers.Simd use unsigned, any, zip_with
+from native.List use get_or, get_elem?, get_elem?-eq-get_or, replicate, length, length-replicate, get_or-replicate
+from native.Bool use ltb, eqb
+from RattleGenerated.Prelude use List, Some, false, true, ℕ, ◌<◌, ◌+◌, ◌-◌, ◌%◌, ◌≡◌
+
+pub parser-byte_array-unpack-returns {𝓁} : parser-byte_array-unpack-returns-goal {𝓁}
+parser-byte_array-unpack-returns known values found i below =
+    let parts = known.deinterleave-digits in
+    let digits = parts.result.0 in
+    let commas = parts.result.1 in
+    let bound : i < length digits = omega only (below, parts.range-field-0-length) in
+    let byte : get_or digits i 0 < 256 = parts.range-field-0-lanes i below in
+    let sub = get_or-zip_with (unsigned 8).sub digits (replicate 32 48) i 0 0 0 bound
+                  (omega only (below, length-replicate {A = ℕ} 32 48)) in
+    let decoded : values ≡ zip_with (unsigned 8).sub digits (replicate 32 48) =
+            grind_qf only (found, known.to_array.ensures.value, known.sub-values.ensures.value, known.splat.ensures.value) in
+    let actual : get_or values i 0 ≡ (get_or digits i 0 + 256 - 48) % 256 =
+            grind_qf only (decoded, sub, get_or-replicate {A = ℕ} 48 0 32 below) in
+    let size : length values ≡ 32 = grind_qf only (found, known.to_array.range-length) in
+    let mask = zip_with ltb (replicate 32 9) values in
+    let ok : any mask ≡ false =
+            grind_qf only (found, known.to_array.ensures.value, known.if-any.is, known.any.ensures.value,
+                known.simd_gt.ensures.value, known.splat-else-not-eq.ensures.value) in
+    let check = get_or-zip_with ltb (replicate 32 9) values i 0 0 false
+                  (omega only (below, length-replicate {A = ℕ} 32 9)) (omega only (below, size)) in
+    let small : get_or values i 0 < 10 =
+            grind_qf only (check, none_set mask i ok, get_or-replicate {A = ℕ} 9 0 32 below) in
+    let ascii : get_or digits i 0 ≡ 48 + get_or values i 0 = omega only (actual, small, byte) in
+    let separators = same_if_list_eq eqb commas (replicate 32 44)
+            (grind_qf only (known.if-not-eq.is, known.eq.ensures.value, known.splat-2.ensures.value))
+            (λ x y equal. grind_qf only equal) in
+    grind_qf only (small, ascii, parts.ensures.even i below, get_elem?-eq-get_or digits 0 {n = i} bound,
+        parts.ensures.odd i below, separators, get_or-replicate {A = ℕ} 44 0 32 below,
+        get_elem?-eq-get_or commas 0 {n = i} (omega only (below, parts.range-field-1-length)))

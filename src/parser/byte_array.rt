@@ -1,6 +1,7 @@
 //! Direct decoding for JSON arrays of unsigned byte literals.
 //! Reject fractions, exponents, signs and out-of-range numbers.
 use super::Parser;
+ghost { from native.List use get_elem?, get_or };
 use crate::Error;
 use std::simd::prelude::{SimdPartialOrd, u8x32};
 
@@ -45,12 +46,8 @@ impl<'a> Parser<'a> {
             if self.input.len() - self.pos < 64 { break; }
             let a = u8x32::from_slice(&self.input[self.pos..]);
             let b = u8x32::from_slice(&self.input[self.pos + 32..]);
-            let (digits, commas) = a.deinterleave(b);
-            let values = digits - u8x32::splat(b'0');
-            if commas != u8x32::splat(b',') || values.simd_gt(u8x32::splat(9)).any() {
-                break;
-            }
-            out.extend_from_bytes(&values.to_array());
+            let Some(values) = unpack(a, b) else { break; };
+            out.extend_from_bytes(&values);
             self.pos += 64;
         }
     }
@@ -69,4 +66,23 @@ impl<'a> Parser<'a> {
         }
         if self.pos == start { Err(Error::Syntax(start)) } else { Ok(n) }
     }
+}
+
+/// Check both the separators and each numeric value, including wrapping subtraction.
+#[inline(always)]
+#[total]
+fn unpack(a: u8x32, b: u8x32) -> Option<[u8; 32]>
+    ensures {
+        (values : List ℕ) → result ≡ Some values → (i : ℕ) → i < 32 →
+        (get_or values i 0 < 10)
+        × (get_elem? (a ++ b) (2 * i) ≡ Some (48 + get_or values i 0))
+        × (get_elem? (a ++ b) (2 * i + 1) ≡ Some 44)
+    }
+{
+    let (digits, commas) = a.deinterleave(b);
+    let values = digits - u8x32::splat(b'0');
+    if commas != u8x32::splat(b',') || values.simd_gt(u8x32::splat(9)).any() {
+        return None;
+    }
+    Some(values.to_array())
 }
