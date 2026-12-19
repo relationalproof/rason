@@ -4,7 +4,7 @@ use std::simd::prelude::{u8x32, SimdPartialOrd};
 ghost { from Rattle.core.specs.Numbers.Simd use leading_unset };
 ghost { from std.Bool use not };
 ghost { from std.List use map };
-ghost { from Rattle.rason.types use Start };
+ghost { from Rattle.rason.types use Start, Integer, ZeroInt };
 
 #[derive(Drop)]
 pub struct Number {
@@ -139,6 +139,30 @@ fn extend(bytes: &[u8], start: usize, state: State) -> usize
     i
 }
 
+#[inline(always)]
+#[total]
+fn integer(bytes: &[u8]) -> Option<(State, usize)>
+    ensures complete { specs.valid_number bytes.now ≡ true → result ≢ None }
+    ensures leading {
+        (p : _) → result ≡ Some p →
+        (p.1 ≤ length bytes.now) × ((p.0 ≡ Integer) ⊎ (p.0 ≡ ZeroInt))
+        × (specs.run Start (take p.1 bytes.now) ≡ p.0)
+        × (specs.run p.0 (drop p.1 bytes.now) ≡ specs.run Start bytes.now)
+    }
+{
+    let mut i = 0;
+    // After the optional sign, both branches require an initial digit.
+    if i < bytes.len() && bytes[i] == b'-' {
+        i += 1;
+    }
+    if i == bytes.len() { return None; }
+    let state = step(Minus, bytes[i]);
+    if let Invalid = state { return None; }
+    i += 1;
+    i = extend(bytes, i, state);
+    Some((state, i))
+}
+
 /// Return a syntactically complete numeric prefix. The enclosing parser
 /// checks the delimiter or EOF, so '01' cannot be accepted as a document.
 #[total]
@@ -149,8 +173,34 @@ pub(crate) fn scan(bytes: &[u8]) -> Option<usize>
         (n ≤ length bytes.now) × (specs.valid_number (take n bytes.now) ≡ true)
     }
 {
-    let mut state = Start;
-    let mut i = 0;
+    let (mut state, mut i) = integer(bytes)?;
+    if i < bytes.len() && bytes[i] == b'.' {
+        i += 1;
+        if i == bytes.len() { return None; }
+        state = step(Dot, bytes[i]);
+        if let Invalid = state { return None; }
+        i += 1;
+        i = extend(bytes, i, state);
+    }
+    if i < bytes.len() && matches!(bytes[i], b',' | b']' | b'}') { return Some(i); }
+    finish(bytes, i, state)
+}
+
+// Handle scalar tails and exponents.
+#[inline(never)]
+#[total]
+fn finish(bytes: &[u8], start: usize, initial: State) -> Option<usize>
+    requires bound { start ≤ length bytes.now }
+    requires prefix { specs.run Start (take start bytes.now) ≡ initial }
+    requires suffix { specs.run initial (drop start bytes.now) ≡ specs.run Start bytes.now }
+    ensures complete { specs.valid_number bytes.now ≡ true → result ≡ Some (length bytes.now) }
+    ensures sound {
+        (n : ℕ) → result ≡ Some n →
+        (n ≤ length bytes.now) × (specs.valid_number (take n bytes.now) ≡ true)
+    }
+{
+    let mut state = initial;
+    let mut i = start;
     while i < bytes.len() {
         let next = step(state, bytes[i]);
         if let Invalid = next { break; }
