@@ -88,15 +88,17 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                 // A single remaining digit needs no variable-width
                 // reduction. Keep the full groups at constant widths.
                 let digits = if width == 1 {
-                    short(bytes, start, value, 1)?
+                    last_digit(bytes, start, value, 0)?
                 } else if width <= 8 {
                     short(bytes, start, value, width)?
                 } else if width == 9 {
-                    paired(bytes, start, value, 9)?
+                    let prefix = short(bytes, start, value, 8)?;
+                    last_digit(bytes, start + 8, prefix, 8)?
                 } else if width <= 16 {
                     paired(bytes, start, value, width)?
                 } else {
-                    seventeen(bytes, start, value)?
+                    let prefix = paired(bytes, start, value, 16)?;
+                    last_digit(bytes, start + 16, prefix, 16)?
                 };
                 return Some((digits, width, hint));
             }
@@ -615,28 +617,28 @@ fn paired(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
     Some((value * 100_000_000 + upper) * lower.1 + lower.0)
 }
 
-// Two full groups followed by a scalar digit. A three-digit
-// whole part may put the final multiplication outside the safe range.
+// Append one fractional digit after the point or a complete group.
+// The prefix may already contain nineteen digits.
 #[inline(always)]
 #[total]
-fn seventeen(bytes: &[u8], start: usize, value: u64) -> Option<u64>
-    requires bound { (start + 17 ≤ length bytes.now) × (value < 1000) }
+fn last_digit(bytes: &[u8], start: usize, value: u64, places: usize) -> Option<u64>
+    requires bound { start < length bytes.now }
     requires prefix {
         let xs = take start bytes.now in
-        (specs.run Start xs ≡ Dot) × (specs.after_point 0 xs ≡ 1)
+        (specs.run Start xs ≡ cond (eqb places 0) Dot Fraction)
+        × (specs.after_point 0 xs ≡ places + 1)
         × (specs.coefficient 0 xs ≡ value)
     }
     ensures prefix {
         (n : ℕ) → result ≡ Some n →
-        let xs = take (start + 17) bytes.now in
-        (specs.run Start xs ≡ Fraction) × (specs.after_point 0 xs ≡ 18)
+        let xs = take (start + 1) bytes.now in
+        (specs.run Start xs ≡ Fraction) × (specs.after_point 0 xs ≡ places + 2)
         × (specs.coefficient 0 xs ≡ n)
     }
 {
-    let prefix = paired(bytes, start, value, 16)?;
-    let last = bytes[start + 16];
-    if last < b'0' || last > b'9' || prefix >= 1_000_000_000_000_000_000 { return None; }
-    Some(10 * prefix + (last - b'0') as u64)
+    let last = bytes[start];
+    if last < b'0' || last > b'9' || value >= 1_000_000_000_000_000_000 { return None; }
+    Some(10 * value + (last - b'0') as u64)
 }
 
 // Specialize the same reduction for a known full block.
