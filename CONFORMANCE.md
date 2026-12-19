@@ -56,6 +56,13 @@ functional contracts go further.
   uses this to discharge the precondition of `from_utf8_unchecked` in the
   private `spelling` helper for an accepted numeric prefix. Untrusted strings
   retain their own UTF-8 checks.
+- The [index reader](src/parser/document.rt) has a total `number_at`
+  helper. On success, the returned cursor is strictly greater than the
+  starting offset and within the input. The borrowed token is the exact
+  intervening byte sequence and satisfies the number automaton. Only
+  array elements can extend a run across commas. The loop that joins
+  tokens, its handoff to the container grammar and the resulting node
+  offsets are covered by tests.
 - The direct `u64` scanner in [number.rt](src/number.rt) is total. On success
   it consumes a nonempty in-bounds prefix accepted by the number automaton
   and returns its exact decimal value. The loop invariant tracks both
@@ -144,7 +151,8 @@ Run `./test.sh` from this repository.
    zero, a nonzero integer, a fraction or an exponent. Each of 256
    bytes precedes a run of 1, 15, 16, 17, 31, 32, 33 or 64 digits.
    [Document tests](src/document_tests.rt) cover preorder offsets, duplicate
-   keys, empty siblings, escapes, bounds and nesting. Both the indexed
+   keys, empty siblings, escapes, bounds and nesting. Mixed arrays check
+   exact number spellings and subtree ends after a numeric run. Both the indexed
    reader and validator check the depth limit with alternating arrays
    and objects.
    [Typed tests](src/typed_tests.rt) cover a custom record and schema errors.
@@ -157,7 +165,9 @@ Run `./test.sh` from this repository.
    to an independent regular expression. Another 616 documents check number
    boundaries at EOF and inside arrays through 4,096 digits. Four layouts
    of a nested tree and 784 truncations or delimiter mutations check
-   container transitions against Python. Other cases exercise ASCII
+   container transitions against Python. Another 233 valid and 1,473
+   malformed inputs cover numeric array transitions and commas in root
+   or object context. Other cases exercise ASCII
    controls, UTF-8 boundaries, 500 seeded documents and 500 NUL insertions.
 3. [Corpus checks](tests/corpus.py) use the pinned
    [JSONTestSuite](https://github.com/nst/JSONTestSuite/tree/1ef36fa01286573e846ac449e8683f8833c5b26a/test_parsing).
