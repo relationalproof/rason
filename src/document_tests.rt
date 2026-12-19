@@ -39,3 +39,35 @@ fn document_errors_and_nesting_match_owned() {
     let too_deep = format!("[{}]", text);
     assert!(matches!(document::from_slice(too_deep.as_bytes()), Err(Error::DepthLimit)));
 }
+
+#[test]
+fn alternating_containers_close_at_the_next_sibling() {
+    let data = br#"[{},[],{"a":[null,{},[]],"b":true},false]"#;
+    let doc = document::from_slice(data).unwrap();
+    assert!(doc.nodes().len() == 12);
+    assert!(doc.after(0) == Some(12));
+    assert!(doc.after(1) == Some(2));
+    assert!(doc.after(2) == Some(3));
+    assert!(doc.after(3) == Some(11));
+    assert!(doc.get(3, "a") == Some(5));
+    assert!(doc.after(5) == Some(9));
+    assert!(doc.after(7) == Some(8));
+    assert!(doc.after(8) == Some(9));
+    assert!(doc.get(3, "b") == Some(10));
+    assert!(to_vec(&doc.to_value().unwrap()).unwrap().as_slice() == data);
+}
+
+#[test]
+fn mixed_depth_limit_applies_to_both_container_kinds() {
+    let mut text = String::from("false");
+    for i in 0..MAX_DEPTH {
+        text = if i % 2 == 0 { format!("[{}]", text) } else { format!(r#"{{"k":{}}}"#, text) };
+    }
+    assert!(crate::validate(text.as_bytes()).is_ok());
+    let doc = document::from_slice(text.as_bytes()).unwrap();
+    assert!(to_vec(&doc.to_value().unwrap()).unwrap().as_slice() == text.as_bytes());
+    for deep in [format!("[{}]", text), format!(r#"{{"k":{}}}"#, text)] {
+        assert!(matches!(document::from_slice(deep.as_bytes()), Err(Error::DepthLimit)));
+        assert!(matches!(crate::validate(deep.as_bytes()), Err(Error::DepthLimit)));
+    }
+}
