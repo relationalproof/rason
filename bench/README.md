@@ -1,5 +1,11 @@
 # Rason benchmarks
 
+The [typed polygon benchmark](POLYGON.md) compares six libraries
+extracting a contiguous vector of doubles from the two Canada files.
+It includes a Rason index control and [timings for prepared inputs](POLYGON.md#where-the-time-goes).
+Run `bench/peers.py --polygon` for the full workload and `--stages`
+for the Rason controls.
+
 The [coordinate benchmark](COORDINATES.md) compares six libraries on
 two Canada files. It includes building a DOM, converting every coordinate
 to binary64 and collecting the results in a contiguous vector. The

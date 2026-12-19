@@ -38,6 +38,7 @@ uses the same two derives for a nested API response.
 |---|---|---|
 | Check one UTF-8 document | [`validate`](API.md#customize-field-handling) | No retained tree |
 | Inspect a response | [`document::from_slice`](API.md#read-only-documents) | Indexed document in source order |
+| Process array elements in order | [`direct::Input::array`](API.md#visit-an-array-without-a-temporary-vector) | Values appended to an application accumulator |
 | Read a finite double | [`Number::as_f64` or `Document::as_f64`](API.md#finite-binary64-values) | `Option<f64>` |
 | Modify arbitrary JSON | [`from_slice`](API.md#dynamic-values) | Owned `Value` with sorted object keys |
 | Decode a known schema | [`direct::from_slice`](API.md#direct-typed-decoding) | Application types with owned or borrowed strings |
@@ -111,7 +112,20 @@ End-to-end parsing and writing are covered by tests.
 
 ## Benchmarks
 
-### Collecting floating-point coordinates
+### Direct polygon decoding
+
+The [typed polygon benchmark](bench/POLYGON.md) reads a known schema
+and collects 111,126 binary64 coordinates into one vector. In both runs
+on both Canada files, simdjson On-Demand led and Rason ranked second.
+Rason's [array visitor](bench/src/polygon.rt) delivered **25–31% more
+throughput** than the Rason index followed by extraction in the same runs.
+
+Relative to the other typed decoders, Rason reached 1.29–1.69× the
+throughput of serde_json and 1.07–1.18× that of sonic-rs. Both files
+describe the same polygon. The [stage measurements](bench/POLYGON.md#where-the-time-goes)
+separate full decoding from extracting numbers out of an existing index.
+
+### Collecting floating-point coordinates through a DOM
 
 The [Canada coordinate benchmark](bench/COORDINATES.md) builds a full DOM
 and collects all 111,126 components into a vector of doubles. Rason ranked
