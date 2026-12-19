@@ -56,11 +56,14 @@ functional contracts go further.
 - [Whitespace recognition](src/parser.rt) is total and checks exactly four
   byte values. A successful vector comparison establishes that all 32 bytes
   in the skipped block are ASCII spaces.
-- The [direct typed parser](src/parser/direct.rt) caches up to eight
-  unescaped keys per input by field position. A [proof](proofs/Lib.antt)
-  establishes that a successful `same_key` comparison implies exact byte
-  equality with the name. Quote checks, slot updates and fallback on a
-  miss are covered by tests. The schema chooses its duplicate policy.
+- The [direct typed parser](src/parser/direct.rt) caches up to eight member
+  prefixes per document by field position. A prefix spans the whitespace
+  before a key, the quoted unescaped key, optional whitespace and the colon.
+  [Byte equality](proofs/Lib.antt) and the `header_end` contract establish
+  that a hit advances exactly the cached length, stays within bounds and
+  matches the entire byte sequence. Cache population, the association with
+  the decoded name and fallback on a miss are tested. The parser still
+  checks whitespace after the colon and decodes every value on every hit.
 - [Direct byte decoding](src/parser/byte_array.rt) has a total SIMD kernel.
   [Its proof](proofs/ByteArray.antt) covers each lane of any successful
   block, including wrapping subtraction. Output lane `i` is below 10,
@@ -120,10 +123,15 @@ The separate [Git Tree benchmark](bench/github.py) checks all 720 orders
 of six entry fields and all 120 orders without the optional size against
 the same expected output in Rason, Rust and Go. It also compares 246
 unsigned values at binary and decimal boundaries and 4,096 deterministic
-random values using exact decimal comparisons.
+random values using exact decimal comparisons. A repeated header spans 42
+bytes with mixed whitespace. The test replaces each byte of its second
+occurrence with NUL in turn and requires Rason and Rust to reject all 42
+mutations in both ownership modes.
 
 To iterate on contracts, run `./build.sh run //:rason.dev`. Use `./test.sh`
 for a verdict and executable checks. As a negative control, temporarily
 adding `Dot` to `accepts` in the scanner causes the build to reject the
 `number-accepts` return obligation before tests run. Adding an extra
 one to the unsigned accumulator also fails the `loop-i-preserved` goal.
+Checking only the length of a cached prefix fails the byte equality
+obligation in `header_end`.
