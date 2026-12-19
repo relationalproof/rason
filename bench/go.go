@@ -3,9 +3,11 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"runtime"
 	"strconv"
@@ -28,6 +30,23 @@ func exact(input []byte) any {
 		os.Exit(1)
 	}
 	return v
+}
+
+// Materialize the same binary64 vector as the other DOM drivers.
+func coordinates(input []byte) []float64 {
+	var root map[string]any
+	check(json.Unmarshal(input, &root))
+	feature := root["features"].([]any)[0].(map[string]any)
+	geometry := feature["geometry"].(map[string]any)
+	var values []float64
+	for _, ring := range geometry["coordinates"].([]any) {
+		for _, point := range ring.([]any) {
+			for _, component := range point.([]any) {
+				values = append(values, component.(float64))
+			}
+		}
+	}
+	return values
 }
 
 type gitTree struct {
@@ -56,6 +75,21 @@ func main() {
 
 	var start time.Time
 	switch mode {
+	case "coordinates":
+		warm := coordinates(input)
+		if count == 0 {
+			var result []byte
+			for _, value := range warm {
+				result = binary.LittleEndian.AppendUint64(result, math.Float64bits(value))
+			}
+			_, err = os.Stdout.Write(result)
+			check(err)
+			return
+		}
+		start = time.Now()
+		for range count {
+			runtime.KeepAlive(coordinates(input))
+		}
 	case "github":
 		var warm gitTree
 		check(json.Unmarshal(input, &warm))

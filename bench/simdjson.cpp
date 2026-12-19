@@ -1,5 +1,6 @@
 // Full DOM for corpus files. On-Demand must consume the complete typed
 // Git Tree, including unknown values, before the iteration finishes.
+#include <bit>
 #include <chrono>
 #include <iostream>
 #include <iterator>
@@ -158,6 +159,27 @@ template <class S> void write_tree(const Tree<S> &tree) {
   std::cout << b.view().value();
 }
 
+std::vector<double> coordinates(simdjson::dom::element root) {
+  std::vector<double> values;
+  auto geometry = root["features"].at(0)["geometry"];
+  auto rings = geometry["coordinates"].get_array().value();
+  for (auto ring : rings) {
+    auto points = ring.get_array().value();
+    for (auto point : points) {
+      auto components = point.get_array().value();
+      for (auto component : components)
+        values.push_back(component.get_double().value());
+    }
+  }
+  return values;
+}
+
+void write_coordinates(const std::vector<double> &values) {
+  static_assert(std::endian::native == std::endian::little && sizeof(double) == 8);
+  std::cout.write(reinterpret_cast<const char *>(values.data()),
+                  values.size() * sizeof(double));
+}
+
 template <class Parse, class Write>
 void measure(size_t count, Parse parse, Write write) {
   if (!count) {
@@ -183,7 +205,11 @@ int main(int argc, char **argv) try {
   size_t count = std::stoull(argv[2]);
   std::string input(std::istreambuf_iterator<char>(std::cin), {});
   simdjson::padded_string data(input);
-  if (mode == "dom") {
+  if (mode == "coordinates") {
+    simdjson::dom::parser parser;
+    measure(count, [&] { return coordinates(parser.parse(data).value()); },
+            write_coordinates);
+  } else if (mode == "dom") {
     simdjson::dom::parser parser;
     measure(
         count, [&] { return parser.parse(data).value(); },

@@ -1,3 +1,5 @@
+#[cfg(feature = "peers")]
+mod coordinates;
 mod github;
 #[cfg(feature = "peers")]
 mod peers;
@@ -53,6 +55,10 @@ fn main() {
                 }
                 start.elapsed().as_nanos()
             }
+        }
+        #[cfg(feature = "peers")]
+        "coordinates" | "simd-coordinates" | "sonic-coordinates" => {
+            return coordinates::run(&mode, input, count);
         }
         #[cfg(feature = "peers")]
         _ => return peers::measure(&mode, input, count),

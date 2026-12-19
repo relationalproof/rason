@@ -1,4 +1,5 @@
 #![targets("x86_64-linux")]
+mod coordinates;
 mod github;
 
 use std::hint::black_box;
@@ -16,6 +17,7 @@ fn main() {
     io::stdin().read_to_end(&mut data).unwrap();
     let input = data.as_slice();
     let ns = match mode.as_str() {
+        "coordinates" => return coordinates::measure(input, count),
         "github" => return github::measure::<String>(input, count),
         "github-borrow" => return github::measure::<rason::direct::Text>(input, count),
         "bytes" | "scalar" => {

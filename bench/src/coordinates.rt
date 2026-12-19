@@ -1,0 +1,45 @@
+//! Build a full index, then materialize the first polygon as binary64.
+use rason::document::{self, Node};
+use std::hint::black_box;
+use std::io::{self, Write};
+use std::time::Instant;
+
+fn read(data: &[u8]) -> Option<Vec<f64>> {
+    let doc = document::from_slice(data).ok()?;
+    let features = doc.get(0, "features")?;
+    let Node::Array(end) = doc.nodes().get(features)? else { return None; };
+    let first = features.checked_add(1)?;
+    if first >= *end { return None; }
+    let geometry = doc.get(first, "geometry")?;
+    let coordinates = doc.get(geometry, "coordinates")?;
+    let Node::Array(stop) = doc.nodes().get(coordinates)? else { return None; };
+    let mut values = Vec::new();
+    // Preorder preserves ring, point and component order without a stack.
+    for i in coordinates..*stop {
+        match doc.nodes().get(i)? {
+            Node::Array(_) => {}
+            Node::Number(_) => values.push(doc.as_f64(i)?),
+            _ => return None,
+        }
+    }
+    Some(values)
+}
+
+#[unconfined]
+pub fn measure(data: &[u8], count: usize) {
+    let Some(values) = read(data) else { std::process::exit(1); };
+    if count == 0 {
+        let mut out = Vec::new();
+        for x in values {
+            out.extend_from_slice(&x.to_bits().to_le_bytes());
+        }
+        io::stdout().write_all(&out).unwrap();
+        return;
+    }
+    drop(values);
+    let start = Instant::now();
+    for _ in 0..count {
+        black_box(read(black_box(data)).unwrap());
+    }
+    println!("{}", start.elapsed().as_nanos());
+}
