@@ -38,13 +38,24 @@ class CounterTest(unittest.TestCase):
             collect(("unused", "polygon"), b"{}", b"good", 0, 1)
         run.assert_not_called()
 
-    @patch("counters.fraction_inputs", return_value=[("width-4", polygon.PROBE)])
+    @patch("counters.scan_cases", return_value=[("polygon/width-4", polygon.PROBE)])
     def test_tail_counters_require_two_revisions(self, source):
         with self.assertRaises(ValueError):
             list(workloads(None, 42, tails=True))
         [(label, data, drivers)] = workloads(Path("old"), 42, tails=True)
-        source.assert_called_once_with(42, tails=True)
+        source.assert_called_once_with(42, suite="tails")
         self.assertEqual((label, data), ("polygon/width-4", polygon.PROBE))
+        self.assertEqual(set(drivers), {"rason", "before"})
+
+    @patch("counters.scan_cases", return_value=[("polygon/negative-19", polygon.PROBE)])
+    def test_precision_controls_only_compare_revisions(self, source):
+        with self.assertRaises(ValueError):
+            list(workloads(None, 42, precision=True))
+        with self.assertRaises(ValueError):
+            list(workloads(Path("old"), 42, tails=True, precision=True))
+        [(label, data, drivers)] = workloads(Path("old"), 42, precision=True)
+        source.assert_called_once_with(42, suite="precision")
+        self.assertEqual((label, data), ("polygon/negative-19", polygon.PROBE))
         self.assertEqual(set(drivers), {"rason", "before"})
 
     def test_paired_cycles_require_valid_counts(self):
