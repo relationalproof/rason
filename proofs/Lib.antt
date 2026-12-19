@@ -30,6 +30,9 @@ from native.List use drop-length, take-length, take
 from RattleGenerated.Prelude use cond, true, ◌<◌, ◌≤◌, List, [], refl, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌++◌, ◌∷◌, ◌≡◌
 
 from Rattle.rason.crate.needs use number-fixed-read-loop-i-preserved-goal
+from Rattle.rason.crate.needs use number-fixed-fraction_tail-loop-i-preserved-goal
+from native.Nat use pow-add
+from Prim.Native.Nat use ◌^◌
 from Rattle.rason.crate.needs use number-fixed-read-append_tail-requires-clause-prefix-goal
 from Rattle.rason.crate.needs use number-fixed-read-loop-i-then-bytes-eq46-init-goal
 from Rattle.rason.crate.needs use number-fixed-read-loop-i-then-bytes-eq46-preserved-goal
@@ -125,4 +128,18 @@ number-fixed-read-loop-i-then-bytes-eq46-preserved known =
     let i = known.loop-i-then-bytes-eq46.i in
     let b = known.element-bytes-3.value in
     grind_qf (take_next xs i known.element-bytes-3.is, run_next Start (take i xs) b,
+        point_next 0 (take i xs) b, coefficient_next 0 (take i xs) b)
+
+-- Appending one decimal digit multiplies the retained prefix's scale by
+-- ten. The new digit cannot reach the next prefix at that scale.
+pub number-fixed-fraction_tail-loop-i-preserved {𝓁} : number-fixed-fraction_tail-loop-i-preserved-goal {𝓁}
+number-fixed-fraction_tail-loop-i-preserved it =
+    let xs = it.args.bytes.now in
+    let i = it.loop-i.i in
+    let b = it.element-bytes.value in
+    let start = it.args.start in
+    let step : it.i.result - start ≡ i - start + 1 = omega only (it.loop-i.invariant.0, it.i.is) in
+    let scale : 10 ^ (it.i.result - start) ≡ 10 ^ (i - start) * 10 =
+          grind_qf only (step, pow-add 10 (i - start) 1) in
+    grind_qf (scale, take_next xs i it.element-bytes.is, run_next Start (take i xs) b,
         point_next 0 (take i xs) b, coefficient_next 0 (take i xs) b)

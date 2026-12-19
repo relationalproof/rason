@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.rason.crate.given use utf8-find_end-given, utf8-bulk-given, parser-ascii_prefix-given, number-finish-given, number-integer-given, number-extend-given, number-unsigned-given, number-fixed-read-given
+from Rattle.rason.crate.given use utf8-find_end-given, utf8-bulk-given, parser-ascii_prefix-given, number-finish-given, number-integer-given, number-extend-given, number-unsigned-given, number-fixed-read-given, number-fixed-fraction_tail-given
 from Rattle.rason.specs use decimal, run, coefficient, after_point
 from Rattle.rason.specs.Utf8 use Tail
 from Rattle.core.specs.Text.Str use is_utf8
@@ -9,7 +9,7 @@ from Rattle.rason.specs.Strings use plain, needs_escape, run_length
 from Rattle.core.specs.Numbers.Simd use any
 from std.List use map
 from Rattle.rason.types use Start, Integer, ZeroInt, Dot, Fraction
-from RattleGenerated.Prelude use ℕ, true, false, cond, eqb, drop, length, take, ◌-◌, ◌+◌, ◌≤◌, ◌<◌, ◌≡◌
+from RattleGenerated.Prelude use ◌*◌, ◌^◌, ℕ, true, false, cond, eqb, drop, length, take, ◌-◌, ◌+◌, ◌≤◌, ◌<◌, ◌≡◌
 
 abbrev pub number-extend {𝓁} : number-extend-given {𝓁, _}
 number-extend = record {
@@ -98,4 +98,19 @@ number-fixed-read = record {
     × (coefficient 0 prefix ≡ now.value) × (after_point 0 prefix ≡ now.places + 1)
     × (run Start prefix ≡ cond (eqb now.places 0) Dot Fraction);
   loop-i-then-bytes-eq46-measure = λ now. length now.bytes - now.i;
+}
+
+abbrev pub number-fixed-fraction_tail {𝓁} : number-fixed-fraction_tail-given {𝓁, _}
+number-fixed-fraction_tail = record {
+  loop-i = λ now.
+    let prefix = take now.start now.bytes.now in
+    let full = take now.i now.bytes.now in
+    let a = coefficient 0 prefix in
+    let scale = 10 ^ (now.i - now.start) in
+    (now.start ≤ now.i) × (now.i ≤ now.end)
+    × (run Start full ≡ Fraction)
+    × (a * scale ≤ coefficient 0 full)
+    × (coefficient 0 full < (a + 1) * scale)
+    × (after_point 0 full ≡ after_point 0 prefix + (now.i - now.start));
+  loop-i-measure = λ now. now.end - now.i;
 }

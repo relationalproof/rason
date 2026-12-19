@@ -152,6 +152,40 @@ fn direct_fixed_handles_both_signs_at_the_last_decimal_scale() {
 }
 
 #[test]
+fn direct_extended_fraction_accepts_only_agreeing_endpoints() {
+    use crate::number::fixed::prefix;
+    for text in ["0.50000000000000000001", "-0.50000000000000000001",
+                 "123.45678901234567890123", "-1.250000000000000000000000001",
+                 "0.99999999999999999999999999999"] {
+        let data = format!("{},12345678901234567890", text);
+        let (x, n) = prefix(data.as_bytes()).unwrap();
+        assert!(n == text.len());
+        assert!(x.to_bits() == crate::Number::from_str(text).unwrap().as_f64().unwrap().to_bits());
+    }
+    // Both numbers have the same first 19 digits after the point. The
+    // final digit puts them on opposite sides of the midpoint above 0.5.
+    for (text, bits) in [("0.50000000000000005551", 0x3fe0000000000000u64),
+                         ("0.50000000000000005552", 0x3fe0000000000001)] {
+        let data = format!("{}                ", text);
+        assert!(prefix(data.as_bytes()).is_none());
+        assert!(crate::direct::from_slice::<f64>(data.as_bytes()).unwrap().to_bits() == bits);
+    }
+}
+
+#[test]
+fn direct_extended_fraction_checks_every_discarded_digit() {
+    for bad in [b'-', b'.', b'/'] {
+        let mut input = *b"0.50000000000000000000000000000 ";
+        for i in 21..31 {
+            input[i] = bad;
+            assert!(crate::number::fixed::prefix(&input).is_none());
+            assert!(crate::direct::from_slice::<f64>(&input).is_err());
+            input[i] = b'0';
+        }
+    }
+}
+
+#[test]
 fn direct_fixed_coefficient_at_binary64_precision_limit() {
     // Casting the last coefficient before division would round it down
     // to 2^53 and incorrectly produce the middle result a second time.
