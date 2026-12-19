@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from report import audit, fixtures
 from run import measure
-from scans import inputs, string_inputs, tokens, unicode_inputs
+from scans import fused_inputs, inputs, string_inputs, tokens, unicode_inputs
 
 
 class ScansTest(unittest.TestCase):
@@ -45,6 +45,18 @@ class ScansTest(unittest.TestCase):
             self.assertEqual(len(strings), 262144 // n)
             self.assertTrue(all(len(s.encode()) == n for s in strings))
             self.assertEqual(strings[0].isascii(), name.startswith("ascii-"))
+
+    @patch("scans.unicode_inputs", return_value=[])
+    def test_moving_one_scalar_keeps_the_payload_size(self, _):
+        fixtures = dict(fused_inputs(42))
+        self.assertEqual(len(fixtures), 6)
+        for size in (128, 1024, 8192):
+            early = json.loads(fixtures[f"early-{size}"])
+            late = json.loads(fixtures[f"late-{size}"])
+            self.assertEqual(len(early), 262144 // size)
+            self.assertEqual(len(late), len(early))
+            self.assertTrue(all(s == "水" + "x" * (size - 3) for s in early))
+            self.assertEqual(late, [s[::-1] for s in early])
 
     @patch("scans.inputs", return_value=[("digits", b"1")])
     @patch("scans.string_inputs", return_value=[("text", b'"hi"')])

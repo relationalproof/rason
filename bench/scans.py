@@ -61,8 +61,20 @@ def unicode_inputs(seed):
     yield "ascii-8192", encode(["ordinary English" * 512] * 32)
 
 
+def fused_inputs(seed):
+    yield from unicode_inputs(seed)
+    # Keep both payload length and character counts fixed within each pair.
+    # Only the position of the non-ASCII scalar changes.
+    for size in (128, 1024, 8192):
+        ascii_text = "x" * (size - 3)
+        count = 262144 // size
+        yield f"early-{size}", encode(["水" + ascii_text] * count)
+        yield f"late-{size}", encode([ascii_text + "水"] * count)
+
+
 def cases(seed, *, suite="numbers"):
-    source = {"numbers": inputs, "strings": string_inputs, "utf8": unicode_inputs}[suite]
+    source = {"numbers": inputs, "strings": string_inputs,
+              "utf8": unicode_inputs, "fused": fused_inputs}[suite]
     for mode in ("document", "parse"):
         for name, data in source(seed):
             yield mode + "/" + name, data
@@ -87,6 +99,8 @@ def main():
                           help="use the string scanner fixtures")
     fixtures.add_argument("--utf8", dest="suite", action="store_const", const="utf8",
                           help="include long strings from multiple scripts")
+    fixtures.add_argument("--fused", dest="suite", action="store_const", const="fused",
+                          help="include equal-length strings with early and late UTF-8")
     parser.set_defaults(suite="numbers")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--max-busy", type=int)
