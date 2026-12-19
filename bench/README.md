@@ -1,6 +1,11 @@
 # Rason benchmarks
 
-The [four-digit SIMD comparison](FOUR.md) measures typed polygon
+The [variable-width SIMD comparison](TAIL.md) measures CPU cycles,
+branch misses and instructions across 25 polygon workloads. Use
+`bench/counters.py --tails --pairs 6 --before PATH` to alternate
+revisions and `--tails --pairs 6 --audit FILE` to check a saved CSV.
+
+The [earlier four-digit SIMD comparison](FOUR.md) measures typed polygon
 decoding across libraries and two Rason revisions. Use
 `bench/scans.py --tails --before PATH` for widths 1–17, two mixtures
 and controls. Add `--misses` to `bench/counters.py` to collect branch
