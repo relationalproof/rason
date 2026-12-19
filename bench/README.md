@@ -6,6 +6,10 @@ to binary64 and collecting the results in a contiguous vector. The
 [bitwise checks](COORDINATES.md#bitwise-checks) verify both outputs and
 cover rounding boundaries separately.
 
+The [whitespace inlining experiment](INLINE.md) measures a change that
+we left out of the parser. It improved indexed throughput on indented
+Twitter files and reduced it on compact single-digit arrays.
+
 The [numeric array benchmark](ARRAYS.md) groups the same sequence of numbers
 into rows of different widths and measures the effect of whitespace and
 mixed element types. It includes [hardware counters](ARRAYS.md#instructions-and-branches)
