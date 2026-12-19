@@ -164,3 +164,21 @@ fn byte_blocks_match_scalar_and_check_the_tail() {
         }
     }
 }
+
+#[test]
+fn long_whitespace_preserves_token_boundaries() {
+    let mut padding = String::from(" \r\n\t");
+    for _ in 0..100 {
+        assert!(from_str(&format!("{}[{}0{},{}1{}]{}", padding, padding, padding,
+                                    padding, padding, padding)).is_ok());
+        padding.push(' ');
+    }
+    let text = format!("false{}", padding);
+    for i in 9..105 {
+        let mut invalid = text.as_bytes().to_vec();
+        if i < invalid.len() {
+            invalid[i] = 11;
+            assert!(matches!(from_slice(&invalid), Err(Error::Syntax(pos)) if pos == i));
+        }
+    }
+}

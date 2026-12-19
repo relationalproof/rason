@@ -3,6 +3,8 @@ pub mod byte_array;
 
 use crate::{Error, MAX_DEPTH, Number, number};
 use std::collections::BTreeMap;
+use std::simd::prelude::u8x32;
+ghost { from native.List use replicate };
 
 #[derive(Drop)]
 pub enum Value {
@@ -39,6 +41,14 @@ fn whitespace(byte: u8) -> bool
     byte == b' ' || byte == b'\t' || byte == b'\n' || byte == b'\r'
 }
 
+#[inline(always)]
+#[total]
+fn spaces(block: u8x32) -> bool
+    ensures { result ≡ true → block ≡ replicate 32 32 }
+{
+    block == u8x32::splat(b' ')
+}
+
 impl<'a> Parser<'a> {
     // NUL cannot begin a token. Only from_slice() decides whether we reached EOF.
     #[inline(always)]
@@ -67,6 +77,21 @@ impl<'a> Parser<'a> {
 
     #[inline]
     fn space(&mut self) {
+        // Keep short gaps cheap. Probe for indentation or padding only
+        // after consuming four consecutive whitespace bytes.
+        for _ in 0..4 {
+            if self.pos >= self.input.len() || !whitespace(self.input[self.pos]) { return; }
+            self.pos += 1;
+        }
+        self.long_space();
+    }
+
+    fn long_space(&mut self) {
+        while self.pos < self.input.len() {
+            if self.input.len() - self.pos < 32 { break; }
+            if !spaces(u8x32::from_slice(&self.input[self.pos..])) { break; }
+            self.pos += 32;
+        }
         while self.pos < self.input.len() {
             if !whitespace(self.input[self.pos]) { break; }
             self.pos += 1;

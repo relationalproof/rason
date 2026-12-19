@@ -3,11 +3,14 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 pub mod RoundTrip
 pub mod ByteArray
 
+from Rattle.rason.crate.needs use parser-spaces-returns-goal
+from Rattle.core.specs.Lemmas.Traits.CmpLists use same_if_list_eq
+from native.Bool use eqb
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, take_next
 from Rattle.rason.specs use run, step
 from Rattle.rason.types use Invalid, number-State as State
-from native.List use drop-length, take-length
+from native.List use drop-length, replicate, take-length
 from RattleGenerated.Prelude use List, [], refl, ℕ, ◌++◌, ◌∷◌, ◌≡◌
 
 pub run_next : (s : State) (xs : List ℕ) (b : ℕ) → run s (xs ++ [ b ]) ≡ step (run s xs) b
@@ -19,3 +22,9 @@ invalid_stays [] = refl
 invalid_stays (_ ∷ xs) = invalid_stays xs
 
 pub ruleset default_tactic = (auto, take_next, run_next, drop_next, drop-length, take-length, invalid_stays)
+
+pub parser-spaces-returns {𝓁} : parser-spaces-returns-goal {𝓁}
+parser-spaces-returns known matched =
+    same_if_list_eq eqb known.args.block (replicate 32 32)
+        (grind_qf only (matched, known.eq.ensures.value, known.splat.ensures.value))
+        (λ x y equal. grind_qf only equal)
