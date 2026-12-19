@@ -30,6 +30,22 @@ func exact(input []byte) any {
 	return v
 }
 
+type gitTree struct {
+	SHA       string     `json:"sha"`
+	URL       string     `json:"url"`
+	Tree      []gitEntry `json:"tree"`
+	Truncated bool       `json:"truncated"`
+}
+
+type gitEntry struct {
+	Path string  `json:"path"`
+	Mode string  `json:"mode"`
+	Type string  `json:"type"`
+	SHA  string  `json:"sha"`
+	Size *uint64 `json:"size"`
+	URL  string  `json:"url"`
+}
+
 func main() {
 	runtime.GOMAXPROCS(1)
 	mode := os.Args[1]
@@ -40,6 +56,19 @@ func main() {
 
 	var start time.Time
 	switch mode {
+	case "github":
+		var warm gitTree
+		check(json.Unmarshal(input, &warm))
+		if count == 0 {
+			check(json.NewEncoder(os.Stdout).Encode(warm))
+			return
+		}
+		start = time.Now()
+		for range count {
+			var result gitTree
+			check(json.Unmarshal(input, &result))
+			runtime.KeepAlive(result)
+		}
 	case "bytes":
 		var warm []byte
 		check(json.Unmarshal(input, &warm))

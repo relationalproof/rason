@@ -1,3 +1,4 @@
+mod github;
 use serde_json::{Value, from_slice, to_vec};
 use std::hint::black_box;
 use std::io::{self, Read, Write};
@@ -11,6 +12,8 @@ fn main() {
     io::stdin().read_to_end(&mut data).unwrap();
     let input = data.as_slice();
     let ns = match mode.as_str() {
+        "github" => return github::measure::<github::Owned>(input, count),
+        "github-borrow" => return github::measure::<github::Borrowed>(input, count),
         "bytes" => {
             let Ok(bytes) = from_slice::<Vec<u8>>(input) else {
                 std::process::exit(1);
