@@ -1,5 +1,6 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Whitespace ⦃this_target : ThisTarget⦄ where
+from Rattle.rason.crate.needs use parser-indentation-returns-clause-prefix-goal
 from Rattle.rason.crate.needs use parser-spaces-returns-goal, parser-space_stop-returns-clause-first-goal
 from Rattle.core.specs.Lemmas.Traits.CmpLists use same_if_list_eq
 from Rattle.rason.specs use whitespace
@@ -39,3 +40,18 @@ parser-space_stop-returns-clause-first known =
         known.simd_eq-3.ensures.value, known.simd_eq-4.ensures.value,
         known.bitor.ensures.value, known.bitor-2.ensures.value, known.bitor-gaps.ensures.value,
         known.not.ensures.value, known.first_set.ensures.first)
+
+-- Negating the space comparison sets the first non-space lane.
+abbrev indent : List ℕ → ℕ
+indent xs = leading_unset (map not (zip_with eqb xs (replicate (length xs) 32)))
+
+prefix : (xs : List ℕ) → take (indent xs) xs ≡ replicate (indent xs) 32
+unfolding map zip_with replicate
+prefix [] = refl
+prefix (x ∷ xs) = grind_qf only (prefix xs)
+
+pub parser-indentation-returns-clause-prefix {𝓁} : parser-indentation-returns-clause-prefix-goal {𝓁}
+parser-indentation-returns-clause-prefix known i hit =
+    let xs = known.args.block in
+    grind_qf only (prefix xs, known.ranges.block-length, known.splat.ensures.value,
+        known.simd_eq.ensures.value, known.not.ensures.value, known.first_set.ensures.first, hit)

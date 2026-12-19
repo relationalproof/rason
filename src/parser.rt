@@ -10,7 +10,7 @@ ghost { from native.List use replicate };
 ghost { from std.Bool use not };
 ghost { from Rattle.rason.specs.Strings use stop_ascii, plain };
 ghost { from Rattle.core.specs.Numbers.Simd use any, leading_unset };
-ghost { from std.List use map };
+ghost { from std.List use map, zip_with };
 
 #[derive(Drop)]
 pub enum Value {
@@ -53,6 +53,19 @@ fn spaces(block: u8x64) -> bool
     ensures { result ≡ true → block ≡ replicate 64 32 }
 {
     block == u8x64::splat(b' ')
+}
+
+#[inline(always)]
+#[total]
+fn indentation(block: u8x32) -> Option<usize>
+    ensures fits { (i : ℕ) → result ≡ Some i → i < 32 }
+    ensures first {
+        let flags = map not (zip_with eqb block (replicate 32 32)) in
+        result ≡ cond (any flags) (Some (leading_unset flags)) None
+    }
+    ensures prefix { (i : ℕ) → result ≡ Some i → take i block ≡ replicate i 32 }
+{
+    (!block.simd_eq(u8x32::splat(b' '))).first_set()
 }
 
 #[inline(always)]
@@ -142,6 +155,22 @@ impl<'a> Parser<'a> {
     }
 
     fn long_space(&mut self) {
+        // After a line break, a run of spaces often fills less than one
+        // vector. Leave mixed whitespace and long padding to the full scan.
+        if self.pos < self.input.len() && self.input.len() - self.pos >= 32 {
+            let block = u8x32::from_slice(&self.input[self.pos..]);
+            if let Some(n) = indentation(block) {
+                if self.input[self.pos + n] > 32 {
+                    self.pos += n;
+                    return;
+                }
+            }
+        }
+        self.mixed_space();
+    }
+
+    #[inline(never)]
+    fn mixed_space(&mut self) {
         while self.pos < self.input.len() && self.input.len() - self.pos >= 32 {
             if let Some(n) = space_stop(u8x32::from_slice(&self.input[self.pos..])) {
                 self.pos += n;
