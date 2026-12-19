@@ -4,9 +4,8 @@ import argparse
 import json
 from pathlib import Path
 import random
-import subprocess
 
-from interop import CLI
+from interop import compare_revisions
 
 
 def cases():
@@ -35,35 +34,13 @@ def long_cases():
                     yield head + unit + suffix + b'",true]'
 
 
-def outcome(binary, mode, data):
-    proc = subprocess.run([binary, *mode], input=data, capture_output=True, timeout=5)
-    if proc.returncode not in (0, 1):
-        raise AssertionError(f"{binary} exited with {proc.returncode}: {proc.stderr[:120]!r}")
-    if proc.returncode and not proc.stderr.startswith(b"invalid JSON at byte "):
-        raise AssertionError(f"unexpected rejection: {proc.stderr[:120]!r}")
-    return proc.returncode, proc.stdout, proc.stderr
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--before", required=True, type=Path)
     parser.add_argument("--long", action="store_true", help="check long mixed runs in every CLI mode")
     args = parser.parse_args()
-    before = args.before.resolve()
-    modes = [(), ("--document",), ("--validate",)]
-    rejected = 0
-    count = 0
     inputs = long_cases() if args.long else cases()
-    for index, data in enumerate(inputs, 1):
-        selected = modes if args.long else [modes[index % len(modes)]]
-        for mode in selected:
-            old = outcome(before, mode, data)
-            new = outcome(CLI, mode, data)
-            if old != new:
-                raise AssertionError(f"case {index}, {mode}, {data[:100]!r}: {old!r} != {new!r}")
-            rejected += old[0]
-            count += 1
-    print(f"{count} identical results including {rejected} syntax error offsets")
+    compare_revisions(args.before, inputs, rotate=not args.long)
 
 
 if __name__ == "__main__":
