@@ -7,6 +7,9 @@ contains about 1 or 8 KiB of accented Latin, Chinese, Korean, emoji or
 mixed text. The [runner](scans.py) at `b31a8e9` measures complete
 document parsing. No median in this revision comparison reached 10×.
 
+The [follow-up](FUSED.md) combines delimiter detection with UTF-8
+validation and tests reuse of long ASCII prefixes.
+
 ## Shared inputs
 
 On the three Twitter files, indexed throughput rose 6–8% and owned

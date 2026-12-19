@@ -1,5 +1,9 @@
 # Rason benchmarks
 
+The [combined string scan](FUSED.md) compares the current reader with
+`a72252a`. It covers 36 inputs and isolates the effect of moving a
+multibyte character from the start to the end of a string.
+
 The [UTF-8 comparison](UTF8.md) measures the 32-byte validator on 30
 inputs, including long multilingual strings and pure ASCII controls.
 Both the indexed and owned parsers run on every input. The same build

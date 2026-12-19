@@ -110,7 +110,13 @@ End-to-end parsing and writing are covered by tests.
 
 ## Benchmarks
 
-The [UTF-8 benchmark](bench/UTF8.md) compares `93af316` with `a97ef73`
+The [combined string scan](bench/FUSED.md) at `ef9194c` reuses verified
+ASCII prefixes. Compared with `a72252a`, indexed throughput reached
+5.24–5.46× on 8 KiB strings with one multibyte character at the end and
+1.06–1.09× with it at the start. Indexed parsing lost 7–8% on Serde CITM
+and 2–3% on Serde Twitter. The report covers all 36 inputs and both APIs.
+
+The earlier [UTF-8 benchmark](bench/UTF8.md) compares `93af316` with `a97ef73`
 on 30 inputs. Indexed throughput rose 6–8% across three Twitter files
 and reached 3.03–3.57× on arrays of long multilingual strings. Mixed
 prose reached 2.04–2.06×. Pure ASCII strings of 4–8 KiB lost 13–17%
