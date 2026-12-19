@@ -468,6 +468,36 @@ fn direct_rounds_fraction_after_nineteen_whole_digits() {
 }
 
 #[test]
+fn direct_checks_fraction_and_exponent_after_nineteen_whole_digits() {
+    use crate::number::fixed::prefix;
+    for sign in ["", "-"] {
+        for fraction in ["", "0", "0000000000000000", "000000000000000000000000000000001"] {
+            let head = format!("{}1000000000000000064.{}", sign, fraction);
+            for suffix in ["", "e-2", "E+2", "e-", "E", "/", ".0", "-1"] {
+                let valid = fraction != "" && (suffix == "" || suffix == "e-2" || suffix == "E+2");
+                let token = format!("{}{}", head, suffix);
+                for padding in ["", "                                "] {
+                    let data = format!("[{},0]{}", token, padding);
+                    if padding != "" && (!valid || suffix != "") {
+                        assert!(prefix(&data.as_bytes()[1..]).is_none());
+                    }
+                    let result = crate::direct::from_slice::<Vec<f64>>(data.as_bytes());
+                    if valid {
+                        let expected = crate::Number::from_str(token.as_str()).unwrap().as_f64().unwrap();
+                        let values = result.unwrap();
+                        assert!(values.len() == 2 && values[0].to_bits() == expected.to_bits());
+                    } else {
+                        let Err(Error::Syntax(expected)) = crate::from_slice(data.as_bytes()) else { panic!(); };
+                        let Err(Error::Syntax(actual)) = result else { panic!(); };
+                        assert!(actual == expected);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn direct_twenty_digit_fraction_defers_midpoints_and_exponents() {
     use crate::number::fixed::prefix;
     // The midpoint above 1 is 1 + 2^-53. The retained interval
