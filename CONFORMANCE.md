@@ -48,6 +48,11 @@ functional contracts go further.
 - [Whitespace recognition](src/parser.rt) is total and checks exactly four
   byte values. A successful vector comparison establishes that all 32 bytes
   in the skipped block are ASCII spaces.
+- The [direct typed parser](src/parser/direct.rt) caches up to eight
+  unescaped keys per input by field position. A [proof](proofs/Lib.antt)
+  establishes that a successful `same_key` comparison implies exact byte
+  equality with the name. Quote checks, slot updates and fallback on a
+  miss are covered by tests. The schema chooses its duplicate policy.
 - [Direct byte decoding](src/parser/byte_array.rt) has a total SIMD kernel.
   [Its proof](proofs/ByteArray.antt) covers each lane of any successful
   block, including wrapping subtraction. Output lane `i` is below 10,
@@ -79,6 +84,8 @@ Run `./test.sh` from this repository.
    [Document tests](src/document_tests.rt) cover preorder offsets, duplicate
    keys, escapes, bounds and nesting.
    [Typed tests](src/typed_tests.rt) cover a custom record and schema errors.
+   [Direct decoding](src/direct_tests.rt) checks field order, repeated keys,
+   escape handling, key prefixes, missing values, overflow and depth limits.
    Bazel runs the tests and builds the library and CLI with proofs enabled.
 2. [Generated cases](tests/properties.py) compare 1,260 distinct number strings
    to an independent regular expression. They also cover every ASCII control
@@ -94,7 +101,10 @@ Run `./test.sh` from this repository.
    that reparsing either output gives identical compact bytes. Every compact
    invocation also runs the document parser and materializes its tree. Exit
    status, output bytes and error text must match the owned path, including
-   syntax error offsets for rejected inputs.
+   syntax error offsets for rejected inputs. The same invocation also
+   checks that `--validate` matches the status and diagnostic exactly and
+   emits no bytes. This exercises the same discard logic as `Input::skip` on
+   all generated and corpus cases.
 
 To iterate on contracts, run `./build.sh run //:rason.dev`. Use `./test.sh`
 for a verdict and executable checks. As a negative control, temporarily

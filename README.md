@@ -31,6 +31,7 @@ converts application types to and from these values.
 
 | Operation | Functions | Result on success |
 |---|---|---|
+| Validate syntax | `validate` | `()` |
 | Decode | `from_str`, `from_slice`, `from_reader` | `Value` |
 | Encode UTF-8 text | `to_string`, `to_string_pretty` | `String` |
 | Encode bytes | `to_vec`, `to_vec_pretty` | `Vec<u8>` |
@@ -105,6 +106,42 @@ unknown fields. A shape mismatch or integer overflow returns `Error::Type`.
 integer token. JSON null represents `None`, so `Some(None)` and `None` in
 nested options have the same encoding.
 
+## Direct typed decoding
+
+`direct::from_slice` constructs application types in a single pass.
+Choose `String` for ownership or `direct::Text` to borrow unescaped
+strings. Escapes are decoded into owned storage. `Text` implements
+`typed::Serialize` for writing through the standard encoder.
+
+```rattle
+use rason::direct::{Text, from_slice};
+
+fn main() {
+    let data = br#"["first","\u96ea"]"#;
+    let names = from_slice::<Vec<Text>>(data).unwrap();
+    assert!(names.first().unwrap().as_str() == "first");
+    assert!(names.last().unwrap().as_str() == "雪");
+    assert!(rason::validate(data).is_ok());
+}
+```
+
+Built-in decoders also cover `bool`, `u8`, `u32`, `u64`, `i32`, `i64`,
+`Option<T>` and `Vec<T>`. For records, implement `direct::Decode` on
+the result type and `direct::Fields` on an accumulator. Pass it to
+`input.object(&mut fields)`, then check required fields. The
+[Row example](src/direct_tests.rt) overwrites duplicate fields. The
+[Git Tree example](bench/src/github.rt) rejects duplicates.
+
+Each callback must consume one value. Use `input.read()?` to decode it
+or `input.skip()?` to validate and discard it. Unknown fields still count
+toward the depth limit. A schema can reject input as soon as it encounters
+a type mismatch, so the first error may precede a later syntax error.
+Use `rason::validate(&bytes)` for a syntax-only check of a whole document.
+It shares the document parser and requires no retained tree.
+
+See the [typed GitHub benchmarks](bench/GITHUB.md) for matched Rust and
+Go schemas, including shuffled keys and extra fields.
+
 ## Direct byte arrays
 
 ```rattle
@@ -165,7 +202,8 @@ echo '{"b":true,"a":[1e400,null]}' | bazel-bin/cli/rason_cli --pretty
 The CLI reads one document through EOF. It prints compact JSON by default
 and adds a final newline in both modes. The optional `--document` flag
 exercises the borrowed parser and converts its result to `Value` for writing.
-It can be combined with `--pretty`. Exit codes are 0 for success, 1
+It can be combined with `--pretty`. Use `--validate` alone to buffer and
+check stdin without emitting a document. Exit codes are 0 for success, 1
 for a rejected document and 2 for usage or I/O errors.
 
 ## Conformance tests
