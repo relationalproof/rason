@@ -2,8 +2,9 @@
 use std::simd::prelude::{SimdPartialEq, SimdPartialOrd, i8x32, u8x32};
 ghost { from Rattle.rason.specs.Utf8 use actual, expected, bad };
 ghost { from Rattle.core.specs.Numbers.Simd use any };
-ghost { from std.List use zip_with };
+ghost { from std.List use map, zip_with };
 ghost { from Rattle.core.specs.Text.Utf8 use IsUtf8 };
+ghost { from Rattle.rason.specs.Strings use needs_escape };
 
 const RADIX: u64 = 1u64 << 32;
 
@@ -40,17 +41,20 @@ fn allowed(block: u8x32, next: u8x32) -> bool
     !invalid.any()
 }
 
-// Return the length of a complete, validated UTF-8 prefix.
+// Validate whole blocks up to the first one containing a JSON delimiter
+// or control byte. Finish any pending continuations before returning.
 // A failed probe returns zero and leaves the whole run to the standard library.
 #[total]
 fn bulk(bytes: &[u8]) -> usize
     ensures fits { result ≤ length bytes.now }
     ensures sound { IsUtf8 (take result bytes.now) }
+    ensures clean { any (map needs_escape (take result bytes.now)) ≡ false }
 {
     let mut i = 0;
     let mut carry = 0u64;
     while bytes.len() - i >= 33 {
         let block = u8x32::from_slice(&bytes[i..]);
+        if crate::strings::string_stop(block).is_some() { break; }
         let next = u8x32::from_slice(&bytes[i + 1..]);
         if !allowed(block, next) { return 0; }
         let (want, have) = masks(block);
