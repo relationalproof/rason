@@ -1,0 +1,47 @@
+//! Read one document from stdin and write JSON followed by a newline.
+#![targets("x86_64-linux")]
+
+use rason::{Error, from_reader, to_writer, to_writer_pretty};
+use std::io::{self, Write};
+
+#[unconfined]
+fn run(pretty: bool) -> Result<(), Error> {
+    let value = from_reader(&mut io::stdin())?;
+    let mut out = io::stdout().lock();
+    if pretty {
+        to_writer_pretty(&mut out, &value)?;
+    } else {
+        to_writer(&mut out, &value)?;
+    }
+    out.write_all(b"\n").map_err(Error::Io)?;
+    out.flush().map_err(Error::Io)
+}
+
+#[unconfined]
+fn main() {
+    let mut args = std::env::args();
+    args.next();
+    let mut pretty = false;
+    if let Some(arg) = args.next() {
+        if arg.as_str() != "--pretty" || args.next().is_some() {
+            eprintln!("usage: rason_cli [--pretty]");
+            std::process::exit(2);
+        }
+        pretty = true;
+    }
+    match run(pretty) {
+        Ok(()) => {}
+        Err(Error::Syntax(pos)) => {
+            eprintln!("invalid JSON at byte {}", pos);
+            std::process::exit(1);
+        }
+        Err(Error::DepthLimit) => {
+            eprintln!("JSON exceeds {} nesting levels", rason::MAX_DEPTH);
+            std::process::exit(1);
+        }
+        Err(error) => {
+            eprintln!("rason: {:?}", error);
+            std::process::exit(2);
+        }
+    }
+}
