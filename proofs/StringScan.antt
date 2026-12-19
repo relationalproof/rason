@@ -1,14 +1,23 @@
 from RattleGenerated.Prelude use ThisTarget
 mod StringScan ⦃this_target : ThisTarget⦄ where
-from Rattle.rason.crate.needs use parser-space_stop-returns-clause-first-goal
+from Rattle.rason.crate.proofs.Masks use none
+from Rattle.rason.crate.needs use
+    parser-space_stop-returns-clause-first-goal, parser-string_stop-returns-clause-first-goal,
+    parser-ascii_count-returns-clause-count-goal,
+    parser-ascii_prefix-loop-full-preserved-goal, parser-ascii_prefix-from_utf8_unchecked-requires-goal
+from Rattle.core.specs.Lemmas.Text.Str use test_ascii, test_out
+from Rattle.core.specs.Text.Str use is_utf8
+from native.Nat use min-eq_left
+from Rattle.core.specs.Numbers.Int use signed
+from RattleIntegers.Integer use ltb_ℤ, pos
+from Prim.Native.Nat use suc
 from Rattle.rason.specs use whitespace
-from Rattle.rason.crate.needs use parser-string_stop-returns-clause-first-goal
-from Rattle.rason.specs.Strings use needs_escape
-from Rattle.core.specs.Numbers.Simd use either
-from native.List use length, replicate
+from Rattle.rason.specs.Strings use needs_escape, stop_ascii, plain
+from Rattle.core.specs.Numbers.Simd use either, leading_unset
+from native.List use get_or, length, replicate, take, drop, length-map, take-take, take-add
 from native.Bool use eqb, ltb
 from std.List use map, zip_with
-from RattleGenerated.Prelude use Bool, List, [], refl, ℕ, ◌∷◌, ◌≡◌
+from RattleGenerated.Prelude use Bool, List, ◌||◌, true, ◌++◌, ◌<◌, [], refl, ℕ, ◌∷◌, ◌≡◌
 
 -- Pointwise interpretation of the three SIMD comparisons and the two masks.
 abbrev flags : List ℕ → ℕ → List Bool
@@ -54,3 +63,66 @@ parser-space_stop-returns-clause-first known =
         known.simd_eq-3.ensures.value, known.simd_eq-4.ensures.value,
         known.bitor.ensures.value, known.bitor-2.ensures.value, known.bitor-gaps.ensures.value,
         known.not.ensures.value, known.first_set.ensures.first)
+
+abbrev stops : List ℕ → ℕ → List Bool
+stops xs n = zip_with either
+    (zip_with either (zip_with ltb_ℤ (map (signed 8) xs) (replicate n (pos 32)))
+        (zip_with eqb xs (replicate n 34))) (zip_with eqb xs (replicate n 92))
+
+same_stops : (xs : List ℕ) → ((i : ℕ) → i < length xs → get_or xs i 0 < 256) →
+    stops xs (length xs) ≡ map stop_ascii xs
+unfolding zip_with map replicate
+same_stops [] _ = refl
+same_stops (x ∷ xs) bounds =
+    let small : x < 256 = bounds 0 omega in
+    let first : (ltb_ℤ (signed 8 x) (pos 32) || eqb x 34 || eqb x 92) ≡ stop_ascii x =
+        grind_qf only small in
+    let rest = same_stops xs (λ i h. bounds (suc i) (omega only h)) in
+    λ j. first j ∷ rest j
+
+pub parser-ascii_count-returns-clause-count {𝓁} : parser-ascii_count-returns-clause-count-goal {𝓁}
+parser-ascii_count-returns-clause-count known =
+    let xs = known.args.block in
+    let mask = map stop_ascii xs in
+    let same : stops xs 32 ≡ mask =
+        grind_qf only (known.ranges.block-length, same_stops xs
+            (λ i h. known.ranges.block-lanes i (omega only (h, known.ranges.block-length)))) in
+    let size : length mask ≡ 32 =
+        grind_qf only (known.ranges.block-length, length-map xs stop_ascii) in
+    grind_qf only (size, none mask, same, known.splat.ensures.value, known.splat-2.ensures.value,
+        known.splat-3.ensures.value, known.cast_signed.ensures.lanes, known.simd_lt.ensures.value,
+        known.simd_eq.ensures.value, known.simd_eq-2.ensures.value,
+        known.bitor.ensures.value, known.bitor-stop.ensures.value,
+        known.first_set.ensures.first, known.unwrap_or.ensures.chooses)
+
+clean : (xs : List ℕ) → plain (take (leading_unset (map stop_ascii xs)) xs) ≡ true
+unfolding map
+clean [] = refl
+clean (b ∷ xs) = grind_qf only (clean xs)
+
+join : (xs ys : List ℕ) → plain xs ≡ true → plain ys ≡ true → plain (xs ++ ys) ≡ true
+join [] _ _ h = h
+join (x ∷ xs) ys a b = grind_qf only (a, join xs ys (grind_qf only a) b)
+
+pub parser-ascii_prefix-loop-full-preserved {𝓁} : parser-ascii_prefix-loop-full-preserved-goal {𝓁}
+parser-ascii_prefix-loop-full-preserved known =
+    let xs = known.args.bytes.now in
+    let i = known.loop-full.i in
+    let n = known.ascii_count-n.result in
+    let tail = drop i xs in
+    let safe : plain (take n tail) ≡ true =
+        grind_qf only (clean (take 32 tail), take-take n 32 tail, min-eq_left known.ascii_count-n.ensures.fits,
+            known.ascii_count-n.ensures.count, known.from_slice.ensures.value, known.index.ensures.value) in
+    grind_qf only (join (take i xs) (take n tail) known.loop-full.invariant.1 safe, take-add i n xs,
+        known.if-n-eq32.branch, known.if-len-ge32.is, known.len.ensures.value, known.ascii_count-n.ensures.fits)
+
+plain_utf8 : (xs : List ℕ) → plain xs ≡ true → is_utf8 xs ≡ true
+plain_utf8 [] _ = refl
+plain_utf8 (x ∷ xs) h =
+    let small : x < 128 = grind_qf only h in
+    grind_qf only (test_ascii x xs small, plain_utf8 xs (grind_qf only h))
+
+pub parser-ascii_prefix-from_utf8_unchecked-requires {𝓁} : parser-ascii_prefix-from_utf8_unchecked-requires-goal {𝓁}
+parser-ascii_prefix-from_utf8_unchecked-requires known =
+    let bytes = known.index-2.result.now in
+    test_out bytes (plain_utf8 bytes (grind_qf only (known.loop-full.invariant, known.index-2.ensures.value)))

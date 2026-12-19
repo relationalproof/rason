@@ -1,10 +1,11 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.rason.crate.given use number-scan-given, number-unsigned-given
+from Rattle.rason.crate.given use parser-ascii_prefix-given, number-scan-given, number-unsigned-given
 from Rattle.rason.specs use decimal, run
+from Rattle.rason.specs.Strings use plain
 from Rattle.rason.types use Start, Integer, ZeroInt
-from RattleGenerated.Prelude use cond, eqb, drop, length, take, ◌-◌, ◌+◌, ◌≤◌, ◌≡◌
+from RattleGenerated.Prelude use true, cond, eqb, drop, length, take, ◌-◌, ◌+◌, ◌≤◌, ◌≡◌
 
 abbrev pub number-scan {𝓁} : number-scan-given {𝓁, _}
 number-scan = record {
@@ -29,4 +30,11 @@ number-unsigned = record {
     × (decimal 0 prefix ≡ now.value)
     × (run Start prefix ≡ cond (eqb now.i 0) Start (cond (eqb now.value 0) ZeroInt Integer));
   loop-i-measure = λ now. length now.bytes - now.i;
+}
+
+abbrev pub parser-ascii_prefix {𝓁} : parser-ascii_prefix-given {𝓁, _}
+parser-ascii_prefix = record {
+  loop-full = λ now.
+    (now.i ≤ length now.bytes.now) × (plain (take now.i now.bytes.now) ≡ true);
+  loop-full-measure = λ now. length now.bytes - now.i + cond now.full 1 0;
 }

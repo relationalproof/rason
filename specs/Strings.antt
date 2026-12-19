@@ -1,5 +1,5 @@
 -- RFC 8259 §7. Values are Unicode code points, equal to bytes for ASCII.
-from RattleGenerated.Prelude use Bool, None, Option, Some, cond, eqb, ltb, ℕ, ◌||◌
+from RattleGenerated.Prelude use Bool, List, [], ◌∷◌, false, true, None, Option, Some, cond, eqb, ltb, ℕ, ◌||◌
 
 abbrev pub needs_escape : ℕ → Bool
 needs_escape byte = ltb byte 32 || eqb byte 34 || eqb byte 92
@@ -14,3 +14,11 @@ unescape code =
   (cond (eqb code 110) (Some 10)
   (cond (eqb code 114) (Some 13)
   (cond (eqb code 116) (Some 9) None)))))))
+
+-- The byte scanner can borrow this prefix without a second UTF-8 pass.
+abbrev pub stop_ascii : ℕ → Bool
+stop_ascii b = needs_escape b || ltb 127 b
+
+abbrev pub plain : List ℕ → Bool
+plain [] = true
+plain (b ∷ xs) = cond (stop_ascii b) false (plain xs)

@@ -47,7 +47,7 @@ functional contracts go further.
   Every non-ASCII byte forces rejection. The [UTF-8 proof](proofs/Lib.antt)
   uses this to discharge the precondition of `from_utf8_unchecked` in the
   private `spelling` helper for an accepted numeric prefix. Untrusted strings
-  still go through UTF-8 validation.
+  retain their own UTF-8 checks.
 - The direct `u64` scanner in [number.rt](src/number.rt) is total. On success
   it consumes a nonempty in-bounds prefix accepted by the number automaton
   and returns its exact decimal value. The loop invariant tracks both
@@ -58,8 +58,13 @@ functional contracts go further.
   for emitted short codes, and the code point and bounds of a surrogate pair.
 - [String scanning](proofs/StringScan.antt) proves that the 32-byte SIMD
   mask computes the shared escape predicate lane by lane. `string_stop`
-  returns the first flagged index or none. A run may span several vectors
-  before UTF-8 validation. Tests cover UTF-8 and escapes at every alignment.
+  returns the first flagged index or none. The signed comparison in
+  `ascii_count` also stops at any byte above 127. The `ascii_prefix` loop
+  proves it returns an exact, in-bounds prefix containing only unescaped
+  ASCII, discharging the UTF-8 conversion precondition. Runs with non-ASCII
+  bytes go through the standard UTF-8 validator across vector boundaries.
+  Tests substitute all 256 byte values at each lane of a second block
+  and exercise 192 valid and 512 invalid UTF-8 documents at every alignment.
 - [Whitespace recognition](src/parser.rt) is total and checks exactly four
   byte values. The SIMD mask uses the same predicate at every lane and
   returns the first non-whitespace index or none. After a full block, a

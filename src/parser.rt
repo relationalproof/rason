@@ -5,10 +5,10 @@ pub mod direct;
 
 use crate::{Error, MAX_DEPTH, Number, number};
 use std::collections::BTreeMap;
-use std::simd::prelude::{SimdPartialEq, SimdPartialOrd, u8x32, u8x64};
+use std::simd::prelude::{SimdPartialEq, SimdPartialOrd, i8x32, u8x32, u8x64};
 ghost { from native.List use replicate };
 ghost { from std.Bool use not };
-ghost { from Rattle.rason.specs.Strings use needs_escape };
+ghost { from Rattle.rason.specs.Strings use needs_escape, stop_ascii, plain };
 ghost { from Rattle.core.specs.Numbers.Simd use any, leading_unset };
 ghost { from std.List use map };
 
@@ -84,6 +84,43 @@ fn string_stop(block: u8x32) -> Option<usize>
         | block.simd_eq(u8x32::splat(b'"'))
         | block.simd_eq(u8x32::splat(b'\\'));
     special.first_set()
+}
+
+#[inline(always)]
+#[total]
+fn ascii_count(block: u8x32) -> usize
+    ensures fits { result ≤ 32 }
+    ensures count { result ≡ leading_unset (map stop_ascii block) }
+{
+    // Bytes with the high bit set are negative as i8. One signed
+    // comparison catches both those bytes and unescaped ASCII controls.
+    let stop = block.cast_signed().simd_lt(i8x32::splat(32))
+        | block.simd_eq(u8x32::splat(b'"'))
+        | block.simd_eq(u8x32::splat(b'\\'));
+    stop.first_set().unwrap_or(32)
+}
+
+#[inline(always)]
+#[total]
+fn ascii_prefix(bytes: &[u8]) -> &str
+    ensures fits { length result.now ≤ length bytes.now }
+    ensures exact { result.now ≡ take (length result.now) bytes.now }
+    ensures clean { plain result.now ≡ true }
+{
+    let mut i = 0;
+    let mut full = true;
+    while full && bytes.len() - i >= 32 {
+        let n = ascii_count(u8x32::from_slice(&bytes[i..]));
+        if n == 32 {
+            i += 32;
+        } else {
+            i += n;
+            full = false;
+        }
+    }
+    // The loop invariant proves this exact prefix contains only plain
+    // ASCII. The first non-ASCII byte belongs to the UTF-8 path below.
+    unsafe { std::str::from_utf8_unchecked(&bytes[..i]) }
 }
 
 impl<'a> Parser<'a> {
@@ -235,6 +272,17 @@ impl<'a> Parser<'a> {
     #[inline(always)]
     fn string_run(&mut self) -> Option<&'a str> {
         let start = self.pos;
+        if start < self.input.len() && self.input[start] < 128 && self.input.len() - start >= 32 {
+            let prefix = ascii_prefix(&self.input[start..]);
+            self.pos += prefix.len();
+            if crate::strings::must_escape(self.peek()) { return Some(prefix); }
+        }
+        // Continue scanning at the first unprocessed byte. Check UTF-8
+        // over the whole run so the borrowed result includes the prefix.
+        self.string_tail(start)
+    }
+
+    fn string_tail(&mut self, start: usize) -> Option<&'a str> {
         while self.pos < self.input.len() {
             if self.input.len() - self.pos < 32 { break; }
             let block = u8x32::from_slice(&self.input[self.pos..]);
