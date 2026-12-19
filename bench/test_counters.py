@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import polygon
+from scans import POLYGON_SUITES
 from counters import (COLUMNS, PAIRED, PAIRED_COLUMNS, ROTATED_COLUMNS, WITH_MISSES,
                       audit, collect, counters, order, rotation_lines, workloads)
 
@@ -40,8 +41,7 @@ class CounterTest(unittest.TestCase):
 
     @patch("counters.scan_cases", return_value=[("polygon/sample", polygon.PROBE)])
     def test_polygon_controls_only_compare_revisions(self, source):
-        for suite in ("tails", "precision", "signs", "floats", "fractions", "suffixes", "coefficients", "integers",
-                      "scale", "sticky", "cutoffs"):
+        for suite in POLYGON_SUITES:
             with self.subTest(suite=suite):
                 with self.assertRaises(ValueError):
                     list(workloads(None, 42, suite=suite))

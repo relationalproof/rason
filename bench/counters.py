@@ -11,9 +11,9 @@ import subprocess
 import sys
 
 import polygon
-from peers import GENERATED_POLYGONS, coordinate_cases
+from peers import coordinate_cases
 from run import RASON, invoke
-from scans import POLYGON_SUITES, add_polygon_suites, cases as scan_cases
+from scans import PEER_POLYGONS, POLYGON_SUITES, add_polygon_suites, cases as scan_cases
 
 
 EVENTS = ("instructions:u", "branches:u")
@@ -45,7 +45,7 @@ def collect(driver, data, expected, cpu, count, events=EVENTS):
     return counters(result.stderr.decode(), events)
 
 
-ROTATION_SUITES = (None, *GENERATED_POLYGONS)
+ROTATION_SUITES = (None, *PEER_POLYGONS)
 
 
 def workloads(before, seed, *, suite=None, rotate=False, candidate=None):

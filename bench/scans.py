@@ -330,23 +330,35 @@ def suffix_inputs(seed):
         yield f"dense-{width}", polygon_bytes(values)
 
 
+# These generated documents are shared by revision and peer comparisons.
+PEER_POLYGONS = {
+    "compact": (compact_inputs, "sweep short integers and move the point within nine-digit coefficients"),
+    "cutoffs": (cutoff_inputs, "group or shuffle coefficients across the decimal and binary conversion limits"),
+    "scale": (scale_inputs, "move the decimal point through signed 19- and 20-digit coefficients"),
+    "integers": (integer_inputs, "decode 15 to 20 decimal digits to binary64 across integer boundaries"),
+    "suffixes": (suffix_inputs, "vary dense fractional suffixes across SIMD boundaries up to 2048 places"),
+}
+
+
+def add_peer_polygons(group):
+    for name, (_, description) in PEER_POLYGONS.items():
+        group.add_argument("--" + name, dest="suite", action="store_const", const=name, help=description)
+
+
 POLYGON_SUITES = {
+    **{name: generate for name, (generate, _) in PEER_POLYGONS.items()},
     "floats": float_inputs,
     "fractions": fraction_inputs,
     "tails": lambda seed: fraction_inputs(seed, tails=True),
     "precision": precision_inputs,
     "signs": sign_inputs,
-    "suffixes": suffix_inputs,
     "coefficients": coefficient_inputs,
-    "cutoffs": cutoff_inputs,
-    "compact": compact_inputs,
-    "scale": scale_inputs,
     "sticky": sticky_inputs,
-    "integers": integer_inputs,
 }
 
 
 def add_polygon_suites(fixtures):
+    add_peer_polygons(fixtures)
     fixtures.add_argument("--floats", dest="suite", action="store_const", const="floats",
                           help="compare direct binary64 extraction with bitwise output checks")
     fixtures.add_argument("--fractions", dest="suite", action="store_const", const="fractions",
@@ -355,20 +367,10 @@ def add_polygon_suites(fixtures):
                           help="include every fractional width from one to seventeen and a mixture of all widths")
     fixtures.add_argument("--precision", dest="suite", action="store_const", const="precision",
                           help="compare signs on the same fractions at the coefficient and lookahead limits")
-    fixtures.add_argument("--integers", dest="suite", action="store_const", const="integers",
-                          help="decode 15 to 20 decimal digits to binary64 across integer boundaries")
     fixtures.add_argument("--sticky", dest="suite", action="store_const", const="sticky",
                           help="move the only nonzero fractional digit after 19 whole digits")
-    fixtures.add_argument("--scale", dest="suite", action="store_const", const="scale",
-                          help="move the decimal point through signed 19- and 20-digit coefficients")
-    fixtures.add_argument("--compact", dest="suite", action="store_const", const="compact",
-                          help="sweep short integers and move the point within nine-digit coefficients")
-    fixtures.add_argument("--cutoffs", dest="suite", action="store_const", const="cutoffs",
-                          help="group or shuffle coefficients across the decimal and binary conversion limits")
     fixtures.add_argument("--coefficients", dest="suite", action="store_const", const="coefficients",
                           help="vary decimal scale and order across the exact integer limit of binary64")
-    fixtures.add_argument("--suffixes", dest="suite", action="store_const", const="suffixes",
-                          help="vary dense fractional suffixes across SIMD boundaries up to 2048 places")
     fixtures.add_argument("--signs", dest="suite", action="store_const", const="signs",
                           help="vary sign order at fixed magnitudes, widths and byte counts")
 
