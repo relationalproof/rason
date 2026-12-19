@@ -3,6 +3,8 @@ use crate::Error;
 use std::simd::prelude::{u8x32, SimdPartialOrd};
 ghost { from Rattle.core.specs.Numbers.Simd use leading_unset };
 ghost { from std.Bool use not };
+ghost { from Rattle.core.specs.Numbers.FloatText use binary64, float_of };
+ghost { from Rattle.core.specs.Numbers.F64.Plain use is_finite };
 ghost { from std.List use map };
 ghost { from Rattle.rason.types use Start, Integer, ZeroInt };
 
@@ -30,12 +32,36 @@ impl Number {
         Ok(Number { spelling: String::from(text) })
     }
 
+    /// Round to binary64, returning None on overflow. Keep the original spelling.
+    #[total]
+    pub fn as_f64(&self) -> Option<f64>
+        ensures {
+            (x : _) → result ≡ Some x ↔
+                ((float_of binary64 self.now.spelling ≡ Some x) × (is_finite x ≡ true))
+        }
+    {
+        finite(self.spelling.as_str())
+    }
+
     pub fn as_str(&self) -> &str
         ensures valid { specs.valid_number result.now ≡ true }
         ensures exact { result.now ≡ self.now.spelling }
     {
         self.spelling.as_str()
     }
+}
+
+/// All callers already have a JSON number. The core parser alone accepts
+/// other spellings, including a leading plus and named non-finite values.
+#[total]
+pub(crate) fn finite(text: &str) -> Option<f64>
+    ensures {
+        (x : _) → result ≡ Some x ↔
+            ((float_of binary64 text.now ≡ Some x) × (is_finite x ≡ true))
+    }
+{
+    let Ok(x) = text.parse::<f64>() else { return None; };
+    if x.is_finite() { Some(x) } else { None }
 }
 
 /// The number automaton accepts only ASCII. The proof of the conversion

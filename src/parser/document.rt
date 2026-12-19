@@ -52,6 +52,13 @@ impl<'a> Document<'a> {
         }
     }
 
+    /// Convert a number node on demand. Missing, nonnumeric and overflowing
+    /// values have no finite binary64 representation.
+    pub fn as_f64(&self, i: usize) -> Option<f64> {
+        let Node::Number(text) = self.nodes.get(i)? else { return None; };
+        number::finite(text)
+    }
+
     /// First index after a subtree, possibly one past the entire document.
     pub fn after(&self, i: usize) -> Option<usize> {
         if i >= self.nodes.len() { return None; }

@@ -92,3 +92,28 @@ fn numeric_prefix_hands_off_to_mixed_members() {
     assert!(to_vec(&doc.to_value().unwrap()).unwrap() == to_vec(&from_slice(data).unwrap()).unwrap());
     assert!(crate::validate(data).is_ok());
 }
+
+#[test]
+fn rounding_is_optional_and_keeps_the_token() {
+    for (s, bits) in [
+        ("-0", 0x8000000000000000u64),
+        ("-1e-999", 0x8000000000000000),
+        ("5e-324", 1),
+        ("2.2250738585072014e-308", 0x0010000000000000),
+        ("1.7976931348623157e308", 0x7fefffffffffffff),
+        ("9007199254740993", 0x4340000000000000),
+        ("9007199254740995", 0x4340000000000002),
+        ("0.1000E+00", 0x3fb999999999999a),
+    ] {
+        let number = crate::Number::from_str(s).unwrap();
+        assert!(number.as_f64().unwrap().to_bits() == bits);
+        assert!(number.as_str() == s);
+        let doc = document::from_slice(s.as_bytes()).unwrap();
+        assert!(doc.as_f64(0).unwrap().to_bits() == bits);
+        assert!(to_vec(&doc.to_value().unwrap()).unwrap().as_slice() == s.as_bytes());
+    }
+    let doc = document::from_slice(br#"[1e400,-1e400,"1",true,null]"#).unwrap();
+    for i in 0..7 { assert!(doc.as_f64(i).is_none()); }
+    assert!(doc.as_f64(usize::MAX).is_none());
+    assert!(crate::Number::from_str("1e400").unwrap().as_f64().is_none());
+}
