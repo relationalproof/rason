@@ -405,6 +405,31 @@ fn direct_longer_scales_straddle_the_exact_integer_limit() {
 }
 
 #[test]
+fn direct_integer_groups_match_short_slice_for_every_byte() {
+    // Both groups can end on a point or a malformed continuation.
+    // With only the token available, the reader stays scalar.
+    for text in ["12345678901", "-12345678901", "1234567890123456789", "-1234567890123456789"] {
+        assert!(text.len() > 0);
+        let first = if text.as_bytes()[0] == b'-' { 4 } else { 3 };
+        let padded = format!("{}                                ", text);
+        for i in first..text.len() {
+            let mut data = padded.as_bytes().to_vec();
+            for b in 0..256u32 {
+                assert!(i < data.len() && text.len() <= data.len());
+                data[i] = b as u8;
+                let short = crate::direct::from_slice::<f64>(&data[..text.len()]);
+                let full = crate::direct::from_slice::<f64>(&data);
+                if let Ok(value) = short {
+                    assert!(full.unwrap().to_bits() == value.to_bits());
+                } else {
+                    assert!(full.is_err());
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn direct_fixed_rejects_broken_tokens_at_vector_boundaries() {
     for bad in ["-", "--0", "-+1", "+0", "- 1", "-01.0", "0.", "-.5", "0..1",
                 "1.e1", "0.5e", "0.5E+", "1/2", "2.5.6",
