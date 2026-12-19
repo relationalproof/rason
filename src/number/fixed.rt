@@ -79,9 +79,29 @@ fn reciprocal(places: usize) -> (u64, u64)
     ensures {
         (960 ≤ result.1) × (result.1 ≤ 1024) × (2 ^ 63 ≤ result.0)
         × (result.0 ≡ 2 ^ (1087 - result.1) / 10 ^ places)
+        × (0 < places → result.0 * 10 ^ places < 2 ^ (1087 - result.1))
+        × (2 ^ (1087 - result.1) < (result.0 + 1) * 10 ^ places)
     }
 {
     RECIPROCALS[places]
+}
+
+#[inline(always)]
+#[total]
+fn product(normalized: u64, places: usize) -> (u64, u64)
+    requires full { 2 ^ 63 ≤ normalized }
+    requires scale { (0 < places) × (places < 20) }
+    ensures bias { (960 ≤ result.1) × (result.1 ≤ 1024) }
+    ensures top { 2 ^ 62 ≤ result.0 }
+    ensures interval {
+        let units = 2 ^ 64 * 10 ^ places in
+        let exact = normalized * 2 ^ (1087 - result.1) in
+        (result.0 * units < exact) × (exact < (result.0 + 2) * units)
+    }
+{
+    let (factor, bias) = reciprocal(places);
+    let high = ((normalized as u128 * factor as u128) >> 64) as u64;
+    (high, bias)
 }
 
 #[inline(always)]
@@ -92,10 +112,9 @@ fn magnitude(value: u64, places: usize) -> Option<f64> {
         return Some(value as i64 as f64);
     }
     if places >= RECIPROCALS.len() { return None; }
-    let (factor, bias) = reciprocal(places);
     let zeros = value.leading_zeros();
     let normalized = value << zeros;
-    let high = ((normalized as u128 * factor as u128) >> 64) as u64;
+    let (high, bias) = product(normalized, places);
 
     let top = high >> 63;
     let significand = rounded(high, top)?;
