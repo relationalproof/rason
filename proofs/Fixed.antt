@@ -127,12 +127,13 @@ number-fixed-product-returns-clause-span it =
 pub number-fixed-magnitude-not_nan_div-result : needs.number-fixed-magnitude-not_nan_div-result-goal
 unfolding is_zero is_finite
 number-fixed-magnitude-not_nan_div-result it =
-    let d = it.element-value.value in
+    let row = it.element-value.value in
+    let d = row.0 in
     let ok = at_index contracts.number-fixed-DIVISORS-value.now
-        (λ i x. eqb x (10 ^ i) && leb x (10 ^ 9)
-            && not (is_zero (of_int binary64 (pos x))))
-        0 it.args.places d refl it.element-value.is in
-    let exact : it.args.value ≤ 2 ^ 53 = grind_qf in
+        (λ i x. eqb x.0 (10 ^ i) && leb x.1 (2 ^ 53)
+            && leb x.0 (10 ^ 9) && not (is_zero (of_int binary64 (pos x.0))))
+        0 it.args.places row refl it.element-value.is in
+    let exact : it.args.value ≤ 2 ^ 53 = grind_qf (ok) in
     let a = of_int_exact (pos it.args.value) (omega only exact) in
     let b = of_int_exact (pos d) (grind_qf only ok) in
     let nz : NotZero (of_int binary64 (pos d)) = grind_qf only ok in

@@ -108,7 +108,7 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
             if i == hint { return Some((value, 0, i)); }
             // The lookahead gives us room for both loads. A point
             // here ends a whole part of at most three digits.
-            if bytes[i] == b'.' && ((i + 2 <= hint) & (hint <= i + 18)) {
+            if bytes[i] == b'.' && i + 2 <= hint && hint <= i + 18 {
                 let start = i + 1;
                 let width = hint - start;
                 // A single remaining digit needs no variable-width
@@ -120,13 +120,13 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                         let prefix = paired(bytes, start, value, 16)?;
                         last_digit(bytes, start + 16, prefix, 16)?
                     }
-                } else if width == 1 {
-                    last_digit(bytes, start, value, 0)?
-                } else if width == 9 {
-                    let prefix = short(bytes, start, value, 8)?;
-                    last_digit(bytes, start + 8, prefix, 8)?
                 } else {
-                    short(bytes, start, value, width)?
+                    // Consume the first fractional digit before the
+                    // vector load so two to nine places share one path.
+                    let head = last_digit(bytes, start, value, 0)?;
+                    if width == 1 { head } else {
+                        short(bytes, start + 1, head, width - 1)?
+                    }
                 };
                 return Some((digits, width, hint));
             }
@@ -291,24 +291,30 @@ fn large_integer(value: u64) -> f64
 }
 
 // Every scale in this table is an exactly representable integer.
-const DIVISORS: &[u32; 10] = &[
-    1, 10, 100, 1_000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000, 1_000_000_000,
+// Each row contains an exact binary64 divisor and the largest
+// coefficient accepted on the division path at this scale.
+const EXACT: u64 = 1u64 << 53;
+const DIVISORS: &[(u32, u64); 10] = &[
+    (1, EXACT), (10, EXACT), (100, EXACT), (1_000, EXACT), (10_000, EXACT),
+    (100_000, EXACT), (1_000_000, EXACT), (10_000_000, EXACT), (100_000_000, EXACT),
+    (1_000_000_000, 999_999_999_999_999),
 ];
 
 #[inline(always)]
 #[total]
 fn magnitude(value: u64, places: usize) -> Option<f64> {
     if places == 0 || value == 0 {
-        if value > 1 << 53 { return Some(large_integer(value)); }
+        if value > EXACT { return Some(large_integer(value)); }
         return Some(value as i64 as f64);
     }
     // Both operands are exact in binary64. Only the division rounds.
     // At nine places, keep all sixteen-digit coefficients on the
     // reciprocal path. Their values can straddle the exact integer limit.
-    let limit = if places == 9 { 999_999_999_999_999u64 } else { 1u64 << 53 };
-    if places <= 9 && value <= limit {
-        let scale = DIVISORS[places];
-        return Some(value as i64 as f64 / scale as f64);
+    if places < DIVISORS.len() {
+        let (scale, limit) = DIVISORS[places];
+        if value <= limit {
+            return Some(value as i64 as f64 / scale as f64);
+        }
     }
     if places >= RECIPROCALS.len() { return None; }
     scaled(value, places, false)
@@ -625,16 +631,16 @@ fn append_eight(bytes: &[u8], start: usize, value: u64, hint: usize) -> Option<u
 #[inline(always)]
 #[total]
 fn short(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
-    requires bound { (start + 8 ≤ length bytes.now) × (value < 1000) × (0 < width) × (width ≤ 8) }
+    requires bound { (start + 8 ≤ length bytes.now) × (value < 10000) × (0 < width) × (width ≤ 8) }
     requires prefix {
         let xs = take start bytes.now in
-        (specs.run Start xs ≡ Dot) × (specs.after_point 0 xs ≡ 1)
+        (specs.run Start xs ≡ Fraction) × (specs.after_point 0 xs ≡ 2)
         × (specs.coefficient 0 xs ≡ value)
     }
     ensures prefix {
         (n : ℕ) → result ≡ Some n →
         let xs = take (start + width) bytes.now in
-        (specs.run Start xs ≡ Fraction) × (specs.after_point 0 xs ≡ width + 1)
+        (specs.run Start xs ≡ Fraction) × (specs.after_point 0 xs ≡ width + 2)
         × (specs.coefficient 0 xs ≡ n)
     }
 {
@@ -678,6 +684,9 @@ fn last_digit(bytes: &[u8], start: usize, value: u64, places: usize) -> Option<u
         (specs.run Start xs ≡ cond (eqb places 0) Dot Fraction)
         × (specs.after_point 0 xs ≡ places + 1)
         × (specs.coefficient 0 xs ≡ value)
+    }
+    ensures small {
+        (n : ℕ) → result ≡ Some n → value < 1000 → n < 10000
     }
     ensures prefix {
         (n : ℕ) → result ≡ Some n →
