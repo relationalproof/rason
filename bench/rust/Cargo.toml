@@ -7,6 +7,11 @@ publish = false
 [dependencies]
 serde_json = "1"
 serde = { version = "1", features = ["derive"] }
+simd-json = { version = "0.19", optional = true }
+sonic-rs = { version = "0.5", optional = true }
+
+[features]
+peers = ["dep:simd-json", "dep:sonic-rs", "serde_json/float_roundtrip"]
 
 [profile.release]
 lto = true

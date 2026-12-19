@@ -72,3 +72,15 @@ fn cow_only_owns_escaped_input() {
     assert!(matches!(result.sha, Cow::Borrowed("z")));
     assert!(matches!(result.url, Cow::Owned(ref s) if s == "ua"));
 }
+
+#[cfg(all(test, feature = "peers"))]
+#[test]
+fn peers_expose_borrowing_and_unescape_strings() {
+    let mut data = br#"{"sha":"z","url":"u\u0061","tree":[],"truncated":false}"#.to_vec();
+    let sonic = sonic_rs::from_slice::<Borrowed>(&data).unwrap();
+    assert!(matches!(sonic.sha, Cow::Borrowed("z")));
+    assert_eq!(sonic.url, "ua");
+    let simd = simd_json::from_slice::<Borrowed>(&mut data).unwrap();
+    assert!(matches!(simd.sha, Cow::Borrowed("z")));
+    assert!(matches!(simd.url, Cow::Borrowed("ua")));
+}

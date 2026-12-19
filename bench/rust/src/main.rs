@@ -1,4 +1,6 @@
 mod github;
+#[cfg(feature = "peers")]
+mod peers;
 use serde_json::{Value, from_slice, to_vec};
 use std::hint::black_box;
 use std::io::{self, Read, Write};
@@ -52,6 +54,9 @@ fn main() {
                 start.elapsed().as_nanos()
             }
         }
+        #[cfg(feature = "peers")]
+        _ => return peers::measure(&mode, input, count),
+        #[cfg(not(feature = "peers"))]
         _ => std::process::exit(2),
     };
     println!("{ns}");
