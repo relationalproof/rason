@@ -4,6 +4,7 @@ from Rattle.rason.crate.proofs.Digits use run_append, coefficient_append, point_
 from Rattle.rason.crate.needs use number-fixed-append_eight-returns-clause-prefix-goal
 from Rattle.rason.types use Start
 from native.List use take, drop, take-add
+from Rattle.rason.crate.needs use number-fixed-integer_groups-prove-goal, number-fixed-integer_groups-returns-clause-prefix-goal
 from Rattle.rason.crate.needs use number-fixed-whole-returns-clause-prefix-goal
 from Rattle.rason.crate.proofs.FractionRun use integer_digits
 from Rattle.rason.specs use run, coefficient, after_point
@@ -54,3 +55,22 @@ number-fixed-whole-returns-clause-prefix it v found =
         (grind_qf only (last.1, it.from_slice-2.ensures.value, it.index-2.ensures.value))
         (grind_qf only (last.3 a, it.from_slice-2.ensures.value, it.index-2.ensures.value)) in
     grind_qf only (found, full, first.3, first.4, mid.0, last.0)
+
+pub number-fixed-integer_groups-prove {𝓁} : number-fixed-integer_groups-prove-goal {𝓁}
+number-fixed-integer_groups-prove it =
+    let head = it.args.head in
+    let digits = it.eight-a.ensures.sound _ it.in-Some.is in
+    let block = append_group it.args.bytes.now it.args.start head it.in-Some.field-0 it.requires.prefix
+        (grind_qf only (digits.1, it.from_slice.ensures.value, it.index.ensures.value))
+        (grind_qf only (digits.3 head, it.from_slice.ensures.value, it.index.ensures.value)) in
+    grind_qf only (block, it.value.is)
+
+pub number-fixed-integer_groups-returns-clause-prefix {𝓁} :
+    number-fixed-integer_groups-returns-clause-prefix-goal {𝓁}
+number-fixed-integer_groups-returns-clause-prefix it =
+    let head = it.value.result in
+    let digits = it.eight-b.ensures.sound _ it.in-Some-eight.is in
+    let block = append_group it.args.bytes.now (it.args.start + 8) head it.in-Some-eight.field-0 it.prove
+        (grind_qf only (digits.1, it.from_slice-2.ensures.value, it.index-2.ensures.value))
+        (grind_qf only (digits.3 head, it.from_slice-2.ensures.value, it.index-2.ensures.value)) in
+    grind_qf only block

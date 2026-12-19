@@ -17,6 +17,35 @@ fn exponent_marker(byte: u8) -> bool
     (byte | 32) == b'e'
 }
 
+// A nonzero leading digit and two complete groups fit in 17 digits.
+// If a group contains punctuation, resume before it for the scalar loop.
+#[inline(always)]
+#[total]
+fn integer_groups(bytes: &[u8], start: usize, head: u64) -> (u64, usize)
+    requires bound { (start + 16 ≤ length bytes.now) × (head < 10) }
+    requires prefix {
+        let xs = take start bytes.now in
+        (specs.run Start xs ≡ Integer) × (specs.after_point 0 xs ≡ 0)
+        × (specs.coefficient 0 xs ≡ head)
+    }
+    ensures bound { (start ≤ result.1) × (result.1 ≤ length bytes.now) }
+    ensures prefix {
+        let xs = take result.1 bytes.now in
+        (specs.run Start xs ≡ Integer) × (specs.after_point 0 xs ≡ 0)
+        × (specs.coefficient 0 xs ≡ result.0)
+    }
+{
+    let Some(a) = eight(u8x8::from_slice(&bytes[start..])) else { return (head, start); };
+    let value = head * 100_000_000 + a;
+    prove! {
+        let xs = take (start + 8) bytes.now in
+        (specs.run Start xs ≡ Integer) × (specs.after_point 0 xs ≡ 0)
+        × (specs.coefficient 0 xs ≡ value)
+    };
+    let Some(b) = eight(u8x8::from_slice(&bytes[start + 8..])) else { return (value, start + 8); };
+    (value * 100_000_000 + b, start + 16)
+}
+
 #[inline(always)]
 #[total]
 fn read(bytes: &[u8], hint: usize) -> Option<(u64, usize, usize)>
@@ -39,6 +68,11 @@ fn read(bytes: &[u8], hint: usize) -> Option<(u64, usize, usize)>
     let mut value = (bytes[i] - b'0') as u64;
     i += 1;
     if let Integer = state {
+        if hint >= 20 && bytes[i] != b'.' {
+            let group = integer_groups(bytes, i, value);
+            value = group.0;
+            i = group.1;
+        }
         while i < bytes.len() {
             let digit = bytes[i];
             if digit < b'0' || digit > b'9' { break; }
@@ -542,6 +576,34 @@ fn tail(block: u8x8, width: usize) -> Option<(u64, u64)>
 #[cfg(test)]
 mod tests {
     use super::{boundary, eight, tail, u8x8, u8x32, whole};
+
+    #[test]
+    fn integer_groups_match_scalar_for_every_byte_and_lane() {
+        for sign in ["", "-"] {
+            let start = sign.len() + 1;
+            let source = format!("{}12345678901234567.89", sign);
+            for pos in 0..16 {
+                for byte in 0..256u32 {
+                    let mut bytes = source.as_bytes().to_vec();
+                    bytes[start + pos] = byte as u8;
+                    let parsed = super::read(&bytes, bytes.len());
+                    if byte >= 48 && byte <= 57 {
+                        let (value, places, end) = parsed.unwrap();
+                        let mut expected = 1u64;
+                        for i in 0..16 {
+                            let digit = bytes[start + i].checked_sub(b'0').unwrap();
+                            expected = expected.checked_mul(10).unwrap().checked_add(digit as u64).unwrap();
+                        }
+                        expected = expected.checked_mul(100).unwrap().checked_add(89).unwrap();
+                        assert!(end == bytes.len() && places == 2 && value == expected);
+                    } else if let Some((_, _, end)) = parsed {
+                        // A point can start a valid fraction, but the second point must stop it.
+                        assert!(end == if byte == 46 { start + 16 } else { start + pos });
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn whole_matches_scalar_for_each_byte_and_position() {
