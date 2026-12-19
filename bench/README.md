@@ -1,5 +1,10 @@
 # Rason benchmarks
 
+The [SIMD validation study](MASKS.md) compares six revisions on both
+Canada documents and generated inputs. Use `--blends` with `scans.py`,
+`counters.py` or `peers.py` to group, alternate or shuffle integers and
+decimals while holding the spellings and document size fixed.
+
 The [short integer study](INTGROUPS.md) compares four readers and
 reports both integer gains and fractional regressions. Use `--compact`
 with `scans.py`, `counters.py` or `peers.py` to vary integer width,

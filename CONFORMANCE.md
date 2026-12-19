@@ -80,7 +80,10 @@ functional contracts go further.
   reaching the boundary can return early because the caller has
   already excluded exponent markers there.
   The [SIMD proof](proofs/Tail.antt) checks each width `w` from 1 to 8
-  against the actual validation and weight tables. Every valid prefix
+  against the actual validation and weight tables. Adding 80 modulo 256
+  puts ASCII digits at the bottom of the signed byte range. The active
+  lanes accept values up to −119 and the remaining lanes accept all
+  bytes, with zero weight. Every valid prefix
   passes. A successful reduction consumes exactly `w` decimal digits,
   regardless of later bytes in the load. The scalar coefficient after
   these digits equals `v * 10^w + result` for any starting value `v`.
@@ -89,7 +92,10 @@ functional contracts go further.
   starting with a nonzero digit, the [compact reader](bench/PAIRED.md)
   handles up to 17 fractional places. The [composition proof](proofs/Tail.antt)
   joins a full group to a variable-width group and establishes
-  the exact coefficient, fractional count and final state. At widths
+  the exact coefficient, fractional count and final state. The
+  [combined check](bench/MASKS.md) ORs two masks before testing for
+  errors. An induction over equal-length masks proves that a clear
+  result implies both groups passed. At widths
   1, 9 and 17 the [scalar step](proofs/Lib.antt) checks the last
   byte is a digit and the coefficient is below `10^18` before
   appending it. The proof tracks the resulting coefficient, state
@@ -178,7 +184,9 @@ functional contracts go further.
   including subnormal inputs. With `--peers --stress`, all seven
   drivers are checked against integer rounding on 201,224 components
   in the [long fraction sweeps](bench/SUFFIXES.md) and 147,456 in the
-  [integer sweeps](bench/INTEGERS.md). Another 606,208 signed decimal
+  [integer sweeps](bench/INTEGERS.md). A further 196,608 components
+  cover [integer and decimal ordering](bench/MASKS.md) with the same
+  seven drivers. Another 606,208 signed decimal
   components cover 19 and 20 digits in the two scale sweeps.
   With 19 whole digits, both readers check 1,170 signed midpoint
   neighbors and 47,616 signed remainders with three fractional
