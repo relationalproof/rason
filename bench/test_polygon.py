@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import polygon
-from check_floats import distant_midpoints, fixed_pair, integer_ties, precision_reference, whole_midpoints
+from check_floats import distant_midpoints, fixed_pair, integer_ties, precision_reference, whole_midpoints, whole_residues
 from peers import coordinate_cases, coordinate_drivers, dom
 from report import audit, fixtures
 from run import measure
@@ -43,6 +43,15 @@ class PolygonTest(unittest.TestCase):
                 data = polygon_bytes(text[1:-1].split(","))
                 self.assertEqual(precision_reference(data), bits)
                 self.assertEqual(polygon.reference(data)[:16], bits)
+
+    def test_fraction_only_changes_rounding_on_a_tie_with_even_lower_neighbor(self):
+        samples = iter(whole_residues())
+        changes = []
+        for zero, small, large in zip(samples, samples, samples, strict=True):
+            self.assertEqual(small[1], large[1])
+            if zero[1] != small[1]:
+                changes.append(int(zero[0][1:].split(".")[0]))
+        self.assertEqual(changes, [max(10**18, 1 << e) + (1 << (e - 53)) for e in range(59, 64)])
 
     def test_whole_midpoint_neighbors_keep_the_decimal_point_and_both_signs(self):
         cases = list(whole_midpoints())

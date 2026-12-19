@@ -115,6 +115,17 @@ def whole_midpoints():
                     yield fixed_pair(center + delta, places)
 
 
+def whole_residues():
+    # Cover every discarded integer remainder for both parities of
+    # the retained significand, including multiples of 64 away from ties.
+    for exponent in range(59, 64):
+        step = 1 << (exponent - 52)
+        first = max(10**18, 1 << exponent)
+        for whole in range(first, first + 2 * step):
+            for fraction in (0, 1, 999):
+                yield fixed_pair(whole * 1000 + fraction, 3)
+
+
 def midpoint_pairs(rng, places):
     # An odd 54-bit n times 2**-shift is an exact binary64 midpoint.
     # Keep both neighboring decimal coefficients below 10**19.
@@ -185,6 +196,7 @@ def main():
     check_positions(positions(), "signed quarter, halfway and three-quarter values")
     check_positions(integer_ties(), "signed integer midpoint neighbors")
     check_positions(whole_midpoints(), "signed midpoint neighbors with 19 whole digits")
+    check_positions(whole_residues(), "signed values across all 19-digit integer remainders")
     check_positions(fixed_positions(), "signed fixed-point values")
     if args.stress:
         check_positions(distant_midpoints(), "signed midpoint neighbors at scale 2048")
