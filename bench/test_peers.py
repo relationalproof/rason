@@ -63,6 +63,19 @@ class PeersTest(unittest.TestCase):
         self.assertEqual(guard(None, b"data", 3), b"900")
         self.assertEqual(guard.retries, 1)
 
+    @patch("load_guard.time.monotonic", side_effect=[100, 107])
+    @patch("load_guard.snapshot", side_effect=[(1, 0), (2, 0)])
+    @patch("load_guard.child_time", side_effect=[0, 0.5])
+    @patch("load_guard.invoke", return_value=b"100")
+    def test_retry_deadline_does_not_accept_contended_sample(self, invoke, cpu, snapshot, clock):
+        with self.assertRaises(ValueError):
+            LoadGuard(16, timeout=0)
+        guard = LoadGuard(16, timeout=7)
+        with self.assertRaisesRegex(TimeoutError, "7 seconds"):
+            guard(None, b"data", 3)
+        self.assertEqual(guard.retries, 1)
+        invoke.assert_called_once()
+
     @patch("load_guard.os.sysconf", return_value=100)
     def test_busy_cpu_units(self, _):
         self.assertEqual(busy_cpus((100, 10), (100.5, 160)), 3)

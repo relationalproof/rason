@@ -162,13 +162,17 @@ def main():
     parser.set_defaults(suite="numbers")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--max-busy", type=int)
+    parser.add_argument("--busy-timeout", type=int, default=300, metavar="SECONDS",
+                        help="time limit for retrying a sample with --max-busy (default 300)")
     parser.add_argument("--out", type=Path, default=ROOT / "build/scans.json")
     args = parser.parse_args()
     if min(args.cycles, args.ms) < 1:
         parser.error("cycles and ms must be positive")
     if args.max_busy is not None and args.max_busy < 2:
         parser.error("max-busy should allow for the benchmark CPU")
-    guard = LoadGuard(args.max_busy) if args.max_busy else None
+    if args.busy_timeout < 1:
+        parser.error("busy-timeout must be positive")
+    guard = LoadGuard(args.max_busy, timeout=args.busy_timeout) if args.max_busy else None
     os.sched_setaffinity(0, {args.cpu})
     paths = {"before": args.before.resolve(), "rason": RASON}
     if args.reverse:
@@ -179,6 +183,7 @@ def main():
                                    for k, p in paths.items()})
     if guard:
         settings["min_child_share"] = guard.min_share
+        settings["busy_timeout"] = guard.timeout
     report = {"settings": settings, "cases": {}}
     print("Input MB/s".ljust(26), "   before    rason    ratio")
     for label, data in cases(args.seed, suite=args.suite):

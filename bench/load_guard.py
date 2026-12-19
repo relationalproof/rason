@@ -31,12 +31,15 @@ def child_time():
 class LoadGuard:
     min_share = 0.75
 
-    def __init__(self, limit):
+    def __init__(self, limit, *, timeout=300):
+        if timeout < 1:
+            raise ValueError("timeout must be positive")
+        self.timeout = timeout
         self.limit = limit
         self.retries = 0
 
     def __call__(self, driver, data, count):
-        deadline = time.monotonic() + 300
+        deadline = time.monotonic() + self.timeout
         while True:
             start = snapshot()
             cpu = child_time()
@@ -49,7 +52,7 @@ class LoadGuard:
             # Decide solely from host counters, never from a driver's score.
             while True:
                 if time.monotonic() >= deadline:
-                    raise TimeoutError("host stayed busy for five minutes")
+                    raise TimeoutError(f"host stayed busy for {self.timeout} seconds")
                 start = snapshot()
                 time.sleep(0.25)
                 if busy_cpus(start, snapshot()) <= self.limit:

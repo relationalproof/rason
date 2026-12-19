@@ -69,19 +69,24 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--max-busy", type=int, help="retry timed samples above this many active CPUs")
+    parser.add_argument("--busy-timeout", type=int, default=300, metavar="SECONDS",
+                        help="time limit for retrying a sample with --max-busy (default 300)")
     parser.add_argument("--out", type=Path, default=ROOT / "build/peers.json")
     args = parser.parse_args()
     if min(args.cycles, args.ms) < 1:
         parser.error("cycles and ms must be positive")
     if args.max_busy is not None and args.max_busy < 2:
         parser.error("max-busy should allow for the benchmark CPU")
-    guard = LoadGuard(args.max_busy) if args.max_busy else None
+    if args.busy_timeout < 1:
+        parser.error("busy-timeout must be positive")
+    guard = LoadGuard(args.max_busy, timeout=args.busy_timeout) if args.max_busy else None
     os.sched_setaffinity(0, {args.cpu})
     check_schema(typed)
     settings = dict(cpu=args.cpu, cycles=args.cycles, ms=args.ms, seed=args.seed,
                     reverse=args.reverse, max_busy=args.max_busy, only="peers")
     if guard:
         settings["min_child_share"] = guard.min_share
+        settings["busy_timeout"] = guard.timeout
     settings["binary_sha256"] = {
         path.name if path != RUST else "peers-rust": hashlib.sha256(path.read_bytes()).hexdigest()
         for path in (RASON, GO, SERDE, RUST, CPP)
