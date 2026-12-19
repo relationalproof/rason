@@ -213,6 +213,21 @@ impl<'a> Parser<'a> {
         Ok(())
     }
 
+    #[inline(always)]
+    fn more(&mut self, close: u8) -> Result<bool, Error> {
+        self.space();
+        if self.pos >= self.input.len() { return Err(Error::Syntax(self.pos)); }
+        let separator = self.input[self.pos];
+        if separator == close {
+            self.pos += 1;
+            return Ok(false);
+        }
+        if separator != b',' { return Err(Error::Syntax(self.pos)); }
+        self.pos += 1;
+        self.space();
+        Ok(true)
+    }
+
     // Specialize the shared loop once per kind. An array has no key
     // handling in its hot path and both loops have a constant closer.
     #[inline(never)]
@@ -242,16 +257,7 @@ impl<'a> Parser<'a> {
                 self.space();
             }
             self.index_value(doc, depth - 1)?;
-            self.space();
-            if self.pos >= self.input.len() { return Err(Error::Syntax(self.pos)); }
-            let separator = self.input[self.pos];
-            if separator == close {
-                self.pos += 1;
-                return doc.close(index, object);
-            }
-            if separator != b',' { return Err(Error::Syntax(self.pos)); }
-            self.pos += 1;
-            self.space();
+            if !self.more(close)? { return doc.close(index, object); }
         }
     }
 }
