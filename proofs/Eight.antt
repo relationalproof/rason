@@ -1,17 +1,16 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Eight ⦃this_target : ThisTarget⦄ where
-from Rattle.rason.crate.proofs.Digits use run_append
+from Rattle.rason.crate.proofs.Digits use run_append, coefficient_append, point_append, all_digits
 from Rattle.rason.crate.needs use number-fixed-append_eight-returns-clause-prefix-goal,
     number-fixed-eight-returns-clause-sound-goal, number-fixed-eight-returns-then-any-clause-complete-goal
-from Rattle.rason.specs use coefficient, after_point, digit, run
+from Rattle.rason.specs use coefficient, after_point, run
 from Rattle.rason.types use Start, Dot, Fraction
 from Rattle.core.specs.Numbers.Simd use unsigned, any
 from native.List use get_or, length, replicate, take, drop, take-add
-from native.Bool use eqb, ltb
+from native.Bool use ltb
 from std.List use foldl, map, zip_with
-from Prim.Native.Nat use suc
 from RattleGenerated.Prelude use
-    List, [], cond, false, true, refl, ℕ, ◌∷◌, ◌++◌, ◌<◌, ◌+◌, ◌-◌, ◌*◌, ◌≡◌
+    List, [], false, ℕ, ◌∷◌, ◌<◌, ◌+◌, ◌*◌, ◌≡◌
 
 abbrev decoded : List ℕ → List ℕ
 decoded xs = zip_with (unsigned 8).sub xs (replicate 8 48)
@@ -58,16 +57,6 @@ number-fixed-eight-returns-clause-sound it n found =
             it.mul.ensures.value, it.reduce_sum.ensures.value) in
     rw value (correct xs it.ranges.block-length it.ranges.block-lanes ok)
 
--- No valid digit block can be rejected by the unsigned subtraction test.
-all_digits : (xs : List ℕ) → ((i : ℕ) → i < length xs → digit (get_or xs i 0) ≡ true) →
-    any (zip_with ltb (replicate (length xs) 9)
-        (zip_with (unsigned 8).sub xs (replicate (length xs) 48))) ≡ false
-unfolding zip_with replicate
-all_digits [] _ = refl
-all_digits (x ∷ xs) good =
-    let tail = all_digits xs (λ i lt. good (suc i) (omega only lt)) in
-    grind_qf only (good 0 (omega only), tail)
-
 pub number-fixed-eight-returns-then-any-clause-complete {𝓁} :
     number-fixed-eight-returns-then-any-clause-complete-goal {𝓁}
 number-fixed-eight-returns-then-any-clause-complete it good _ =
@@ -75,18 +64,6 @@ number-fixed-eight-returns-then-any-clause-complete it good _ =
     let none = all_digits it.args.block (λ i lt. good i (omega only (lt, size))) in
     grind_qf only (size, none, it.splat.ensures.value, it.sub-digits.ensures.value,
         it.splat-2.ensures.value, it.simd_gt.ensures.value, it.any.ensures.value, it.if-any.is)
-
-coefficient_append : (v : ℕ) (xs ys : List ℕ) →
-    coefficient v (xs ++ ys) ≡ coefficient (coefficient v xs) ys
-coefficient_append _ [] _ = refl
-coefficient_append v (x ∷ xs) ys =
-    coefficient_append (cond (digit x) (10 * v + (x - 48)) v) xs ys
-
-point_append : (n : ℕ) (xs ys : List ℕ) →
-    after_point n (xs ++ ys) ≡ after_point (after_point n xs) ys
-point_append _ [] _ = refl
-point_append n (x ∷ xs) ys =
-    point_append (cond (eqb x 46) 1 (cond (eqb n 0) 0 (n + 1))) xs ys
 
 pub number-fixed-append_eight-returns-clause-prefix {𝓁} : number-fixed-append_eight-returns-clause-prefix-goal {𝓁}
 number-fixed-append_eight-returns-clause-prefix it n found =

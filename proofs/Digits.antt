@@ -5,14 +5,15 @@ from Rattle.rason.crate.proofs.Masks use none
 from native.List use take-append-drop
 from native.Nat use min-eq_left
 from Rattle.rason.crate.needs use number-digits-returns-clause-count-goal
-from Rattle.rason.specs use digit, run, step
+from Rattle.rason.specs use digit, run, step, coefficient, after_point
 from Rattle.rason.types use number-State as State, Start
-from Rattle.core.specs.Numbers.Simd use both, leading_unset
-from native.List use length, replicate, length-map, take, drop, take-add, take-take
-from native.Bool use leb
+from Rattle.core.specs.Numbers.Simd use both, leading_unset, any, unsigned
+from native.List use get_or, length, replicate, length-map, take, drop, take-add, take-take
+from native.Bool use leb, ltb, eqb
+from Prim.Native.Nat use suc
 from std.Bool use not
 from std.List use map, zip_with
-from RattleGenerated.Prelude use Bool, List, [], true, refl, ℕ, ◌∷◌, ◌≡◌, ◌++◌, ◌+◌
+from RattleGenerated.Prelude use Bool, cond, false, ◌<◌, ◌-◌, ◌*◌, List, [], true, refl, ℕ, ◌∷◌, ◌≡◌, ◌++◌, ◌+◌
 
 abbrev flags : List ℕ → ℕ → List Bool
 flags xs n = zip_with both (zip_with leb (replicate n 48) xs) (zip_with leb xs (replicate n 57))
@@ -37,6 +38,28 @@ number-digits-returns-clause-count known =
 pub run_append : (s : State) (xs ys : List ℕ) → run s (xs ++ ys) ≡ run (run s xs) ys
 run_append _ [] _ = refl
 run_append s (b ∷ xs) ys = run_append (step s b) xs ys
+
+-- No valid digit block can be rejected by the unsigned subtraction test.
+pub all_digits : (xs : List ℕ) → ((i : ℕ) → i < length xs → digit (get_or xs i 0) ≡ true) →
+    any (zip_with ltb (replicate (length xs) 9)
+        (zip_with (unsigned 8).sub xs (replicate (length xs) 48))) ≡ false
+unfolding zip_with replicate
+all_digits [] _ = refl
+all_digits (x ∷ xs) good =
+    let tail = all_digits xs (λ i lt. good (suc i) (omega only lt)) in
+    grind_qf only (good 0 (omega only), tail)
+
+pub coefficient_append : (v : ℕ) (xs ys : List ℕ) →
+    coefficient v (xs ++ ys) ≡ coefficient (coefficient v xs) ys
+coefficient_append _ [] _ = refl
+coefficient_append v (x ∷ xs) ys =
+    coefficient_append (cond (digit x) (10 * v + (x - 48)) v) xs ys
+
+pub point_append : (n : ℕ) (xs ys : List ℕ) →
+    after_point n (xs ++ ys) ≡ after_point (after_point n xs) ys
+point_append _ [] _ = refl
+point_append n (x ∷ xs) ys =
+    point_append (cond (eqb x 46) 1 (cond (eqb n 0) 0 (n + 1))) xs ys
 
 abbrev count : List ℕ → ℕ
 count xs = leading_unset (map not (map digit xs))
