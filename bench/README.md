@@ -2,6 +2,7 @@
 
 See [full document benchmarks](DOCUMENTS.md) for the two tree formats and
 [typed GitHub benchmarks](GITHUB.md) for decoding into application structs.
+The [derive comparison](DERIVE.md) measures generated and handwritten schemas.
 The results below describe the earlier benchmark revision listed under measured environment.
 
 Two input patterns cleared 10× on this machine. Long runs of single digits

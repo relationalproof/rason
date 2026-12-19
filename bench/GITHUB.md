@@ -1,5 +1,8 @@
 # Decoding a GitHub response into structs
 
+See [generated Git Tree decoders](DERIVE.md) for the follow-up with
+Rattle derives and single-pass unsigned integers.
+
 The [Git Trees response](https://api.github.com/repos/simdjson/simdjson/git/trees/25783549e0da9d2a0e63ea8dc8d872b86a546726?recursive=1)
 has 929 entries. Every decoder reads the top-level SHA, URL, entry list and
 truncation flag. Each entry contains a path, mode, type, SHA and URL. The
@@ -16,7 +19,7 @@ size field occurs in 829 entries. It is an optional unsigned 64-bit integer.
   keys and uses a discard sink on unknown fields. Only `extended` contains
   unknown fields.
 
-The [Rattle](src/github.rt), [Rust](rust/src/github.rs) and [Go](go.go)
+The [current Rattle](src/github.rt), [Rust](rust/src/github.rs) and [Go](go.go)
 drivers serialize every decoded field for an untimed comparison with
 Python. Absent sizes become null. Additional fields are intentionally
 excluded from this schema. Boundary checks cover null, zero and the
