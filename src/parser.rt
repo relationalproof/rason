@@ -149,7 +149,11 @@ impl<'a> Parser<'a> {
 
     #[inline(always)]
     fn space(&mut self) {
-        if self.pos >= self.input.len() || !whitespace(self.input[self.pos]) { return; }
+        if self.pos >= self.input.len() { return; }
+        let byte = self.input[self.pos];
+        // Most compact inputs have a token here. Only bytes through
+        // ASCII space need the exact JSON whitespace test.
+        if byte > b' ' || !whitespace(byte) { return; }
         self.pos += 1;
         if whitespace(self.peek()) { self.long_space(); }
     }

@@ -127,6 +127,20 @@ fn direct_fixed_prefix_and_rounding_boundaries() {
 }
 
 #[test]
+fn direct_arrays_accept_only_json_whitespace_before_a_minus() {
+    let mut data = *b"[0, -1.25]";
+    for byte in 0..256u32 {
+        data[3] = byte as u8;
+        let valid = matches!(data[3], b' ' | b'\t' | b'\r' | b'\n');
+        let result = crate::direct::from_slice::<Vec<f64>>(&data);
+        assert!(result.is_ok() == valid);
+        if let Ok(values) = result {
+            assert!(values.len() == 2 && values[1].to_bits() == 0xbff4000000000000);
+        }
+    }
+}
+
+#[test]
 fn direct_fixed_sign_is_local_to_each_number() {
     // A zero may use the scalar reader, either SIMD window or a fallback.
     // Mix both signs and vary padding across the lookahead thresholds.
@@ -259,7 +273,8 @@ fn direct_fixed_coefficient_at_binary64_precision_limit() {
 #[test]
 fn direct_fixed_rejects_broken_tokens_at_vector_boundaries() {
     for bad in ["-", "--0", "-+1", "+0", "- 1", "-01.0", "0.", "-.5", "0..1",
-                "1.e1", "0.5e", "0.5E+", "1/2", "2.5.6"] {
+                "1.e1", "0.5e", "0.5E+", "1/2", "2.5.6",
+                "-011111111111111111111", "-0/1111111111111111111", "-0-1111111111111111111"] {
         let mut data = format!("[{},0]", bad);
         for _ in 0..36 {
             assert!(crate::direct::from_slice::<Vec<f64>>(data.as_bytes()).is_err());
