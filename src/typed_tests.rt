@@ -405,12 +405,18 @@ fn direct_longer_scales_straddle_the_exact_integer_limit() {
 }
 
 #[test]
-fn direct_integer_groups_match_short_slice_for_every_byte() {
-    // Both groups can end on a point or a malformed continuation.
-    // With only the token available, the reader stays scalar.
-    for text in ["12345678901", "-12345678901", "1234567890123456789", "-1234567890123456789"] {
-        assert!(text.len() > 0);
-        let first = if text.as_bytes()[0] == b'-' { 4 } else { 3 };
+fn direct_number_continuations_match_short_slice_for_every_byte() {
+    // Compare against the short reader at the end of each unrolled
+    // integer, around the first fractional group and throughout both
+    // integer groups. Each '?' is replaced by every possible byte.
+    for (text, first) in [
+        ("1?", 1usize), ("-1?", 2), ("12?", 2), ("-12?", 3), ("123?", 3), ("-123?", 4),
+        ("12.1?", 4), ("-12.12?", 6), ("12.12345678?", 11), ("-12.123456789?", 13),
+        ("12.1234567890?", 13),
+        ("12345678901", 3), ("-12345678901", 4),
+        ("1234567890123456789", 3), ("-1234567890123456789", 4),
+    ] {
+        assert!(first < text.len());
         let padded = format!("{}                                ", text);
         for i in first..text.len() {
             let mut data = padded.as_bytes().to_vec();
