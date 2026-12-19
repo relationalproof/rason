@@ -159,11 +159,12 @@ def fraction_inputs(seed, *, tails=False):
 
 
 def precision_inputs(seed):
-    # At 19 places the coefficient fills the accumulator. At 29 places
-    # only the positive spelling has a delimiter inside the lookahead.
+    # An extra sign moves the delimiter across a SIMD boundary at 29
+    # and 61 places. Keep the first 30 digits of earlier fixtures.
     rng = random.Random(seed)
     digits = [f"{rng.randrange(10**30):030d}" for _ in range(16384)]
-    for width in (17, 18, 19, 20, 24, 28, 29, 30):
+    digits = [x + f"{rng.randrange(10**32):032d}" for x in digits]
+    for width in (17, 18, 19, 20, 24, 28, 29, 30, 60, 61, 62):
         values = ["0." + x[:width] for x in digits]
         yield f"positive-{width}", polygon_bytes(values)
         yield f"negative-{width}", polygon_bytes(["-" + x for x in values])

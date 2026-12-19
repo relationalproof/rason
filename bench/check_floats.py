@@ -39,13 +39,16 @@ def fixed_positions():
     # Move the point through all digit widths. Compute expected bits with
     # integer division on the exact rational, including ties to even.
     rng = random.Random(8259)
-    for places in range(32):
+    for places in range(63):
         den = 10 ** places
         cases = {0, 1, 10 ** 19 - 1, 10 ** 19, 10 ** 19 + 1}
         # Above 2**53 a preliminary cast can introduce a second rounding.
         cases.update(range((1 << 53) - 4, (1 << 53) + 5))
         for width in range(1, 22):
             cases.update(rng.randrange(10 ** (width - 1), 10 ** width) for _ in range(64))
+        # Long dense fractions exercise the second lookahead block.
+        if places >= 30:
+            cases.update(rng.randrange(10 ** places) for _ in range(512))
         for power in range(-60, 68):
             # Straddle a binade and the first two halfway points above it.
             for step in (0, 1, 3):

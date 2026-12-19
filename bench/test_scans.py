@@ -177,17 +177,17 @@ class ScansTest(unittest.TestCase):
 
     def test_precision_sweep_holds_digits_fixed_across_signs_and_widths(self):
         data = dict(fixtures(dict(only="scans", suite="precision", seed=42)))
-        self.assertEqual(len(data), 24)
+        self.assertEqual(len(data), 33)
 
         def spellings(sign, width):
             doc = json.loads(data[f"polygon/{sign}-{width}"], parse_float=str)
             rings = doc["features"][0]["geometry"]["coordinates"]
             return [x for ring in rings for point in ring for x in point]
 
-        full = spellings("positive", 30)
+        full = spellings("positive", 62)
         self.assertEqual(len(full), 16384)
-        self.assertTrue(all(s.startswith("0.") and len(s) == 32 for s in full))
-        for width in (17, 18, 19, 20, 24, 28, 29, 30):
+        self.assertTrue(all(s.startswith("0.") and len(s) == 64 for s in full))
+        for width in (17, 18, 19, 20, 24, 28, 29, 30, 60, 61, 62):
             positive = [x[:width + 2] for x in full]
             self.assertEqual(spellings("positive", width), positive)
             self.assertEqual(spellings("negative", width), ["-" + x for x in positive])
