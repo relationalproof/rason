@@ -30,6 +30,7 @@ pub fn from_slice<'a>(input: &'a [u8]) -> Result<Document<'a>, Error> {
         nodes: Vec::with_capacity((input.len() / 12).min(32768)),
         escaped: Vec::new(),
     };
+    p.space();
     p.index_value(&mut doc, MAX_DEPTH)?;
     p.space();
     if p.pos != input.len() { return Err(Error::Syntax(p.pos)); }
@@ -167,6 +168,7 @@ impl<'a> Sink<'a> for Discard {
 impl<'a> Parser<'a> {
     pub(super) fn discard(&mut self, depth: u8) -> Result<(), Error> {
         let mut sink = Discard;
+        self.space();
         self.index_value(&mut sink, depth)
     }
 
@@ -174,7 +176,6 @@ impl<'a> Parser<'a> {
     // directly in the loop that reads their parent.
     #[inline(always)]
     fn index_value<S: Sink<'a>>(&mut self, doc: &mut S, depth: u8) -> Result<(), Error> {
-        self.space();
         let node = match self.peek() {
             b'n' => { self.literal(b"null")?; Node::Null }
             b't' => { self.literal(b"true")?; Node::Bool(true) }
@@ -202,21 +203,26 @@ impl<'a> Parser<'a> {
         let close = if object { b'}' } else { b']' };
         let index = doc.push(Node::Null);
         self.space();
-        if !self.eat(close) {
-            loop {
-                if object {
-                    self.space();
-                    let key = doc.string(self).ok_or(Error::Syntax(self.pos))?;
-                    doc.push(key);
-                    self.space();
-                    if !self.eat(b':') { return Err(Error::Syntax(self.pos)); }
-                }
-                self.index_value(doc, depth - 1)?;
+        if self.eat(close) { return doc.close(index, object); }
+        loop {
+            if object {
+                let key = doc.string(self).ok_or(Error::Syntax(self.pos))?;
+                doc.push(key);
                 self.space();
-                if self.eat(close) { break; }
-                if !self.eat(b',') { return Err(Error::Syntax(self.pos)); }
+                if !self.eat(b':') { return Err(Error::Syntax(self.pos)); }
+                self.space();
             }
+            self.index_value(doc, depth - 1)?;
+            self.space();
+            if self.pos >= self.input.len() { return Err(Error::Syntax(self.pos)); }
+            let separator = self.input[self.pos];
+            if separator == close {
+                self.pos += 1;
+                return doc.close(index, object);
+            }
+            if separator != b',' { return Err(Error::Syntax(self.pos)); }
+            self.pos += 1;
+            self.space();
         }
-        doc.close(index, object)
     }
 }
