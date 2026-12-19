@@ -1,12 +1,33 @@
 // A recursive descent parser. The tree owns all its strings and containers.
+use crate::{Error, MAX_DEPTH};
 use std::collections::BTreeMap;
+
+/// A validated JSON number. Keep the spelling to avoid rounding IDs and decimals.
+#[derive(Drop)]
+pub struct Number(String);
+
+impl Number {
+    /// Accept exactly one number, without surrounding whitespace.
+    pub fn from_str(text: &str) -> Result<Number, Error> {
+        let mut p = Parser { input: text.as_bytes(), pos: 0 };
+        let number = p.number().ok_or(Error::Syntax(p.pos))?;
+        if p.pos != p.input.len() {
+            return Err(Error::Syntax(p.pos));
+        }
+        Ok(number)
+    }
+
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
 
 #[derive(Drop)]
 pub enum Value {
     Null,
     Bool(bool),
-    Number(f64),
-    Text(String),
+    Number(Number),
+    String(String),
     Array(Vec<Value>),
     Object(BTreeMap<String, Value>),
 }
@@ -17,15 +38,27 @@ struct Parser<'a> {
     pos: usize,
 }
 
-pub fn parse(input: &[u8]) -> Option<Value> {
+pub fn from_str(text: &str) -> Result<Value, Error> {
+    from_slice(text.as_bytes())
+}
+
+pub fn from_slice(input: &[u8]) -> Result<Value, Error> {
     let mut p = Parser { input, pos: 0 };
-    let value = p.value(127)?;
+    let value = p.value(MAX_DEPTH)?;
     p.space();
-    if p.pos == input.len() { Some(value) } else { None }
+    if p.pos == input.len() { Ok(value) } else { Err(Error::Syntax(p.pos)) }
+}
+
+#[inline(always)]
+#[total]
+fn whitespace(byte: u8) -> bool
+    ensures { result ≡ (eqb byte 32 || eqb byte 9 || eqb byte 10 || eqb byte 13) }
+{
+    byte == b' ' || byte == b'\t' || byte == b'\n' || byte == b'\r'
 }
 
 impl<'a> Parser<'a> {
-    // NUL cannot begin a token. Only parse() decides whether we reached EOF.
+    // NUL cannot begin a token. Only from_slice() decides whether we reached EOF.
     #[inline(always)]
     fn peek(&self) -> u8 {
         if self.pos < self.input.len() { self.input[self.pos] } else { 0 }
@@ -53,66 +86,72 @@ impl<'a> Parser<'a> {
     #[inline]
     fn space(&mut self) {
         while self.pos < self.input.len() {
-            match self.input[self.pos] {
-                b' ' | b'\t' | b'\n' | b'\r' => self.pos += 1,
-                _ => break,
-            }
+            if !whitespace(self.input[self.pos]) { break; }
+            self.pos += 1;
         }
     }
 
-    fn literal(&mut self, word: &[u8], value: Value) -> Option<Value> {
+    fn literal(&mut self, word: &[u8], value: Value) -> Result<Value, Error> {
         for &byte in word {
             if !self.eat(byte) {
-                return None;
+                return Err(Error::Syntax(self.pos));
             }
         }
-        Some(value)
+        Ok(value)
     }
 
-    fn value(&mut self, depth: u8) -> Option<Value> {
+    fn value(&mut self, depth: u8) -> Result<Value, Error> {
         self.space();
         match self.peek() {
             b'n' => self.literal(b"null", Value::Null),
             b't' => self.literal(b"true", Value::Bool(true)),
             b'f' => self.literal(b"false", Value::Bool(false)),
-            b'"' => Some(Value::Text(self.string()?)),
-            b'-' | b'0'..=b'9' => self.number(),
+            b'"' => Ok(Value::String(self.string().ok_or(Error::Syntax(self.pos))?)),
+            b'-' | b'0'..=b'9' => Ok(Value::Number(self.number().ok_or(Error::Syntax(self.pos))?)),
             b'[' => {
-                if depth == 0 { return None; }
-                self.next()?;
-                let mut items = Vec::new();
-                self.space();
-                if !self.eat(b']') {
-                    loop {
-                        items.push(self.value(depth - 1)?);
-                        self.space();
-                        if self.eat(b']') { break; }
-                        if !self.eat(b',') { return None; }
-                    }
-                }
-                Some(Value::Array(items))
+                if depth == 0 { return Err(Error::DepthLimit); }
+                self.eat(b'[');
+                self.array(depth - 1)
             }
             b'{' => {
-                if depth == 0 { return None; }
-                self.next()?;
-                let mut fields = BTreeMap::new();
-                self.space();
-                if !self.eat(b'}') {
-                    loop {
-                        self.space();
-                        let key = self.string()?;
-                        self.space();
-                        if !self.eat(b':') { return None; }
-                        fields.insert(key, self.value(depth - 1)?);
-                        self.space();
-                        if self.eat(b'}') { break; }
-                        if !self.eat(b',') { return None; }
-                    }
-                }
-                Some(Value::Object(fields))
+                if depth == 0 { return Err(Error::DepthLimit); }
+                self.eat(b'{');
+                self.object(depth - 1)
             }
-            _ => None,
+            _ => Err(Error::Syntax(self.pos)),
         }
+    }
+
+    fn array(&mut self, depth: u8) -> Result<Value, Error> {
+        let mut items = Vec::new();
+        self.space();
+        if !self.eat(b']') {
+            loop {
+                items.push(self.value(depth)?);
+                self.space();
+                if self.eat(b']') { break; }
+                if !self.eat(b',') { return Err(Error::Syntax(self.pos)); }
+            }
+        }
+        Ok(Value::Array(items))
+    }
+
+    fn object(&mut self, depth: u8) -> Result<Value, Error> {
+        let mut fields = BTreeMap::new();
+        self.space();
+        if !self.eat(b'}') {
+            loop {
+                self.space();
+                let key = self.string().ok_or(Error::Syntax(self.pos))?;
+                self.space();
+                if !self.eat(b':') { return Err(Error::Syntax(self.pos)); }
+                fields.insert(key, self.value(depth)?);
+                self.space();
+                if self.eat(b'}') { break; }
+                if !self.eat(b',') { return Err(Error::Syntax(self.pos)); }
+            }
+        }
+        Ok(Value::Object(fields))
     }
 
     fn digits(&mut self) -> Option<()> {
@@ -124,7 +163,7 @@ impl<'a> Parser<'a> {
         if self.pos == start { None } else { Some(()) }
     }
 
-    fn number(&mut self) -> Option<Value> {
+    fn number(&mut self) -> Option<Number> {
         let start = self.pos;
         self.eat(b'-');
         if !self.eat(b'0') { self.digits()?; }
@@ -134,8 +173,7 @@ impl<'a> Parser<'a> {
             self.digits()?;
         }
         let text = std::str::from_utf8(self.input.get(start..self.pos)?).ok()?;
-        let n = text.parse::<f64>().ok()?;
-        if n.is_finite() { Some(Value::Number(n)) } else { None }
+        Some(Number(text.to_string()))
     }
 
     fn hex4(&mut self) -> Option<u32> {

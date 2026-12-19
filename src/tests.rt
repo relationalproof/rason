@@ -1,22 +1,41 @@
-use crate::{Value, parse};
+use crate::{Error, Number, Value, from_slice, from_str, from_reader};
 
 #[test]
 fn one_document() {
-    assert!(matches!(parse(b" \r\n true\t"), Some(Value::Bool(true))));
-    assert!(matches!(parse(b"null"), Some(Value::Null)));
-    assert!(parse(b"null false").is_none());
-    assert!(parse(b"").is_none());
-    assert!(parse(b"[1,]").is_none());
-    assert!(parse(b"{\"a\":}").is_none());
+    assert!(matches!(from_slice(b" \r\n true\t"), Ok(Value::Bool(true))));
+    assert!(matches!(from_slice(b"null"), Ok(Value::Null)));
+    assert!(from_slice(b"null false").is_err());
+    assert!(from_slice(b"").is_err());
+    assert!(from_slice(b"[1,]").is_err());
+    assert!(from_slice(b"{\"a\":}").is_err());
 }
 
 #[test]
 fn unicode() {
-    match parse(b"\"\\uD83D\\uDE80\"") {
-        Some(Value::Text(s)) => assert!(s.as_str() == "🚀"),
+    match from_slice(b"\"\\uD83D\\uDE80\"") {
+        Ok(Value::String(s)) => assert!(s.as_str() == "🚀"),
         _ => panic!(),
     }
-    assert!(parse(b"\"\\uD800\"").is_none());
-    assert!(parse(b"\"\\uDFFF\"").is_none());
-    assert!(parse(b"\"\xff\"").is_none());
+    assert!(from_slice(b"\"\\uD800\"").is_err());
+    assert!(from_slice(b"\"\\uDFFF\"").is_err());
+    assert!(from_slice(b"\"\xff\"").is_err());
+}
+
+#[test]
+fn number_tokens() {
+    for text in ["-0", "9007199254740993", "1E+400", "0.00000000000000000001230"] {
+        let number = Number::from_str(text).unwrap();
+        assert!(number.as_str() == text);
+    }
+    for text in ["", "01", "-", "1.", ".1", "1e", "1e+", "NaN", "Infinity", " 1", "1 ", "0,true"] {
+        assert!(Number::from_str(text).is_err());
+    }
+}
+
+#[test]
+fn read_and_report_offsets() {
+    let mut input: &[u8] = b"[true]";
+    assert!(matches!(from_reader(&mut input), Ok(Value::Array(_))));
+    assert!(matches!(from_str("[1,]"), Err(Error::Syntax(3))));
+    assert!(matches!(from_str("null x"), Err(Error::Syntax(5))));
 }

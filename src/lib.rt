@@ -1,7 +1,28 @@
+//! Read one UTF-8 JSON document.
 #![targets("x86_64-linux")]
 
 mod parser;
-pub use parser::{Value, parse};
+
+pub use parser::{Number, Value, from_slice, from_str};
+use std::io::{self, Read};
+
+/// Maximum number of simultaneously open arrays and objects.
+pub const MAX_DEPTH: u8 = 127;
+
+#[derive(Drop, Debug)]
+pub enum Error {
+    /// Byte cursor at which parsing stopped, starting at zero.
+    Syntax(usize),
+    DepthLimit,
+    Io(io::Error),
+}
+
+/// Buffer the reader through EOF before decoding a single document.
+pub fn from_reader<R: Read>(reader: &mut R) -> Result<Value, Error> {
+    let mut input = Vec::new();
+    reader.read_to_end(&mut input).map_err(Error::Io)?;
+    from_slice(&input)
+}
 
 #[cfg(test)]
 mod tests;
