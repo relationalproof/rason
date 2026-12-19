@@ -1,5 +1,11 @@
 # Rason benchmarks
 
+The [coordinate benchmark](COORDINATES.md) compares six libraries on
+two Canada files. It includes building a DOM, converting every coordinate
+to binary64 and collecting the results in a contiguous vector. The
+[bitwise checks](COORDINATES.md#bitwise-checks) verify both outputs and
+cover rounding boundaries separately.
+
 The [numeric array benchmark](ARRAYS.md) groups the same sequence of numbers
 into rows of different widths and measures the effect of whitespace and
 mixed element types. It includes [hardware counters](ARRAYS.md#instructions-and-branches)

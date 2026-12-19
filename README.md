@@ -38,6 +38,7 @@ uses the same two derives for a nested API response.
 |---|---|---|
 | Check one UTF-8 document | [`validate`](API.md#customize-field-handling) | No retained tree |
 | Inspect a response | [`document::from_slice`](API.md#read-only-documents) | Indexed document in source order |
+| Read a finite double | [`Number::as_f64` or `Document::as_f64`](API.md#finite-binary64-values) | `Option<f64>` |
 | Modify arbitrary JSON | [`from_slice`](API.md#dynamic-values) | Owned `Value` with sorted object keys |
 | Decode a known schema | [`direct::from_slice`](API.md#direct-typed-decoding) | Application types with owned or borrowed strings |
 | Write JSON | [`to_writer`](API.md#functions) or [`typed::to_vec`](API.md#application-types) | UTF-8 output |
@@ -103,12 +104,30 @@ Rason accepts all 95 required positives and rejects all 188 negatives.
 Of the 35 implementation-defined cases, it accepts 10 and rejects 25.
 
 The build checks [AnTT proofs](CONFORMANCE.md#proof-boundary) for selected
-operations including number recognition, unsigned integer values and SIMD
-string scanning and UTF-8 validation. A separate structural model proves a
+operations including number recognition, unsigned integer values, finite
+binary64 conversion, SIMD string scanning and UTF-8 validation. A separate structural model proves a
 token-level round trip.
 End-to-end parsing and writing are covered by tests.
 
 ## Benchmarks
+
+### Collecting floating-point coordinates
+
+The [Canada coordinate benchmark](bench/COORDINATES.md) builds a full DOM
+and collects all 111,126 components into a vector of doubles. Rason ranked
+third behind simdjson and sonic-rs in both runs on both files. All six
+drivers matched the reference bit for bit. The table shows the range of
+two run medians in input MB/s on a Ryzen AI MAX+ 395.
+
+| Canada file | Rason Document + doubles | serde_json | simdjson | sonic-rs | simd-json | Go |
+|---|---:|---:|---:|---:|---:|---:|
+| Serde | 954.7–967.9 | 286.0–292.8 | 1,483.9–1,533.8 | 1,226.3–1,247.2 | 525.1–531.4 | 79.2–80.5 |
+| sonic-rs | 959.2–968.9 | 363.1–378.3 | 1,548.9–1,583.6 | 1,228.8–1,254.7 | 519.4–524.9 | 78.4–79.2 |
+
+With conversion included, Rason reached **3.31–3.34×** the throughput of
+serde_json on Serde Canada and **2.54–2.67×** on sonic-rs Canada.
+
+### Building a document or decoding a Git Tree
 
 The [numeric array benchmark](bench/ARRAYS.md) compares `bbd31e7` with
 `0ba3788` on 35 inputs. Indexed parsing gained 11% on flat decimals
