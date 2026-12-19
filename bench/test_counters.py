@@ -5,7 +5,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 import polygon
-from counters import COLUMNS, PAIRED, PAIRED_COLUMNS, WITH_MISSES, audit, collect, counters, workloads
+from counters import (COLUMNS, PAIRED, PAIRED_COLUMNS, ROTATED_COLUMNS, WITH_MISSES,
+                      audit, collect, counters, order, workloads)
 
 
 class CounterTest(unittest.TestCase):
@@ -74,6 +75,29 @@ class CounterTest(unittest.TestCase):
                          a + b + c + d.replace("a" * 64, "f" * 64)]:
                 with self.assertRaises(ValueError):
                     audit(io.StringIO(header + rows), 42, pairs=2)
+
+    def test_peer_rotation_checks_positions_and_medians(self):
+        drivers = {"rason": ("exe", "a"), "indexed": ("exe", "b"), "serde": ("peer", "c")}
+        schedule = list(order(drivers, 0, rotate=True))
+        self.assertEqual(schedule, [(1, "rason"), (1, "indexed"), (1, "serde"),
+                                    (2, "indexed"), (2, "serde"), (2, "rason"),
+                                    (3, "serde"), (3, "rason"), (3, "indexed")])
+        hashes = [hashlib.sha256(x).hexdigest() for x in (polygon.PROBE, polygon.reference(polygon.PROBE))]
+        header = ",".join(ROTATED_COLUMNS) + "\n"
+        rows = [",".join(["sample", name, "2", "60", "a" * 64, *hashes, "101", "46",
+                          "1", str(100 // n), str(n)]) + "\n" for n, name in schedule]
+        cases = [("sample", polygon.PROBE, drivers)]
+        with patch("counters.workloads", return_value=cases):
+            source = header + "".join(rows)
+            result = audit(io.StringIO(source), 42, rotate=True)
+            self.assertEqual(result["sample"], dict.fromkeys(drivers, (101, 46, 1, 50)))
+            for bad in [rows[:-1], rows[1:] + rows[:1], rows + [rows[0]],
+                        [rows[0].replace(",100,", ",0,")] + rows[1:]]:
+                with self.assertRaises(ValueError):
+                    audit(io.StringIO(header + "".join(bad)), 42, rotate=True)
+            for options in [{}, {"pairs": 2}, {"tails": True}]:
+                with self.assertRaises(ValueError):
+                    audit(io.StringIO(source), 42, rotate=bool(options), **options)
 
     def test_archive_integrity(self):
         data = polygon.PROBE

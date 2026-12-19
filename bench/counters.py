@@ -1,4 +1,4 @@
-"""Collect Linux user-space instruction and branch counts for bit-checked polygons."""
+"""Collect Linux user-space hardware counters for bit-checked polygons."""
 
 import argparse
 import csv
@@ -56,36 +56,46 @@ def workloads(before, seed, *, tails=False):
             yield "polygon/" + name, data, drivers
 
 
-COLUMNS = ("fixture", "driver", "cpu", "iterations", "binary_sha256", "input_sha256",
-           "output_sha256", "instructions_u", "branches_u")
+METADATA = ("fixture", "driver", "cpu", "iterations", "binary_sha256", "input_sha256", "output_sha256")
+COUNT_KEYS = ("instructions_u", "branches_u", "branch_misses_u", "cycles_u")
+COLUMNS = METADATA + COUNT_KEYS[:2]
+PAIRED_COLUMNS = METADATA + COUNT_KEYS + ("pair",)
+ROTATED_COLUMNS = METADATA + COUNT_KEYS + ("round",)
 
 
-PAIRED_COLUMNS = COLUMNS + ("branch_misses_u", "cycles_u", "pair")
-
-
-def order(drivers, pairs):
+def order(drivers, pairs, *, rotate=False):
+    if rotate:
+        names = list(drivers)
+        for i in range(len(names)):
+            for name in names[i:] + names[:i]:
+                yield i + 1, name
+        return
     for i in range(pairs or 1):
         for name in (reversed(drivers) if i % 2 else drivers):
             yield i + 1, name
 
 
-def audit(source, seed, *, tails=False, pairs=0):
+def audit(source, seed, *, tails=False, pairs=0, rotate=False):
     """Rebuild the fixtures and check that each comparison uses consistent binaries."""
     reader = csv.DictReader(source)
     headers = (PAIRED_COLUMNS,) if pairs else (COLUMNS, COLUMNS + ("branch_misses_u",))
+    if rotate:
+        if pairs or tails:
+            raise ValueError("peer rotation cannot compare revisions")
+        headers = (ROTATED_COLUMNS,)
     if tuple(reader.fieldnames or ()) not in headers:
         raise ValueError("unexpected counter columns")
     rows = {}
     settings = set()
     for row in reader:
-        key = row["fixture"], row["driver"], row.get("pair", "1")
+        key = row["fixture"], row["driver"], row.get("round" if rotate else "pair", "1")
         if key in rows or None in row or None in row.values():
             raise ValueError(f"duplicate or malformed row for {key}")
         if int(row["cpu"]) < 0 or min(int(row[k]) for k in ("iterations", "instructions_u", "branches_u")) < 1:
             raise ValueError(f"invalid counts for {key}")
         if not 0 <= int(row.get("branch_misses_u", 0)) <= int(row["branches_u"]):
             raise ValueError(f"invalid branch miss count for {key}")
-        if pairs and int(row["cycles_u"]) < 1:
+        if (pairs or rotate) and int(row["cycles_u"]) < 1:
             raise ValueError(f"invalid cycle count for {key}")
         settings.add((row["cpu"], row["iterations"]))
         rows[key] = row
@@ -94,6 +104,8 @@ def audit(source, seed, *, tails=False, pairs=0):
     before = Path("before") if any(driver == "before" for _, driver, _ in rows) else None
     if pairs and (not before or pairs < 2 or pairs % 2):
         raise ValueError("paired counters need two revisions and an even number of pairs")
+    if rotate and before:
+        raise ValueError("peer rotation cannot compare revisions")
     binaries = {}
     sequence = []
     summaries = {}
@@ -101,7 +113,7 @@ def audit(source, seed, *, tails=False, pairs=0):
         inputs = hashlib.sha256(data).hexdigest()
         output = hashlib.sha256(polygon.reference(data)).hexdigest()
         samples = {driver: [] for driver in drivers}
-        for pair, driver in order(drivers, pairs):
+        for pair, driver in order(drivers, pairs, rotate=rotate):
             exe = drivers[driver][0]
             key = name, driver, str(pair)
             sequence.append(key)
@@ -114,7 +126,13 @@ def audit(source, seed, *, tails=False, pairs=0):
             samples[driver].append(row)
         if pairs:
             summaries[name] = summarize(samples)
-    if len(rows) != len(sequence) or (pairs and list(rows) != sequence):
+        elif rotate:
+            summaries[name] = {
+                driver: tuple(median(int(row[key]) for row in observations)
+                              for key in COUNT_KEYS)
+                for driver, observations in samples.items()
+            }
+    if len(rows) != len(sequence) or ((pairs or rotate) and list(rows) != sequence):
         raise ValueError("extra or misordered counter rows")
     return summaries
 
@@ -127,10 +145,9 @@ def summarize(samples):
         base = median(counts("before", key))
         return median(counts("rason", key)) / base - 1 if base else None
 
-    keys = ("instructions_u", "branches_u", "branch_misses_u", "cycles_u")
     old = counts("before", "cycles_u")
     new = counts("rason", "cycles_u")
-    return [change(key) for key in keys], sum(n < o for n, o in zip(new, old, strict=True))
+    return [change(key) for key in COUNT_KEYS], sum(n < o for n, o in zip(new, old, strict=True))
 
 
 def main():
@@ -143,15 +160,23 @@ def main():
     parser.add_argument("--tails", action="store_true", help="use the expanded width sweep with --before or --audit")
     parser.add_argument("--misses", action="store_true", help="also collect user-space branch mispredictions")
     parser.add_argument("--pairs", type=int, default=0, help="even number of alternating revision pairs with cycles")
+    parser.add_argument("--rotate", action="store_true", help="run peers once in each order position with cycles")
     args = parser.parse_args()
+    if args.rotate and (args.pairs or args.tails or args.before):
+        parser.error("--rotate is for peer measurements only")
     if args.pairs and (args.pairs < 2 or args.pairs % 2 or not (args.before or args.audit)):
         parser.error("--pairs needs an even count of at least two and --before or --audit")
     if args.tails and not (args.before or args.audit):
         parser.error("--tails needs --before or --audit")
     if args.audit:
         with args.audit.open(newline="") as source:
-            summaries = audit(source, args.seed, tails=args.tails, pairs=args.pairs)
-        if summaries:
+            summaries = audit(source, args.seed, tails=args.tails, pairs=args.pairs, rotate=args.rotate)
+        if args.rotate:
+            print("Medians".ljust(37), "instructions     branches       misses       cycles")
+            for name, drivers in summaries.items():
+                for engine, counts in drivers.items():
+                    print(f"{name}/{engine}".ljust(37), *(f"{n:12,d}" for n in counts))
+        elif summaries:
             print("Median change".ljust(26), "instructions branches   misses   cycles  fewer cycles")
             for name, (changes, wins) in summaries.items():
                 fields = ["     n/a" if x is None else f"{x:+8.1%}" for x in changes]
@@ -165,15 +190,17 @@ def main():
     columns = COLUMNS + ("branch_misses_u",) if args.misses else COLUMNS
     if args.pairs:
         events, columns = PAIRED, PAIRED_COLUMNS
+    if args.rotate:
+        events, columns = PAIRED, ROTATED_COLUMNS
     out.writerow(columns)
     for name, data, drivers in workloads(args.before, args.seed, tails=args.tails):
         expected = polygon.reference(data)
-        for pair, engine in order(drivers, args.pairs):
+        for pair, engine in order(drivers, args.pairs, rotate=args.rotate):
             driver = drivers[engine]
             counts = collect(driver, data, expected, args.cpu, args.iterations, events)
             hashes = [hashlib.sha256(x).hexdigest() for x in (driver[0].read_bytes(), data, expected)]
             row = (name, engine, args.cpu, args.iterations, *hashes, *counts)
-            out.writerow((*row, pair) if args.pairs else row)
+            out.writerow((*row, pair) if args.pairs or args.rotate else row)
             sys.stdout.flush()
 
 
