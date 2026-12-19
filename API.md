@@ -92,6 +92,12 @@ fn main() {
 }
 ```
 
+The direct reader accumulates digits while checking the syntax of short
+fixed-point numbers. Exponents, large coefficients, long fractions and
+ambiguous rounding cases can use the general converter. The indexed and
+owned readers always convert a preserved token. See the
+[proof boundary](CONFORMANCE.md#proof-boundary) for what each path proves.
+
 Both typed readers report overflow as `Error::Type("f64")`. The typed
 writer rejects NaN and infinities with the same error. It formats finite
 values for a binary64 round trip. Writing a converted value can change

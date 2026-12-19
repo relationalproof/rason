@@ -62,6 +62,21 @@ functional contracts go further.
   fails the `number-finite-returns` obligation. The [typed tests](src/typed_tests.rt)
   check formatting and both readers with one bit pattern per finite exponent.
   These tests also cover overflow, negative zero and non-finite writes.
+- The direct [fixed-point reader](src/number/fixed.rt) has a separate
+  proof boundary. A successful prefix is nonempty, in bounds and accepted
+  by the number automaton. Its [loop invariants](proofs/Invariants.antt)
+  establish the exact unsigned coefficient and fractional digit count.
+  The [arithmetic proofs](proofs/Fixed.antt) check all 20 reciprocal rows
+  and the normalization shift. For a nonzero fractional scale, the exact
+  scaled magnitude lies strictly between the high product word `h` and
+  `h + 2`. The rounding helper only returns a significand when that open
+  interval fits between consecutive midpoints. Otherwise the decoder
+  restarts at the original cursor with `number_at` and `finite`.
+  The final bit assembly, sign application, path selection and cursor
+  update are tested. The optimized reader has no end-to-end equivalence
+  proof against `float_of`. [Bitwise checks](bench/check_floats.py)
+  cover 90,206 signed fixed-point inputs and 24,564 signed values at
+  and around binary64 ties, with expected bits computed using integers.
 - The [indexed](src/parser/document.rt) and [direct](src/parser/direct.rt)
   readers share the total `number_at` helper in [number.rt](src/number.rt).
   On success, the returned cursor is strictly greater than the
