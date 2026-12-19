@@ -71,6 +71,13 @@ functional contracts go further.
   eight decimal digits. For any initial coefficient `v`, the scalar fold
   produces `v * 100000000 + result`. The caller checks the input bound
   and limits `v` to eleven digits before updating the accumulator.
+  The [four-digit proofs](proofs/Four.antt) allow the next group to start
+  just after the point or after eight digits. All four leading digits
+  must be valid. The remaining four bytes in the load cannot affect
+  acceptance or the weighted sum. A successful append advances by
+  four and gives the same coefficient and scale as four scalar steps.
+  The reader bounds the full eight-byte load and checks that the
+  coefficient is below `10^15` before appending four digits.
   The [arithmetic proofs](proofs/Fixed.antt) check all 20 reciprocal rows
   and the normalization shift. For a nonzero fractional scale, the exact
   scaled magnitude lies strictly between the high product word `h` and
