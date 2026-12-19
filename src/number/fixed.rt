@@ -122,11 +122,11 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                     }
                 } else if width == 1 {
                     last_digit(bytes, start, value, 0)?
-                } else if width == 9 {
-                    let prefix = short(bytes, start, value, 8)?;
-                    last_digit(bytes, start + 8, prefix, 8)?
                 } else {
-                    short(bytes, start, value, width)?
+                    // Leave the final digit for the scalar step. All
+                    // two- through nine-place prefixes fit one group.
+                    let prefix = short(bytes, start, value, width - 1)?;
+                    last_digit(bytes, hint - 1, prefix, width - 1)?
                 };
                 return Some((digits, width, hint));
             }
