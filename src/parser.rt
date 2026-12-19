@@ -258,9 +258,15 @@ impl<'a> Parser<'a> {
     fn string_run(&mut self) -> Option<&'a str> {
         let start = self.pos;
         if start < self.input.len() && self.input[start] < 128 && self.input.len() - start >= 32 {
-            let prefix = ascii_prefix(&self.input[start..]);
+            let bytes = &self.input[start..];
+            let prefix = ascii_prefix(bytes);
             self.pos += prefix.len();
             if crate::strings::must_escape(self.peek()) { return Some(prefix); }
+            if prefix.len() >= 32 {
+                let (n, text) = crate::utf8::run(bytes, prefix.len());
+                self.pos = start + n;
+                return text;
+            }
         }
         self.string_tail(start)
     }
@@ -274,7 +280,7 @@ impl<'a> Parser<'a> {
                 self.pos += i;
                 return std::str::from_utf8(self.input.get(start..self.pos)?).ok();
             }
-            let (n, text) = crate::utf8::run(self.input.get(start..)?);
+            let (n, text) = crate::utf8::run(self.input.get(start..)?, 0);
             self.pos = start + n;
             return text;
         }

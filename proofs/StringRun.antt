@@ -42,6 +42,6 @@ utf8-find_end-loop-i-preserved known =
 pub utf8-run-returns-clause-first {𝓁} : utf8-run-returns-clause-first-goal {𝓁}
 utf8-run-returns-clause-first known =
     let xs = known.args.bytes.now in
-    let i = known.bulk-used.result in
-    grind_qf only (split i xs known.bulk-used.ensures.fits, known.bulk-used.ensures.clean,
+    let i = known.validated-used.result in
+    grind_qf only (split i xs known.validated-used.ensures.fits, known.validated-used.ensures.clean,
         known.index.ensures.value, known.find_end.ensures.first, known.end.is)

@@ -4,7 +4,7 @@ ghost { from Rattle.rason.specs.Utf8 use actual, expected, bad };
 ghost { from Rattle.core.specs.Numbers.Simd use any };
 ghost { from std.List use map, zip_with };
 ghost { from Rattle.core.specs.Text.Utf8 use IsUtf8 };
-ghost { from Rattle.rason.specs.Strings use needs_escape, run_length };
+ghost { from Rattle.rason.specs.Strings use needs_escape, run_length, plain };
 
 const RADIX: u64 = 1u64 << 32;
 
@@ -110,9 +110,25 @@ fn find_end(bytes: &[u8]) -> usize
     i
 }
 
+// The parser may already have a verified ASCII prefix. Only scan the
+// remaining bytes, keeping the returned slice relative to the original run.
+#[inline(always)]
+#[total]
+fn validated(bytes: &[u8], start: usize) -> usize
+    requires fits { start ≤ length bytes.now }
+    requires ascii { plain (take start bytes.now) ≡ true }
+    ensures fits { result ≤ length bytes.now }
+    ensures sound { IsUtf8 (take result bytes.now) }
+    ensures clean { any (map needs_escape (take result bytes.now)) ≡ false }
+{
+    start + bulk(&bytes[start..])
+}
+
 #[total]
 #[inline(never)]
-pub(crate) fn run(bytes: &[u8]) -> (usize, Option<&str>)
+pub(crate) fn run(bytes: &[u8], start: usize) -> (usize, Option<&str>)
+    requires fits { start ≤ length bytes.now }
+    requires ascii { plain (take start bytes.now) ≡ true }
     ensures fits { result.0 ≤ length bytes.now }
     ensures first { result.0 ≡ run_length bytes.now }
     ensures exact {
@@ -123,7 +139,7 @@ pub(crate) fn run(bytes: &[u8]) -> (usize, Option<&str>)
         ]
     }
 {
-    let used = bulk(bytes);
+    let used = validated(bytes, start);
     let end = used + find_end(&bytes[used..]);
     (end, read(&bytes[..end], used))
 }

@@ -5,7 +5,7 @@ from Rattle.rason.crate.needs use
 from Rattle.rason.crate.proofs.Utf8Steps use advance, scaled, finish
 from Rattle.rason.specs.Utf8 use actual, expected, Tail
 from Rattle.core.specs.Numbers.Simd use any
-from Rattle.core.specs.Lemmas.Text.Str use test_in, test_out
+from Rattle.core.specs.Lemmas.Text.Str use test_out
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
 from native.List use drop-take, drop-drop, drop, length-drop, take
 from std.Path use subst, sym
@@ -23,13 +23,15 @@ from native.Bool use eqb, leb, ltb
 from std.List use map, zip_with
 from RattleGenerated.Prelude use Bool, List, [], refl, ℕ, ◌∷◌, ◌≡◌
 
+from Rattle.rason.crate.proofs.StringScan use plain_utf8
+from Rattle.rason.crate.needs use utf8-validated-returns-clause-sound-goal, utf8-validated-returns-clause-clean-goal
 from Rattle.core.specs.Text.Utf8 use IsUtf8
 from Rattle.core.specs.Lemmas.Text.Utf8 use utf8_append
 from native.List use take-take
 from native.Nat use min-eq_left
 from Rattle.rason.crate.needs use utf8-run-read-requires-clause-valid-goal
 from native.List use take-add, take-append-drop
-from Rattle.rason.specs.Strings use needs_escape
+from Rattle.rason.specs.Strings use needs_escape, plain
 from RattleGenerated.Prelude use ◌++◌
 from Rattle.rason.crate.needs use utf8-read-from_utf8_unchecked-requires-goal, utf8-read-returns-then-is_ok-goal
 
@@ -177,8 +179,28 @@ utf8-read-returns-then-is_ok known =
 
 pub utf8-run-read-requires-clause-valid {𝓁} : utf8-run-read-requires-clause-valid-goal {𝓁}
 utf8-run-read-requires-clause-valid known =
-    let i = known.bulk-used.result in
+    let i = known.validated-used.result in
     let end = known.end.result in
     let fits : i ≤ end = omega only known.end.is in
     grind_qf only (known.index-2.ensures.value, take-take i end known.args.bytes.now, min-eq_left fits,
-        known.bulk-used.ensures.sound)
+        known.validated-used.ensures.sound)
+
+ascii_clear : (xs : List ℕ) → plain xs ≡ true → clear xs ≡ false
+unfolding map
+ascii_clear [] _ = refl
+ascii_clear (x ∷ xs) h = grind_qf only (h, ascii_clear xs (grind_qf only h))
+
+pub utf8-validated-returns-clause-sound {𝓁} : utf8-validated-returns-clause-sound-goal {𝓁}
+utf8-validated-returns-clause-sound known =
+    let xs = known.args.bytes.now in
+    let i = known.args.start in
+    let front = test_out (take i xs) (plain_utf8 (take i xs) known.requires.ascii) in
+    grind_qf only (take-add i known.bulk.result xs, known.index.ensures.value, utf8_append front known.bulk.ensures.sound)
+
+pub utf8-validated-returns-clause-clean {𝓁} : utf8-validated-returns-clause-clean-goal {𝓁}
+utf8-validated-returns-clause-clean known =
+    let xs = known.args.bytes.now in
+    let i = known.args.start in
+    let front = ascii_clear (take i xs) known.requires.ascii in
+    grind_qf only (take-add i known.bulk.result xs, known.index.ensures.value,
+        extend (take i xs) (take known.bulk.result known.index.result.now) front known.bulk.ensures.clean)

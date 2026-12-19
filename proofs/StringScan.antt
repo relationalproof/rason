@@ -116,7 +116,7 @@ parser-ascii_prefix-loop-full-preserved known =
     grind_qf only (join (take i xs) (take n tail) known.loop-full.invariant.1 safe, take-add i n xs,
         known.if-n-eq32.branch, known.if-len-ge32.is, known.len.ensures.value, known.ascii_count-n.ensures.fits)
 
-plain_utf8 : (xs : List ℕ) → plain xs ≡ true → is_utf8 xs ≡ true
+pub plain_utf8 : (xs : List ℕ) → plain xs ≡ true → is_utf8 xs ≡ true
 plain_utf8 [] _ = refl
 plain_utf8 (x ∷ xs) h =
     let small : x < 128 = grind_qf only h in
