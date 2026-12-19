@@ -145,3 +145,25 @@ number-fixed-append_tail-returns-clause-prefix it n found =
         take-add i w xs, take-take w 8 (drop i xs), min-eq_left fit,
         run_append Start before block, point_append 0 before block, coefficient_append 0 before block,
         got.3 it.args.places, got.4 it.args.places, got.5 it.args.value)
+
+pub number-fixed-paired-returns-clause-prefix : needs.number-fixed-paired-returns-clause-prefix-goal
+number-fixed-paired-returns-clause-prefix it n found =
+    let xs = it.args.bytes.now in
+    let i = it.args.start in
+    let w = it.args.width - 8 in
+    let before = take i xs in
+    let first = take 8 (drop i xs) in
+    let mid = take (i + 8) xs in
+    let last = take w (drop (i + 8) xs) in
+    let upper = it.eight-upper.ensures.sound _ it.in_ok-upper.is in
+    let lower = it.tail-lower.ensures.sound _ it.in_ok-lower.is in
+    let fit : w ≤ 8 = omega only it.requires.bound in
+    let end : i + it.args.width ≡ i + 8 + w = omega only it.requires.bound in
+    let places : it.args.width + 1 ≡ 8 + w + 1 = omega only it.requires.bound in
+    grind_qf only (found, it.requires.prefix, it.from_slice.ensures.value, it.index.ensures.value,
+        take-add i 8 xs, run_append Start before first, point_append 0 before first,
+        coefficient_append 0 before first, upper.1, upper.2, upper.3 it.args.value,
+        end, places, it.from_slice-2.ensures.value, it.index-2.ensures.value,
+        take-add (i + 8) w xs, take-take w 8 (drop (i + 8) xs), min-eq_left fit,
+        run_append Start mid last, point_append 0 mid last, coefficient_append 0 mid last,
+        lower.3 8, lower.4 8, lower.5 (coefficient 0 mid))

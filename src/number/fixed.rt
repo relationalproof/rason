@@ -92,6 +92,11 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
     let mut places = 0usize;
     if i < bytes.len() && bytes[i] == b'.' {
         i += 1;
+        if !extended && i + 9 <= hint && hint <= i + 16 && value < 1000 && i + 16 <= bytes.len() {
+            if let Some(digits) = paired(bytes, i, value, hint - i) {
+                return Some((digits, hint - i, hint));
+            }
+        }
         if let Some(next) = append_eight(bytes, i, value, hint) {
             value = next;
             i += 8;
@@ -539,6 +544,29 @@ fn append_eight(bytes: &[u8], start: usize, value: u64, hint: usize) -> Option<u
     if start + 8 >= hint || value >= 100_000_000_000 { return None; }
     let digits = eight(u8x8::from_slice(&bytes[start..]))?;
     Some(value * 100_000_000 + digits)
+}
+
+// For short whole parts the entire pair fits in nineteen digits.
+// Validate both halves before advancing the caller's cursor.
+#[inline(always)]
+#[total]
+fn paired(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
+    requires bound { (start + 16 ≤ length bytes.now) × (value < 1000) × (8 < width) × (width ≤ 16) }
+    requires prefix {
+        let xs = take start bytes.now in
+        (specs.run Start xs ≡ Dot) × (specs.after_point 0 xs ≡ 1)
+        × (specs.coefficient 0 xs ≡ value)
+    }
+    ensures prefix {
+        (n : ℕ) → result ≡ Some n →
+        let xs = take (start + width) bytes.now in
+        (specs.run Start xs ≡ Fraction) × (specs.after_point 0 xs ≡ width + 1)
+        × (specs.coefficient 0 xs ≡ n)
+    }
+{
+    let upper = eight(u8x8::from_slice(&bytes[start..]))?;
+    let lower = tail(u8x8::from_slice(&bytes[start + 8..]), width - 8)?;
+    Some((value * 100_000_000 + upper) * lower.1 + lower.0)
 }
 
 // Specialize the same reduction for a known full block.
