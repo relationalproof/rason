@@ -45,7 +45,14 @@ pub number-fixed-rounded-returns-clause-interval : needs.number-fixed-rounded-re
 number-fixed-rounded-returns-clause-interval it m ok =
     let h = it.args.high in
     let cases : (it.args.top ≡ 0) ⊎ (it.args.top ≡ 1) = omega only it.requires in
-    grind_qf only (cases, ok, it.half.is, it.if-high-half.is,
+    grind_qf only (cases, ok, it.half.is, it.gap.is, it.low.is, it.if-low-low.is,
+        bit_and-two-pow-sub-one 10 h, bit_and-two-pow-sub-one 11 h)
+
+pub number-fixed-rounded-returns-clause-span : needs.number-fixed-rounded-returns-clause-span-goal
+number-fixed-rounded-returns-clause-span it m ok wide =
+    let h = it.args.high in
+    let cases : (it.args.top ≡ 0) ⊎ (it.args.top ≡ 1) = omega only it.requires in
+    grind_qf only (cases, ok, wide, it.half.is, it.gap.is, it.low.is, it.if-low-low.is,
         bit_and-two-pow-sub-one 10 h, bit_and-two-pow-sub-one 11 h)
 
 -- Normalizing the coefficient brings its highest bit to bit 63 without
@@ -60,13 +67,12 @@ normalized_top n z positive size =
     omega only (a, b, mul-le-mul_right (2 ^ z) (log2_self-le n positive),
         mul-lt-mul_of_pos_right (lt-log2_self n) (two-pow-pos z))
 
-pub number-fixed-magnitude-product-high-requires-clause-full :
-    needs.number-fixed-magnitude-product-high-requires-clause-full-goal
-number-fixed-magnitude-product-high-requires-clause-full it =
-    let positive : 0 < it.args.value = omega only it.if-value-eq0.is in
+pub number-fixed-scaled-product-high-requires-clause-full :
+    needs.number-fixed-scaled-product-high-requires-clause-full-goal
+number-fixed-scaled-product-high-requires-clause-full it =
     let zeros = it.leading_zeros-zeros in
-    grind_qf only (it.normalized.is, normalized_top it.args.value zeros.result positive
-        (zeros.ensures.value.above_one positive))
+    grind_qf only (it.normalized.is, normalized_top it.args.value zeros.result it.requires.0
+        (zeros.ensures.value.above_one it.requires.0))
 
 pub number-fixed-large_integer-rounded_integer-significand-requires-clause-full :
     needs.number-fixed-large_integer-rounded_integer-significand-requires-clause-full-goal
@@ -90,6 +96,20 @@ number-fixed-product-returns-clause-interval it =
     let hi : n * (f + 1) ≤ (h + 2) * 2 ^ 64 = omega only (it.high.is, it.ranges.normalized) in
     (omega only (mul-le-mul_right d lo, mul-lt-mul_of_pos_left (row.4 it.requires.scale.0) positive),
      omega only (mul-le-mul_right d hi, mul-lt-mul_of_pos_left row.5 positive))
+
+-- Bound the upper endpoint in ℕ so that the extra 16 units may
+-- cross a normalization boundary without wrapping the coefficient.
+pub number-fixed-product-returns-clause-span : needs.number-fixed-product-returns-clause-span-goal
+number-fixed-product-returns-clause-span it =
+    let n = it.args.normalized in
+    let f = it.reciprocal-factor.result.0 in
+    let row = it.reciprocal-factor.ensures.value in
+    let d = 10 ^ it.args.places in
+    let h = it.high.result in
+    let positive : 0 < n + 16 = omega in
+    let hi : (n + 16) * (f + 1) ≤ (h + 18) * 2 ^ 64 =
+        omega only (it.high.is, it.ranges.normalized, it.reciprocal-factor.range-field-0) in
+    omega only (mul-le-mul_right d hi, mul-lt-mul_of_pos_left row.5 positive)
 
 -- Only the first nine rows are divisors. The remaining zero weights
 -- mask unused lanes in the SIMD reduction.

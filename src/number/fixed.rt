@@ -170,6 +170,10 @@ fn product(normalized: u64, places: usize) -> (u64, u64)
         let exact = normalized * 2 ^ (1087 - result.1) in
         (result.0 * units < exact) × (exact < (result.0 + 2) * units)
     }
+    ensures span {
+        let units = 2 ^ 64 * 10 ^ places in
+        (normalized + 16) * 2 ^ (1087 - result.1) < (result.0 + 18) * units
+    }
 {
     let (factor, bias) = reciprocal(places);
     let high = ((normalized as u128 * factor as u128) >> 64) as u64;
@@ -224,12 +228,24 @@ fn magnitude(value: u64, places: usize) -> Option<f64> {
         return Some(value as i64 as f64 / scale as f64);
     }
     if places >= RECIPROCALS.len() { return None; }
+    scaled(value, places, false)
+}
+
+// A discarded fractional suffix adds less than one coefficient unit.
+// Up to four normalization shifts put the upper endpoint at most 16
+// units above the lower one, even if it crosses the u64 boundary.
+#[inline(always)]
+#[total]
+fn scaled(value: u64, places: usize, wide: bool) -> Option<f64>
+    requires { (0 < value) × (0 < places) × (places < 20) }
+{
     let zeros = value.leading_zeros();
+    if wide && zeros > 4 { return None; }
     let normalized = value << zeros;
     let (high, bias) = product(normalized, places);
 
     let top = high >> 63;
-    let significand = rounded(high, top)?;
+    let significand = rounded(high, top, wide)?;
     // Adding the hidden bit advances the exponent, including a possible
     // carry when rounding into the next binade.
     let exponent = bias + 61 + top - zeros as u64;
@@ -237,23 +253,28 @@ fn magnitude(value: u64, places: usize) -> Option<f64> {
 }
 
 // Before undoing the binary scale, the exact result lies strictly between
-// high and high + 2. Require that entire open interval to round to one
+// high and high + 2 (high + 18 with a suffix). Require that entire open interval to round to one
 // significand. A midpoint at either endpoint is harmless.
 #[inline(always)]
 #[total]
-fn rounded(high: u64, top: u64) -> Option<u64>
+fn rounded(high: u64, top: u64, wide: bool) -> Option<u64>
     requires { top ≤ 1 }
     ensures interval {
         (m : ℕ) → result ≡ Some m →
         (m * 2 ^ (10 + top) ≤ high + 2 ^ (9 + top))
         × (high + 2 + 2 ^ (9 + top) ≤ (m + 1) * 2 ^ (10 + top))
     }
+    ensures span {
+        (m : ℕ) → result ≡ Some m → wide ≡ true →
+        high + 18 + 2 ^ (9 + top) ≤ (m + 1) * 2 ^ (10 + top)
+    }
     ensures fits { (m : ℕ) → result ≡ Some m → m ≤ 2 ^ 54 }
 {
-    // In these two binades the spacing is 1024 or 2048. Only high + 1
-    // can be a midpoint inside the interval.
+    // Exclude midpoints strictly inside the open interval.
     let half = 512u64 << top;
-    if high & (2 * half - 1) == half - 1 { return None; }
+    let low = high & (2 * half - 1);
+    let gap = 1 + 16 * (wide as u64);
+    if (low < half) & (low >= half - gap) { return None; }
     // If high itself is halfway, the true value is strictly above it.
     Some(((high >> (9 + top)) + 1) >> 1)
 }
@@ -399,6 +420,19 @@ fn whole_decimal(bytes: &[u8], start: usize) -> Option<(f64, usize)>
     Some((x, end))
 }
 
+// Preserve the tighter two-endpoint check near a midpoint and
+// for small coefficients with more than four leading zero bits.
+#[inline(never)]
+#[total]
+fn endpoints(value: u64, places: usize, suffix: bool) -> Option<f64> {
+    let x = magnitude(value, places)?;
+    if suffix {
+        let y = magnitude(value.checked_add(1)?, places)?;
+        if x.to_bits() != y.to_bits() { return None; }
+    }
+    Some(x)
+}
+
 // Keep 19 coefficient digits. If the point is inside the retained
 // prefix, matching endpoint conversions certify the whole interval.
 // Otherwise validate the fraction and round the whole part once.
@@ -421,12 +455,15 @@ fn extended(bytes: &[u8]) -> Option<(f64, usize)>
         if keep > bytes.len() { return None; }
         let (value, places, n) = read(bytes, keep)?;
         if n != keep || places == 0 { return None; }
-        let x = magnitude(value, places)?;
         let end = fraction_tail(bytes, n);
-        if n < end {
-            let y = magnitude(value.checked_add(1)?, places)?;
-            if x.to_bits() != y.to_bits() { return None; }
-        }
+        let x = if value > 0 && places < 20 {
+            match scaled(value, places, true) {
+                Some(x) => x,
+                None => endpoints(value, places, n < end)?,
+            }
+        } else {
+            endpoints(value, places, n < end)?
+        };
         (x, end)
     };
     // The digit scan stops at punctuation too. Reject malformed
@@ -576,6 +613,27 @@ fn tail(block: u8x8, width: usize) -> Option<(u64, u64)>
 #[cfg(test)]
 mod tests {
     use super::{boundary, eight, tail, u8x8, u8x32, whole};
+
+    #[test]
+    fn rounding_windows_exclude_only_interior_midpoints() {
+        // Every residue of both spacings. Integer division produces the
+        // neighboring rounding bins just inside the open interval.
+        for top in 0..2u64 {
+            let spacing = if top == 0 { 1024u64 } else { 2048u64 };
+            let half = spacing / 2;
+            for low in 0..spacing {
+                for wide in [false, true] {
+                    let high = if top == 0 { 1u64 << 62 } else { 1u64 << 63 };
+                    let high = high + low;
+                    let width = if wide { 18 } else { 2 };
+                    let lower = (high + half) / spacing;
+                    let upper = (high + width - 1 + half) / spacing;
+                    let expected = if lower == upper { Some(lower) } else { None };
+                    assert!(super::rounded(high, top, wide) == expected);
+                }
+            }
+        }
+    }
 
     #[test]
     fn integer_groups_match_scalar_for_every_byte_and_lane() {
