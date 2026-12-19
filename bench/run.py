@@ -24,12 +24,15 @@ def encode(value, ascii_only=False):
     return json.dumps(value, ensure_ascii=ascii_only, separators=(",", ":")).encode()
 
 
-def trees(seed):
+def trees(seed, *, padded=True):
     rng = random.Random(seed)
     names = ["alice", "林", "camille", "друг", "café"]
     rows = [dict(id=i, name=rng.choice(names), active=i % 3 != 0, tags=["red", "blue"],
                  scores=[i, -i, i / 8], note=None) for i in range(3000)]
     yield "small", encode(rows[1])
+    if padded:
+        for size in (4096, 16384):
+            yield f"padded-{size}", encode(rows[1]).ljust(size, b" ")
     yield "records", encode(rows)
     yield "numbers", encode([rng.randrange(-10000000, 10000000) / 16 for _ in range(30000)])
     yield "text", encode(["A long string of text with 中文 and café. " * 8 + str(i)
@@ -141,7 +144,7 @@ def main():
             fixtures = arrays(rng)
         else:
             drivers = {"rason": (RASON, mode), "serde": (SERDE, mode), "go": (GO, mode)}
-            fixtures = ((label, data, {"canonical": canonical(data)}) for label, data in trees(args.seed))
+            fixtures = ((label, data, {"canonical": canonical(data)}) for label, data in trees(args.seed, padded=mode == "parse"))
         for label, data, expected in fixtures:
             name = f"{mode}/{label}"
             case = measure(drivers, data, expected, args.rounds, args.ms)
