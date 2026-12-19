@@ -13,7 +13,7 @@ from documents import inputs
 from github import layouts
 from peers import cases as peer_cases, coordinate_cases, coordinate_drivers, dom, typed
 from run import arrays, trees
-from scans import cases as scan_cases
+from scans import POLYGON_SUITES, cases as scan_cases
 
 
 def default_reference(settings):
@@ -77,7 +77,7 @@ def audit(report):
         if settings["only"] == "scans":
             expected = {"rason", "before"}
         if settings["only"] in ("coordinates", "polygon", "stages") or (
-                settings["only"] == "scans" and settings.get("suite") in ("floats", "fractions", "tails")):
+                settings["only"] == "scans" and settings.get("suite") in POLYGON_SUITES):
             for key, value in polygon.metadata(polygon.reference(data)).items():
                 if case[key] != value:
                     raise ValueError(f"{name} inconsistent {key}")

@@ -158,10 +158,29 @@ def fraction_inputs(seed, *, tails=False):
         yield "mixed-all", polygon_bytes([v[:len(v) - 17 + rng.randint(1, 17)] for v in values])
 
 
+def precision_inputs(seed):
+    # Hold the fractional digits fixed across signs. Twenty digits exercise
+    # the general conversion fallback just beyond the reciprocal table.
+    rng = random.Random(seed)
+    digits = [f"{rng.randrange(10**20):020d}" for _ in range(16384)]
+    for width in (17, 18, 19, 20):
+        values = ["0." + x[:width] for x in digits]
+        yield f"positive-{width}", polygon_bytes(values)
+        yield f"negative-{width}", polygon_bytes(["-" + x for x in values])
+        yield f"signed-{width}", polygon_bytes([("-" if i % 2 else "") + x for i, x in enumerate(values)])
+
+
+POLYGON_SUITES = {
+    "floats": float_inputs,
+    "fractions": fraction_inputs,
+    "tails": lambda seed: fraction_inputs(seed, tails=True),
+    "precision": precision_inputs,
+}
+
+
 def cases(seed, *, suite="numbers"):
-    if suite in ("floats", "fractions", "tails"):
-        polygons = float_inputs(seed) if suite == "floats" else fraction_inputs(seed, tails=suite == "tails")
-        for name, data in polygons:
+    if suite in POLYGON_SUITES:
+        for name, data in POLYGON_SUITES[suite](seed):
             yield "polygon/" + name, data
         return
     source = {
@@ -211,6 +230,8 @@ def main():
                           help="add uniform and mixed widths around eight-digit boundaries")
     fixtures.add_argument("--tails", dest="suite", action="store_const", const="tails",
                           help="include every fractional width from one to seventeen and a mixture of all widths")
+    fixtures.add_argument("--precision", dest="suite", action="store_const", const="precision",
+                          help="compare signs on the same fractions with 17 through 20 decimal places")
     parser.set_defaults(suite="numbers")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--max-busy", type=int)

@@ -175,6 +175,25 @@ class ScansTest(unittest.TestCase):
             self.assertEqual(len(values), 16384)
             self.assertEqual({len(x.split(".")[1]) for x in values}, {width} if width else set(range(1, 18)))
 
+    def test_precision_sweep_holds_digits_fixed_across_signs_and_widths(self):
+        data = dict(fixtures(dict(only="scans", suite="precision", seed=42)))
+        self.assertEqual(len(data), 12)
+
+        def spellings(sign, width):
+            doc = json.loads(data[f"polygon/{sign}-{width}"], parse_float=str)
+            rings = doc["features"][0]["geometry"]["coordinates"]
+            return [x for ring in rings for point in ring for x in point]
+
+        full = spellings("positive", 20)
+        self.assertEqual(len(full), 16384)
+        self.assertTrue(all(s.startswith("0.") and len(s) == 22 for s in full))
+        for width in range(17, 21):
+            positive = [x[:width + 2] for x in full]
+            self.assertEqual(spellings("positive", width), positive)
+            self.assertEqual(spellings("negative", width), ["-" + x for x in positive])
+            self.assertEqual(spellings("signed", width),
+                             [("-" if i % 2 else "") + x for i, x in enumerate(positive)])
+
     @patch("scans.inputs", return_value=[("sample", b"[1]")])
     def test_revision_ratio_and_audit(self, _):
         def invoke(driver, data, count=0):
