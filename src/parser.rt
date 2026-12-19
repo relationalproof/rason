@@ -5,7 +5,8 @@ pub mod direct;
 
 use crate::{Error, MAX_DEPTH, Number, number};
 use std::collections::BTreeMap;
-use std::simd::prelude::{SimdPartialEq, SimdPartialOrd, u8x32};
+use std::simd::prelude::{SimdPartialEq, SimdPartialOrd, u8x32, u8x64};
+ghost { from native.List use replicate };
 ghost { from std.Bool use not };
 ghost { from Rattle.rason.specs.Strings use needs_escape };
 ghost { from Rattle.core.specs.Numbers.Simd use any, leading_unset };
@@ -44,6 +45,14 @@ fn whitespace(byte: u8) -> bool
     ensures { result ≡ specs.whitespace byte }
 {
     byte == b' ' || byte == b'\t' || byte == b'\n' || byte == b'\r'
+}
+
+#[inline(always)]
+#[total]
+fn spaces(block: u8x64) -> bool
+    ensures { result ≡ true → block ≡ replicate 64 32 }
+{
+    block == u8x64::splat(b' ')
 }
 
 #[inline(always)]
@@ -117,6 +126,11 @@ impl<'a> Parser<'a> {
                 return;
             }
             self.pos += 32;
+            // After a full block, handle padding with a single comparison.
+            while self.pos < self.input.len() && self.input.len() - self.pos >= 64 {
+                if !spaces(u8x64::from_slice(&self.input[self.pos..])) { break; }
+                self.pos += 64;
+            }
         }
         while self.pos < self.input.len() && whitespace(self.input[self.pos]) { self.pos += 1; }
     }
