@@ -94,8 +94,8 @@ fn main() {
 }
 ```
 
-Implement `typed::Serialize::to_value` and `typed::Deserialize::from_value`
-manually for application structs. The [Reading example](src/typed_tests.rt)
+For custom conversions implement `typed::Serialize::to_value` and
+`typed::Deserialize::from_value`. The [Reading example](src/typed_tests.rt)
 shows how to remove required fields with `typed::field`. A missing field
 returns `Error::MissingField`. The implementation chooses how to handle
 unknown fields. A shape mismatch or integer overflow returns `Error::Type`.
@@ -126,11 +126,50 @@ fn main() {
 ```
 
 Built-in decoders also cover `bool`, `u8`, `u32`, `u64`, `i32`, `i64`,
-`Option<T>` and `Vec<T>`. For records, implement `direct::Decode` on
-the result type and `direct::Fields` on an accumulator. Pass it to
-`input.object(&mut fields)`, then check required fields. The
-[Row example](src/direct_tests.rt) overwrites duplicate fields. The
-[Git Tree example](bench/src/github.rt) rejects duplicates.
+`Option<T>` and `Vec<T>`.
+
+### Derive a record decoder and writer
+
+```rattle
+use rason::direct::{Text, from_slice};
+
+#[derive(Drop, rason::Decode, rason::Serialize)]
+struct Event<T> {
+    #[json_name("type")]
+    kind: T,
+    #[json_default(None)]
+    size: Option<u64>,
+}
+
+fn main() {
+    let event = from_slice::<Event<Text>>(br#"{"type":"push"}"#).unwrap();
+    assert!(event.kind.as_str() == "push" && event.size.is_none());
+    let json = rason::typed::to_string(&event).unwrap();
+    assert!(json.as_str() == r#"{"size":null,"type":"push"}"#);
+}
+```
+
+The [derives](src/parser/direct/record.rt) accept nonempty named structs
+with optional plain type parameters. Use `Event<String>` to own every
+string. The decoder implements `direct::Decode` for `direct::from_slice`.
+Use a manual `typed::Deserialize` implementation for conversion from a
+`Value`. The writer implements `typed::Serialize` through a `Value` and
+emits every field, including defaults.
+
+- Give each field a distinct JSON name. Place `#[json_name("...")]` before
+  `#[json_default(expr)]` when using both. The writer rejects collisions.
+- Fields are required by default, including `Option<T>`. A default expression
+  runs only for an absent member. Explicit null still requires a type that
+  accepts it.
+- Keys may appear in any order. The decoder rejects repeated known keys
+  after unescaping names and validates and skips unknown values. See the
+  [Git Tree example](bench/src/github.rt) for nested records.
+
+### Customize field handling
+
+Implement `direct::Decode` on the result type and `direct::Fields` on an
+accumulator. Pass it to `input.object(&mut fields)`, then check required
+fields. The [Row example](src/direct_tests.rt) overwrites duplicate fields.
 
 Each callback must consume one value. Use `input.read()?` to decode it
 or `input.skip()?` to validate and discard it. Unknown fields still count
@@ -139,7 +178,7 @@ a type mismatch, so the first error may precede a later syntax error.
 Use `rason::validate(&bytes)` for a syntax-only check of a whole document.
 It shares the document parser and requires no retained tree.
 
-See the [typed GitHub benchmarks](bench/GITHUB.md) for matched Rust and
+See the [generated schema benchmarks](bench/DERIVE.md) for matched Rust and
 Go schemas, including shuffled keys and extra fields.
 
 ## Direct byte arrays

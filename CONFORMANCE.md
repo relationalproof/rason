@@ -38,6 +38,11 @@ functional contracts go further.
   The [loop invariant](proofs/Invariants.antt) relates both the consumed prefix
   and the unread suffix to the full run. [Inductive lemmas](proofs/Lib.antt)
   establish how a new byte changes the run and that rejection is irreversible.
+- The direct `u64` scanner in [number.rt](src/number.rt) is total. On success
+  it consumes a nonempty in-bounds prefix accepted by the number automaton
+  and returns its exact decimal value. The loop invariant tracks both
+  automaton state and accumulated value. Delimiter handling, rejection of
+  non-integer spellings and completeness of the conversion are tested.
 - [String helpers](src/strings.rt) share an [escape table](specs/Strings.antt).
   Contracts cover the required escape set, decoding short escapes, the inverse
   for emitted short codes, and the code point and bounds of a surrogate pair.
@@ -86,6 +91,8 @@ Run `./test.sh` from this repository.
    [Typed tests](src/typed_tests.rt) cover a custom record and schema errors.
    [Direct decoding](src/direct_tests.rt) checks field order, repeated keys,
    escape handling, key prefixes, missing values, overflow and depth limits.
+   [Record derives](src/record_tests.rt) cover nested generic structs,
+   escaped aliases, defaults, duplicate detection and serialization.
    Bazel runs the tests and builds the library and CLI with proofs enabled.
 2. [Generated cases](tests/properties.py) compare 1,260 distinct number strings
    to an independent regular expression. They also cover every ASCII control
@@ -106,7 +113,12 @@ Run `./test.sh` from this repository.
    emits no bytes. This exercises the same discard logic as `Input::skip` on
    all generated and corpus cases.
 
+The separate [Git Tree benchmark](bench/github.py) checks all 720 orders
+of six entry fields and all 120 orders without the optional size against
+the same expected output in Rason, Rust and Go.
+
 To iterate on contracts, run `./build.sh run //:rason.dev`. Use `./test.sh`
 for a verdict and executable checks. As a negative control, temporarily
 adding `Dot` to `accepts` in the scanner causes the build to reject the
-`number-accepts` return obligation before tests run.
+`number-accepts` return obligation before tests run. Adding an extra
+one to the unsigned accumulator also fails the `loop-i-preserved` goal.
