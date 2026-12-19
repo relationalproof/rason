@@ -399,7 +399,8 @@ fn append_tail(bytes: &[u8], start: usize, value: u64, hint: usize, places: usiz
         × (specs.coefficient 0 xs ≡ p.0)
     }
 {
-    if start >= hint || start + 8 > bytes.len() || value >= 100_000_000_000 { return None; }
+    // A lone digit needs just one scalar step, even after a full block.
+    if start + 2 > hint || start + 8 > bytes.len() || value >= 100_000_000_000 { return None; }
     let width = (hint - start).min(8);
     let digits = tail(u8x8::from_slice(&bytes[start..]), width)?;
     Some((value * digits.1 + digits.0, width))
