@@ -110,6 +110,44 @@ End-to-end parsing and writing are covered by tests.
 
 ## Benchmarks
 
+The [container benchmark](bench/STRUCTURE.md) compares `12174bd` with
+`5bf631b` on 25 inputs. Indexed parsing gained 4–30% on seven shared
+documents, including 30% on Serde CITM in both runs. Arrays of empty
+containers lost 4–5% and deep nesting lost 6–7%.
+
+Across those seven documents, Rason's owned tree reached **1.17–2.32×**
+the throughput of serde_json. Its read-only index reached **4.93–7.46×**.
+Neither representation reached 10×. The full report includes both runs,
+raw samples and the numeric conversion and storage differences.
+
+The [six-library comparison](bench/STRUCTURE.md#six-library-comparison) at
+`12174bd` covers Canada, CITM Catalog and Twitter from four upstream
+benchmark suites, plus a typed Git Tree response with 929 entries.
+The table shows the range of two run medians in input MB/s on one logical
+CPU of a Ryzen AI MAX+ 395. The second run reversed the initial driver order.
+
+| Input | Rason | Rason Document | serde_json | simdjson | sonic-rs | simd-json | Go |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Canada | 409–416 | 2,022–2,049 | 283–291 | 1,742–1,743 | 1,489–1,532 | 544–547 | 88 |
+| CITM | 1,627–1,839 | 3,983–4,121 | 751–836 | 6,316–6,622 | 3,897–4,057 | 1,067–1,159 | 166–177 |
+| Twitter | 1,264–1,265 | 3,025–3,036 | 547–549 | 6,457–6,490 | 3,380–3,400 | 847–854 | 129–131 |
+| Git Tree, owned | 3,260–3,301 | — | 1,005–1,020 | 2,623–2,642 | 1,531–1,564 | 1,616–1,617 | 499–515 |
+| Git Tree, borrowed | 3,852–3,972 | — | 1,436–1,475 | 5,320–5,421 | 2,570–2,626 | 2,113–2,142 | — |
+
+The first three rows use the Serde corpus. Rason's first column and
+simd-json build owned trees in those rows. Rason Document borrows
+unescaped strings and retains number spellings. simdjson uses parser-owned
+storage and converts coordinates to doubles. The Git Tree rows measure
+decoding to structs, including all required fields.
+
+The main simd-json timings include restoring mutable input. Canada uses
+serde_json's `float_roundtrip` feature to match the reference coordinates.
+The [correctness checks](bench/PEERS.md#correctness-checks) explain the
+numeric and ownership differences. See the [benchmark guide](bench/README.md)
+for writing, specialized arrays and earlier comparisons.
+
+### Earlier parser experiments
+
 The [combined string scan](bench/FUSED.md) at `ef9194c` reuses verified
 ASCII prefixes. Compared with `a72252a`, indexed throughput reached
 5.24–5.46× on 8 KiB strings with one multibyte character at the end and
@@ -132,29 +170,3 @@ two revisions on seven upstream documents and twelve synthetic inputs. It
 separates indexed parsing from building an owned tree. Indexed Canada
 improved 2.12–2.20×. None of the seven upstream inputs reached 10×.
 Long decimal fractions and mixed padding exceeded 10× in stress tests.
-
-The [six-library comparison](bench/UTF8.md#six-library-comparison) at
-`93af316` covers Canada, CITM Catalog and Twitter from four upstream
-benchmark suites, plus a typed Git Tree response with 929 entries.
-The table shows the range of two run medians in input MB/s on one logical
-CPU of a Ryzen AI MAX+ 395. The second run reversed the initial driver order.
-
-| Input | Rason | Rason Document | serde_json | simdjson | sonic-rs | simd-json | Go |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Canada | 599–661 | 1,869–1,894 | 291–321 | 1,568–1,572 | 1,512–1,537 | 562–569 | 82–89 |
-| CITM | 1,686–1,745 | 3,373–3,453 | 818–835 | 6,532–6,661 | 3,894–4,042 | 1,131–1,144 | 177–178 |
-| Twitter | 1,233–1,246 | 2,735–2,764 | 550–555 | 6,560–6,620 | 3,422–3,435 | 854–863 | 135–137 |
-| Git Tree, owned | 3,351–3,364 | — | 1,016–1,035 | 2,624–2,648 | 1,534–1,561 | 1,610–1,612 | 498–532 |
-| Git Tree, borrowed | 3,779–3,786 | — | 1,399–1,432 | 5,255–5,290 | 2,331–2,347 | 2,079–2,091 | — |
-
-The first three rows use the Serde corpus. Rason's first column and
-simd-json build owned trees in those rows. Rason Document borrows
-unescaped strings and retains number spellings. simdjson uses parser-owned
-storage and converts coordinates to doubles. The Git Tree rows measure
-decoding to structs, including all required fields.
-
-The main simd-json timings include restoring mutable input. Canada uses
-serde_json's `float_roundtrip` feature to match the reference coordinates.
-The [correctness checks](bench/PEERS.md#correctness-checks) explain the
-numeric and ownership differences. See the [benchmark guide](bench/README.md)
-for writing, specialized arrays and earlier comparisons.

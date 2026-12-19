@@ -1,6 +1,12 @@
 # Rason benchmarks
 
-The [combined string scan](FUSED.md) compares the current reader with
+The [container benchmark](STRUCTURE.md) compares indexed and owned parsing
+before and after changes to array, object and whitespace handling. Its
+25 inputs include four layouts of the same records, flat scalar arrays
+and deep nesting. The [six-library comparison](STRUCTURE.md#six-library-comparison)
+uses the same executable on seven shared documents and ten typed workloads.
+
+The [combined string scan](FUSED.md) compares `ef9194c` with
 `a72252a`. It covers 36 inputs and isolates the effect of moving a
 multibyte character from the start to the end of a string.
 
