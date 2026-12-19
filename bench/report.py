@@ -9,12 +9,17 @@ import random
 from statistics import median
 
 from documents import inputs
+from github import layouts
 from run import arrays, trees
 
 
 def fixtures(settings):
     seed = settings["seed"]
     mode = settings["only"]
+    if mode == "github":
+        for ownership in ("owned", "borrowed"):
+            for name, data in layouts(seed):
+                yield ownership + "/" + name, data
     if mode == "documents":
         yield from inputs(seed)
     if mode in (None, "bytes"):
@@ -37,6 +42,11 @@ def audit(report):
         if len(data) != case["input_bytes"] or hashlib.sha256(data).hexdigest() != case["sha256"]:
             raise ValueError(f"{name} input does not match this checkout")
         expected = {"rason", "serde", "go"}
+        if settings["only"] == "github":
+            if name.startswith("borrowed/"):
+                expected.remove("go")
+            if settings["before"]:
+                expected.add("before")
         if settings["only"] == "documents":
             expected.add("document")
             if settings["before"]:

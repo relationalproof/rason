@@ -1,0 +1,116 @@
+"""Check complete typed Git Tree outputs, then time equivalent ownership modes."""
+
+import argparse
+import copy
+import json
+import os
+from pathlib import Path
+import random
+import subprocess
+
+from documents import documents
+from run import GO, RASON, ROOT, SERDE, canonical, encode, invoke, measure
+
+
+def layouts(seed):
+    data = next(documents())[1]
+    yield "original", data
+    obj = json.loads(data)
+    compact = encode(obj)
+    yield "compact", compact
+    rng = random.Random(seed)
+    shuffled = copy.deepcopy(obj)
+    for i, entry in enumerate(shuffled["tree"]):
+        pairs = list(entry.items())
+        rng.shuffle(pairs)
+        shuffled["tree"][i] = dict(pairs)
+    yield "shuffled", encode(shuffled)
+    # Preserve decoded keys and values while requiring escape processing.
+    escaped = compact.replace(b'"path":', br'"p\u0061th":')
+    yield "escaped", escaped.replace(b"https:", br"htt\u0070s:")
+    extended = copy.deepcopy(obj)
+    for i, entry in enumerate(extended["tree"]):
+        entry["extra"] = {"tags": [None, True, i], "note": 'snow "雪"'}
+    yield "extended", encode(extended)
+
+
+def expected(data):
+    obj = json.loads(data)
+    for entry in obj["tree"]:
+        entry.setdefault("size", None)
+        entry.pop("extra", None)
+    return {"canonical": canonical(encode(obj))}
+
+
+def drivers(mode, baseline=None):
+    option = "github" if mode == "owned" else "github-borrow"
+    result = {"rason": (RASON, option), "serde": (SERDE, option)}
+    if mode == "owned":
+        result["go"] = (GO, option)
+    if baseline:
+        result["before"] = (Path(baseline).resolve(), option)
+    return result
+
+
+def check_schema():
+    item = dict(path="雪", mode="0644", type="blob", sha="s", size=2**64 - 1, url="u")
+    tree = dict(sha="s", url="u", tree=[item], truncated=False)
+    invalid = [b"", encode(tree) + b" true", encode(tree)[:-1] + b",}",
+               encode(tree).replace(b'"size":', b'"size":0,"size":'),
+               encode(tree).replace(b'"path":', br'"p\u0061th":"","path":'),
+               encode(tree)[:-1] + b',"unknown":[1,]}']
+    for key in tree:
+        invalid.append(encode({k: v for k, v in tree.items() if k != key}))
+    for key in item:
+        if key != "size":
+            invalid.append(encode(dict(tree, tree=[{k: v for k, v in item.items() if k != key}])))
+    for bad in [-1, 2**64, 0.5, "1", True]:
+        invalid.append(encode(dict(tree, tree=[dict(item, size=bad)])))
+    for mode in ("owned", "borrowed"):
+        group = drivers(mode)
+        for driver in group.values():
+            for size in [None, 0, 2**64 - 1]:
+                data = encode(dict(tree, tree=[dict(item, size=size)]))
+                if canonical(invoke(driver, data)) != expected(data)["canonical"]:
+                    raise ValueError((driver, size))
+        # Go permits missing fields and overwrites duplicates.
+        for engine in ("serde", "rason"):
+            binary, option = group[engine]
+            for data in invalid:
+                p = subprocess.run([binary, option, "0"], input=data, capture_output=True, timeout=5)
+                if p.returncode != 1 or p.stdout:
+                    raise ValueError((engine, mode, data[:160], p.returncode))
+    print(f"Rust and Rason rejected {len(invalid)} invalid inputs in each ownership mode.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
+    parser.add_argument("--rounds", type=int, default=12)
+    parser.add_argument("--ms", type=int, default=75)
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--before", type=Path, help="Optional rason_bench from 68e2a82")
+    parser.add_argument("--out", type=Path, default=ROOT / "build/github.json")
+    args = parser.parse_args()
+    if min(args.rounds, args.ms) < 1:
+        parser.error("rounds and ms must be positive")
+    os.sched_setaffinity(0, {args.cpu})
+    check_schema()
+    settings = dict(cpu=args.cpu, rounds=args.rounds, ms=args.ms, seed=args.seed,
+                    only="github", before=bool(args.before))
+    report = {"settings": settings, "cases": {}}
+    for mode in ("owned", "borrowed"):
+        group = drivers(mode, args.before)
+        print("MB/s".ljust(20), *(f"{d:>10}" for d in group), "  vs serde")
+        for name, data in layouts(args.seed):
+            label = mode + "/" + name
+            result = measure(group, data, expected(data), args.rounds, args.ms)
+            report["cases"][label] = result
+            rows = result["measurements"]
+            print(f"{label:20}", *(f"{rows[d]['MB_s']:10.1f}" for d in group),
+                  f"{result['speedup']:9.2f}x", flush=True)
+    args.out.write_text(json.dumps(report, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()
