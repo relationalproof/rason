@@ -27,11 +27,12 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, take_next
 from Rattle.rason.specs use accepts, decimal, run, step, coefficient, digit, after_point
 from Rattle.rason.types use Start, Minus, ZeroInt, Integer, Dot, Fraction, Exp, ExpSign, Exponent, Invalid, number-State as State
-from native.List use drop-length, take-length, take, take-take, length-take
-from RattleGenerated.Prelude use cond, true, ◌<◌, ◌≤◌, List, [], refl, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌++◌, ◌∷◌, ◌≡◌
+from native.List use get_elem?, get_elem?-eq-get_or, drop-length, take-length, take, take-take, length-take
+from RattleGenerated.Prelude use length, Some, cond, true, ◌<◌, ◌≤◌, List, [], refl, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌++◌, ◌∷◌, ◌≡◌
 
 from Rattle.rason.crate.needs use number-fixed-read-loop-i-preserved-goal, number-fixed-prefix-returns-then-n-extra-goal
 from Rattle.rason.crate.needs use number-fixed-fraction_tail-loop-i-preserved-goal
+from Rattle.rason.crate.needs use number-fixed-whole_decimal-fraction_tail-end-requires-goal
 from native.Nat use pow-add, min-eq_left
 from Prim.Native.Nat use ◌^◌
 from Rattle.rason.crate.needs use number-fixed-read-append_tail-requires-clause-prefix-goal
@@ -153,3 +154,18 @@ number-fixed-prefix-returns-then-n-extra known p found =
     let result = known.extended-then-n-extra.ensures.value p found in
     let fits : p.1 ≤ n = grind_qf only (result, known.index.ensures.value, length-take n known.args.bytes.now) in
     grind_qf (result, length-take n known.args.bytes.now, take-take p.1 n known.args.bytes.now, min-eq_left fits)
+
+pub number-fixed-whole_decimal-fraction_tail-end-requires {𝓁} :
+    number-fixed-whole_decimal-fraction_tail-end-requires-goal {𝓁}
+number-fixed-whole_decimal-fraction_tail-end-requires it =
+    let xs = it.args.bytes.now in
+    let i = it.args.start + 19 in
+    let first = it.element-bytes.value in
+    let whole = it.whole-value.ensures.prefix _ it.in_ok-value.is in
+    let fits : i < length xs = omega only it.requires.bound in
+    let dot : get_elem? xs i ≡ Some 46 =
+        grind_qf only (it.requires.point, get_elem?-eq-get_or xs 0 fits) in
+    grind_qf only (it.requires.bound, whole.0, whole.1, it.if-first-lt48.is, it.if-first-gt57.is,
+        take_next xs i dot, run_next Start (take i xs) 46, point_next 0 (take i xs) 46,
+        take_next xs (it.args.start + 20) it.element-bytes.is, run_next Start (take (it.args.start + 20) xs) first,
+        point_next 0 (take (it.args.start + 20) xs) first)

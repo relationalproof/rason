@@ -312,9 +312,59 @@ fn whole(bytes: &[u8], start: usize) -> Option<u64>
     Some(head * 10_000_000_000_000_000 + middle * 100_000_000 + last)
 }
 
-// Keep 19 coefficient digits. The rest must all be fractional digits,
-// so the exact magnitude lies between value and value + 1 at this scale.
-// Matching endpoint conversions certify every value in between.
+#[inline(always)]
+#[total]
+fn nonzero_tail(bytes: &[u8]) -> bool
+    ensures { result ≡ specs.nonzero_tail bytes.now }
+{
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] != b'0' { return true; }
+        i += 1;
+    }
+    false
+}
+
+// At this magnitude all binary64 midpoints are even integers.
+// For a nonzero fraction use the odd integer in the same open
+// interval between consecutive even integers. Keep exact ties intact.
+#[inline(always)]
+#[total]
+fn representative(value: u64, nonzero: bool) -> u64
+    requires { (1000000000000000000 ≤ value) × (value < 10000000000000000000) }
+    ensures exact { nonzero ≡ false → result ≡ value }
+    ensures odd { nonzero ≡ true → result ≡ 2 * (value / 2) + 1 }
+    ensures bounds { (value ≤ result) × (result ≤ value + 1) }
+{
+    value + (nonzero & (value & 1 == 0)) as u64
+}
+
+// With 19 whole digits the ordinary interval prefix would end on
+// the point. Validate the first fractional digit before scanning more.
+#[inline(always)]
+#[total]
+fn whole_decimal(bytes: &[u8], start: usize) -> Option<(f64, usize)>
+    requires bound { (start ≤ 1) × (start + 21 ≤ length bytes.now) }
+    requires sign { start ≡ cond (eqb (get_or bytes.now 0 0) 45) 1 0 }
+    requires point { get_or bytes.now (start + 19) 0 ≡ 46 }
+    ensures {
+        (p : _) → result ≡ Some p → (0 < p.1) × (p.1 ≤ length bytes.now)
+        × (specs.run Start (take p.1 bytes.now) ≡ Fraction)
+        × (specs.valid_number (take p.1 bytes.now) ≡ true)
+    }
+{
+    let value = whole(bytes, start)?;
+    let first = bytes[start + 20];
+    if first < b'0' || first > b'9' { return None; }
+    let end = fraction_tail(bytes, start + 21);
+    let sticky = first != b'0' || nonzero_tail(&bytes[start + 21..end]);
+    let x = large_integer(representative(value, sticky));
+    Some((x, end))
+}
+
+// Keep 19 coefficient digits. If the point is inside the retained
+// prefix, matching endpoint conversions certify the whole interval.
+// Otherwise validate the fraction and round the whole part once.
 #[inline(never)]
 #[total]
 fn extended(bytes: &[u8]) -> Option<(f64, usize)>
@@ -327,20 +377,25 @@ fn extended(bytes: &[u8]) -> Option<(f64, usize)>
 {
     let negative = bytes[0] == b'-';
     let start = negative as usize;
-    let keep = start + if bytes[start] == b'0' { 21 } else { 20 };
-    if keep > bytes.len() { return None; }
-    let (value, places, n) = read(bytes, keep)?;
-    if n != keep || places == 0 { return None; }
-    let x = magnitude(value, places)?;
-    // The SIMD digit scan stops at punctuation too. Reject malformed
+    let (x, end) = if start + 21 <= bytes.len() && bytes[start + 19] == b'.' {
+        whole_decimal(bytes, start)?
+    } else {
+        let keep = start + if bytes[start] == b'0' { 21 } else { 20 };
+        if keep > bytes.len() { return None; }
+        let (value, places, n) = read(bytes, keep)?;
+        if n != keep || places == 0 { return None; }
+        let x = magnitude(value, places)?;
+        let end = fraction_tail(bytes, n);
+        if n < end {
+            let y = magnitude(value.checked_add(1)?, places)?;
+            if x.to_bits() != y.to_bits() { return None; }
+        }
+        (x, end)
+    };
+    // The digit scan stops at punctuation too. Reject malformed
     // continuations inside the lookahead range and defer any exponent.
-    let end = fraction_tail(bytes, n);
     if end < bytes.len() && matches!(bytes[end], b'e' | b'E' | b'.' | b'/' | b'-') {
         return None;
-    }
-    if n < end {
-        let y = magnitude(value.checked_add(1)?, places)?;
-        if x.to_bits() != y.to_bits() { return None; }
     }
     let sign = (start as u64) << 63;
     Some((f64::from_bits(x.to_bits() ^ sign), end))

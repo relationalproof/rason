@@ -440,13 +440,30 @@ fn direct_twenty_digit_fraction_uses_the_same_window_for_both_signs() {
             assert!(crate::direct::from_slice::<f64>(token.as_bytes()).unwrap().to_bits() == bits);
         }
     }
-    // At 19 whole digits the retained prefix ends on the point.
-    // The ordinary reader must finish the token in this case.
-    for text in ["9999999999999999999.9", "-9999999999999999999.9"] {
-        let padded = format!("{}                                ", text);
-        assert!(prefix(padded.as_bytes()).is_none());
-        let bits = crate::Number::from_str(text).unwrap().as_f64().unwrap().to_bits();
-        assert!(crate::direct::from_slice::<f64>(padded.as_bytes()).unwrap().to_bits() == bits);
+}
+
+#[test]
+fn direct_rounds_fraction_after_nineteen_whole_digits() {
+    use crate::number::fixed::prefix;
+    // An exact halfway value, the next halfway value with opposite
+    // parity, and a halfway value in the unsigned binade.
+    for (whole, tied, above) in [
+        ("1000000000000000064", 0x43abc16d674ec800u64, 0x43abc16d674ec801u64),
+        ("1000000000000000192", 0x43abc16d674ec802, 0x43abc16d674ec802),
+        ("9223372036854776832", 0x43e0000000000000, 0x43e0000000000001),
+        ("9999999999999999999", 0x43e158e460913d00, 0x43e158e460913d00),
+    ] {
+        for (sign, mask) in [("", 0u64), ("-", 0x8000000000000000)] {
+            for (fraction, expected) in [("0", tied), ("1", above), ("9", above),
+                                          ("000000000000000000000000000000000", tied),
+                                          ("000000000000000000000000000000001", above)] {
+                let text = format!("{}{}.{}", sign, whole, fraction);
+                let padded = format!("{},-0,12345678901234567890", text);
+                let (x, n) = prefix(padded.as_bytes()).unwrap();
+                assert!(n == text.len() && x.to_bits() == (expected | mask));
+                assert!(crate::direct::from_slice::<f64>(text.as_bytes()).unwrap().to_bits() == (expected | mask));
+            }
+        }
     }
 }
 

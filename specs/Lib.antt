@@ -63,3 +63,9 @@ coefficient n (b ∷ xs) = coefficient (cond (digit b) (10 * n + (b - 48)) n) xs
 abbrev pub after_point : ℕ → List ℕ → ℕ
 after_point n [] = n
 after_point n (b ∷ xs) = after_point (cond (eqb b 46) 1 (cond (eqb n 0) 0 (n + 1))) xs
+
+-- A nonzero digit after the point distinguishes a midpoint from a
+-- value strictly above it. The caller has validated all the digits.
+abbrev pub nonzero_tail : List ℕ → Bool
+nonzero_tail [] = false
+nonzero_tail (b ∷ xs) = cond (eqb b 48) (nonzero_tail xs) true

@@ -117,3 +117,8 @@ pub number-fixed-rounded_integer-returns-clause-even :
 number-fixed-rounded_integer-returns-clause-even it halfway =
     grind_qf only (it.kept.is, it.rest.is, it.up.is, halfway,
         bit_and-two-pow-sub-one 11 it.args.normalized, bit_and-two-pow-sub-one 1 it.kept.result)
+
+pub number-fixed-representative-returns-clause-odd :
+    needs.number-fixed-representative-returns-clause-odd-goal
+number-fixed-representative-returns-clause-odd it nonzero =
+    grind_qf only (nonzero, bit_and-two-pow-sub-one 1 it.args.value)
