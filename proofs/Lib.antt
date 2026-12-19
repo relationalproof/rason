@@ -6,6 +6,7 @@ pub mod Masks
 pub mod StringScan
 pub mod StringRun
 pub mod Digits
+pub mod Utf8Masks
 pub mod Utf8Steps
 pub mod Utf8
 
