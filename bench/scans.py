@@ -171,11 +171,28 @@ def precision_inputs(seed):
         yield f"signed-{width}", polygon_bytes([("-" if i % 2 else "") + x for i, x in enumerate(values)])
 
 
+def sign_inputs(seed):
+    # Move only the minus signs. All three schedules give exactly half
+    # the components a minus sign and have the same total byte count.
+    rng = random.Random(seed)
+    count = 16384
+    digits = [f"{rng.randrange(10**20):020d}" for _ in range(count)]
+    grouped = [""] * (count // 2) + ["-"] * (count // 2)
+    shuffled = grouped.copy()
+    rng.shuffle(shuffled)
+    for width in (1, 6, 8, 15, 19, 20):
+        values = ["0." + x[:width] for x in digits]
+        for order, signs in (("grouped", grouped), ("alternating", ["", "-"] * (count // 2)),
+                             ("shuffled", shuffled)):
+            yield f"{order}-{width}", polygon_bytes([s + x for s, x in zip(signs, values, strict=True)])
+
+
 POLYGON_SUITES = {
     "floats": float_inputs,
     "fractions": fraction_inputs,
     "tails": lambda seed: fraction_inputs(seed, tails=True),
     "precision": precision_inputs,
+    "signs": sign_inputs,
 }
 
 
@@ -233,6 +250,8 @@ def main():
                           help="include every fractional width from one to seventeen and a mixture of all widths")
     fixtures.add_argument("--precision", dest="suite", action="store_const", const="precision",
                           help="compare signs on the same fractions at the coefficient and lookahead limits")
+    fixtures.add_argument("--signs", dest="suite", action="store_const", const="signs",
+                          help="vary sign order at fixed magnitudes, widths and byte counts")
     parser.set_defaults(suite="numbers")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--max-busy", type=int)

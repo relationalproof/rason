@@ -175,6 +175,24 @@ class ScansTest(unittest.TestCase):
             self.assertEqual(len(values), 16384)
             self.assertEqual({len(x.split(".")[1]) for x in values}, {width} if width else set(range(1, 18)))
 
+    def test_sign_order_preserves_magnitudes_and_input_size(self):
+        data = dict(fixtures(dict(only="scans", suite="signs", seed=42)))
+        self.assertEqual(len(data), 18)
+        for width in (1, 6, 8, 15, 19, 20):
+            docs = [data[f"polygon/{order}-{width}"] for order in ("grouped", "alternating", "shuffled")]
+            self.assertEqual(len(set(map(len, docs))), 1)
+            self.assertEqual(len({doc.replace(b"-", b"") for doc in docs}), 1)
+            signs = []
+            for doc in docs:
+                rings = json.loads(doc, parse_float=str)["features"][0]["geometry"]["coordinates"]
+                values = [v for ring in rings for point in ring for v in point]
+                self.assertTrue(all(len(v.split(".")[1]) == width for v in values))
+                signs.append([v.startswith("-") for v in values])
+            self.assertEqual(signs[0], [False] * 8192 + [True] * 8192)
+            self.assertEqual(signs[1], [False, True] * 8192)
+            self.assertEqual(sum(signs[2]), 8192)
+            self.assertNotIn(signs[2], signs[:2])
+
     def test_precision_sweep_holds_digits_fixed_across_signs_and_widths(self):
         data = dict(fixtures(dict(only="scans", suite="precision", seed=42)))
         self.assertEqual(len(data), 33)

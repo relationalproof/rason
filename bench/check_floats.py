@@ -9,7 +9,7 @@ import subprocess
 import polygon
 from peers import coordinate_drivers
 from run import RASON, invoke
-from scans import precision_inputs
+from scans import precision_inputs, sign_inputs
 
 
 def neighbors(field, fraction):
@@ -106,10 +106,10 @@ def precision_reference(data):
     return b"".join(x for ring in rings for point in ring for x in point)
 
 
-def check_precision():
+def check_precision(fixtures):
     for seed in (42, 8259):
         count = 0
-        for label, data in precision_inputs(seed):
+        for label, data in fixtures(seed):
             expected = precision_reference(data)
             if polygon.reference(data) != expected:
                 raise ValueError(f"reference rounding mismatch for {label} at seed {seed}")
@@ -128,7 +128,8 @@ def main():
     check_positions(positions(), "signed quarter, halfway and three-quarter values")
     check_positions(fixed_positions(), "signed fixed-point values")
     if args.stress:
-        check_precision()
+        check_precision(precision_inputs)
+        check_precision(sign_inputs)
         rng = random.Random(0xF64)
         for places in range(30):
             check_positions(midpoint_pairs(rng, places), f"values near midpoints at scale {places}")
