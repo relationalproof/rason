@@ -25,7 +25,14 @@ pub trait Fields<'a> {
 // name it denotes. A nested object may change the slots at any time.
 type Header<'a> = (&'a [u8], &'a str);
 const HEADER_SLOTS: usize = 8;
-type Headers<'a> = [Option<Header<'a>>; HEADER_SLOTS];
+const HEADER_HINTS: usize = 16;
+
+#[derive(Drop)]
+struct Headers<'a> {
+    by_position: [Option<Header<'a>>; HEADER_SLOTS],
+    // HEADER_SLOTS is the sentinel for an unused hint.
+    hints: [u8; HEADER_HINTS],
+}
 
 /// A capability for reading exactly one value. Only successful reads mark
 /// completion, so a callback cannot silently omit a malformed field.
@@ -54,7 +61,10 @@ impl<'a> Text<'a> {
 
 pub fn from_slice<'a, T: Decode<'a>>(input: &'a [u8]) -> Result<T, Error> {
     let mut p = Parser { input, pos: 0 };
-    let mut keys = [None; HEADER_SLOTS];
+    let mut keys = Headers {
+        by_position: [None; HEADER_SLOTS],
+        hints: [HEADER_SLOTS as u8; HEADER_HINTS],
+    };
     let value = p.direct_value(MAX_DEPTH, &mut keys)?;
     p.space();
     if p.pos != input.len() { return Err(Error::Syntax(p.pos)); }
@@ -108,6 +118,18 @@ impl<'a> Parser<'a> {
     #[inline(never)]
     fn read_header(&mut self, keys: &mut Headers<'a>, index: usize) -> Result<Option<Text<'a>>, Error> {
         let start = self.pos;
+        // A compact object may list the same keys in a different order.
+        // Treat the tag as a hint only. A hit still needs a full comparison.
+        let tag = if start < self.input.len() && self.input.len() - start >= 3 && self.input[start] == b'"' {
+            let tag = (self.input[start + 1] ^ self.input[start + 2]) as usize % HEADER_HINTS;
+            let other = keys.hints[tag] as usize;
+            if other != index && other < HEADER_SLOTS {
+                if let Some(name) = self.cached_header(keys.by_position[other]) {
+                    return Ok(Some(Text::Borrowed(name)));
+                }
+            }
+            Some(tag)
+        } else { None };
         self.space();
         if index == 0 && self.eat(b'}') { return Ok(None); }
         let key = self.text()?;
@@ -116,7 +138,8 @@ impl<'a> Parser<'a> {
         if index < HEADER_SLOTS {
             if let Text::Borrowed(name) = &key {
                 if let Some(bytes) = self.input.get(start..self.pos) {
-                    keys[index] = Some((bytes, *name));
+                    keys.by_position[index] = Some((bytes, *name));
+                    if let Some(tag) = tag { keys.hints[tag] = index as u8; }
                 }
             }
         }
@@ -150,7 +173,9 @@ impl<'p, 'a> Input<'p, 'a> {
         if self.depth == 0 { return Err(Error::DepthLimit); }
         let mut index = 0usize;
         loop {
-            let cached = if index < HEADER_SLOTS { p.cached_header(self.keys[index]) } else { None };
+            let cached = if index < HEADER_SLOTS {
+                p.cached_header(self.keys.by_position[index])
+            } else { None };
             let key = if let Some(name) = cached {
                 Text::Borrowed(name)
             } else {

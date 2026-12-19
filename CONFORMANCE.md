@@ -61,8 +61,10 @@ functional contracts go further.
   before a key, the quoted unescaped key, optional whitespace and the colon.
   [Byte equality](proofs/Lib.antt) and the `header_end` contract establish
   that a hit advances exactly the cached length, stays within bounds and
-  matches the entire byte sequence. Cache population, the association with
-  the decoded name and fallback on a miss are tested. The parser still
+  matches the entire byte sequence. A miss on a compact key may consult
+  a second slot via a two-byte hint. Both slots use the same full check.
+  Cache population, hint collisions, the association with the decoded name
+  and fallback on a miss are covered by tests. The parser still
   checks whitespace after the colon and decodes every value on every hit.
 - [Direct byte decoding](src/parser/byte_array.rt) has a total SIMD kernel.
   [Its proof](proofs/ByteArray.antt) covers each lane of any successful
