@@ -584,3 +584,32 @@ fn direct_fraction_rejects_lookahead_punctuation_in_every_lane() {
         }
     }
 }
+
+#[test]
+fn compact_decimals_preserve_bits_and_delimiters_across_lookahead() {
+    for head in ["0", "-0", "1", "-9", "10", "-99", "100", "-999", "1000"] {
+        let mut token = format!("{}.", head);
+        for width in 1..18 {
+            token.push(if width % 2 == 0 { '0' } else { '9' });
+            let expected = crate::Number::from_str(token.as_str()).unwrap().as_f64().unwrap().to_bits();
+            let mut data = format!("[{},-0]", token);
+            while data.len() <= 34 {
+                let values = crate::direct::from_slice::<Vec<f64>>(data.as_bytes()).unwrap();
+                assert!(values.len() == 2 && values[0].to_bits() == expected);
+                assert!(values[1].to_bits() == 0x8000000000000000);
+                data.push(' ');
+            }
+            for suffix in [".", "-", "/", "e", "E+", "e-2", "E+2"] {
+                let number = format!("{}{}", token, suffix);
+                let padded = format!("[{},0]                                ", number);
+                let result = crate::direct::from_slice::<Vec<f64>>(padded.as_bytes());
+                if suffix == "e-2" || suffix == "E+2" {
+                    let value = crate::Number::from_str(number.as_str()).unwrap().as_f64().unwrap();
+                    assert!(result.unwrap()[0].to_bits() == value.to_bits());
+                } else {
+                    assert!(result.is_err());
+                }
+            }
+        }
+    }
+}
