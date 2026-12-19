@@ -109,7 +109,7 @@ End-to-end parsing and writing are covered by tests.
 
 ## Benchmarks
 
-The [Git Tree benchmark](bench/DERIVE.md) decodes 929 entries into typed
+The [Git Tree benchmark](bench/HEADERS.md) decodes 929 entries into typed
 records. Each implementation reads the same fields. The runner checks the
 serialized results before timing. The table shows median input throughput
 in decimal MB/s across 20 rounds with seed 42 on one logical CPU of a
@@ -117,14 +117,14 @@ Ryzen AI MAX+ 395.
 
 | Input and string storage | Rason | serde_json | Go encoding/json |
 |---|---:|---:|---:|
-| Original, owned | 2,577 | 1,052 | 558 |
-| Original, borrowed | 2,736 | 1,487 | — |
-| Compact, owned | 2,685 | 932 | 465 |
-| Shuffled keys, owned | 1,831 | 726 | 378 |
+| Original, owned | 3,143 | 1,006 | 524 |
+| Original, borrowed | 3,514 | 1,459 | — |
+| Compact, owned | 2,792 | 886 | 432 |
+| Shuffled keys, owned | 2,045 | 705 | 365 |
 
-On the original response, Rason reached 2.45× the throughput of serde_json
-with owned strings and 1.84× with borrowing. Go was measured only with owned
-strings. These results cover typed decoding on this machine. See the
-[full document comparison](bench/DOCUMENTS.md) for dynamic trees and the
+On the original response in this run, Rason reached 3.12× the throughput
+of serde_json with owned strings and 2.41× with borrowing. Go was measured
+only with owned strings. These results cover typed decoding on this machine.
+See the [full document comparison](bench/DOCUMENTS.md) for dynamic trees and the
 [parse and write benchmarks](bench/README.md) for the specialized inputs
 that exceeded 10×, the raw samples and reproduction commands.
