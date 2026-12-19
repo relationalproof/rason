@@ -249,10 +249,16 @@ fn large_integer(value: u64) -> f64
     f64::from_bits((bias << 52) + significand)
 }
 
-// Every scale in this table is an exactly representable integer.
-const DIVISORS: &[u64; 13] = &[
-    1, 10, 100, 1_000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000, 1_000_000_000,
-    10_000_000_000, 100_000_000_000, 1_000_000_000_000,
+// (exact divisor, largest coefficient for division). A zero limit
+// routes every nonzero value of that scale to the reciprocal path.
+const EXACT: u64 = 1u64 << 53;
+const FIFTEEN_DIGITS: u64 = 999_999_999_999_999;
+const DIVISORS: &[(u64, u64); 20] = &[
+    (1, 0), (10, EXACT), (100, EXACT), (1_000, EXACT), (10_000, EXACT),
+    (100_000, EXACT), (1_000_000, EXACT), (10_000_000, EXACT), (100_000_000, EXACT),
+    (1_000_000_000, FIFTEEN_DIGITS), (10_000_000_000, FIFTEEN_DIGITS),
+    (100_000_000_000, FIFTEEN_DIGITS), (1_000_000_000_000, FIFTEEN_DIGITS),
+    (1, 0), (1, 0), (1, 0), (1, 0), (1, 0), (1, 0), (1, 0),
 ];
 
 #[inline(always)]
@@ -262,15 +268,12 @@ fn magnitude(value: u64, places: usize) -> Option<f64> {
         if value > 1 << 53 { return Some(large_integer(value)); }
         return Some(value as i64 as f64);
     }
-    // Both operands are exact in binary64. Only the division rounds.
-    // Beyond one group, cover all three-digit whole parts through
-    // twelve places without splitting sixteen-digit coefficients.
-    let limit = if places <= 8 { 1u64 << 53 } else { 999_999_999_999_999u64 };
-    if places <= 12 && value <= limit {
-        let scale = DIVISORS[places];
-        return Some(value as i64 as f64 / scale as i64 as f64);
-    }
     if places >= RECIPROCALS.len() { return None; }
+    let row = DIVISORS[places];
+    // Both operands are exact in binary64. Only the division rounds.
+    if value <= row.1 {
+        return Some(value as i64 as f64 / row.0 as i64 as f64);
+    }
     scaled(value, places, false)
 }
 
