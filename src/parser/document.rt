@@ -113,23 +113,69 @@ impl<'a> Document<'a> {
     }
 }
 
-impl<'a> Parser<'a> {
-    fn index_string(&mut self, pool: &mut Vec<String>) -> Option<Node<'a>> {
-        if !self.eat(b'"') { return None; }
-        let first = self.string_run()?;
-        if self.eat(b'"') { return Some(Node::String(first)); }
-        let index = pool.len();
-        pool.push(self.escaped_string(first)?);
+// Share the grammar between a retained document and a discarded subtree.
+// The discard implementation stores neither nodes nor decoded strings.
+trait Sink<'a> {
+    fn string(&mut self, p: &mut Parser<'a>) -> Option<Node<'a>>;
+    fn push(&mut self, node: Node<'a>) -> usize;
+    fn close(&mut self, index: usize, object: bool) -> Result<(), Error>;
+}
+
+impl<'a> Sink<'a> for Document<'a> {
+    fn string(&mut self, p: &mut Parser<'a>) -> Option<Node<'a>> {
+        if !p.eat(b'"') { return None; }
+        let first = p.string_run()?;
+        if p.eat(b'"') { return Some(Node::String(first)); }
+        let index = self.escaped.len();
+        self.escaped.push(p.escaped_string(first)?);
         Some(Node::Escaped(index))
     }
 
-    fn index_value(&mut self, doc: &mut Document<'a>, depth: u8) -> Result<(), Error> {
+    fn push(&mut self, node: Node<'a>) -> usize {
+        let index = self.nodes.len();
+        self.nodes.push(node);
+        index
+    }
+
+    fn close(&mut self, index: usize, object: bool) -> Result<(), Error> {
+        let end = self.nodes.len();
+        let slot = self.nodes.get_mut(index).ok_or(Error::Syntax(index))?;
+        *slot = if object { Node::Object(end) } else { Node::Array(end) };
+        Ok(())
+    }
+}
+
+#[derive(Drop)]
+struct Discard;
+
+impl<'a> Sink<'a> for Discard {
+    fn string(&mut self, p: &mut Parser<'a>) -> Option<Node<'a>> {
+        if !p.eat(b'"') { return None; }
+        loop {
+            p.string_run()?;
+            if p.eat(b'"') { return Some(Node::Null); }
+            if !p.eat(b'\\') { return None; }
+            p.escape()?;
+        }
+    }
+
+    fn push(&mut self, _node: Node<'a>) -> usize { 0 }
+    fn close(&mut self, _index: usize, _object: bool) -> Result<(), Error> { Ok(()) }
+}
+
+impl<'a> Parser<'a> {
+    pub(super) fn discard(&mut self, depth: u8) -> Result<(), Error> {
+        let mut sink = Discard;
+        self.index_value(&mut sink, depth)
+    }
+
+    fn index_value<S: Sink<'a>>(&mut self, doc: &mut S, depth: u8) -> Result<(), Error> {
         self.space();
         let node = match self.peek() {
             b'n' => { self.literal(b"null")?; Node::Null }
             b't' => { self.literal(b"true")?; Node::Bool(true) }
             b'f' => { self.literal(b"false")?; Node::Bool(false) }
-            b'"' => self.index_string(&mut doc.escaped).ok_or(Error::Syntax(self.pos))?,
+            b'"' => doc.string(self).ok_or(Error::Syntax(self.pos))?,
             b'-' | b'0'..=b'9' => {
                 if self.pos >= self.input.len() { return Err(Error::Syntax(self.pos)); }
                 let rest = &self.input[self.pos..];
@@ -142,14 +188,14 @@ impl<'a> Parser<'a> {
                 if depth == 0 { return Err(Error::DepthLimit); }
                 let object = self.next() == Some(b'{');
                 let close = if object { b'}' } else { b']' };
-                let index = doc.nodes.len();
-                doc.nodes.push(Node::Null);
+                let index = doc.push(Node::Null);
                 self.space();
                 if !self.eat(close) {
                     loop {
                         if object {
                             self.space();
-                            doc.nodes.push(self.index_string(&mut doc.escaped).ok_or(Error::Syntax(self.pos))?);
+                            let key = doc.string(self).ok_or(Error::Syntax(self.pos))?;
+                            doc.push(key);
                             self.space();
                             if !self.eat(b':') { return Err(Error::Syntax(self.pos)); }
                         }
@@ -159,14 +205,11 @@ impl<'a> Parser<'a> {
                         if !self.eat(b',') { return Err(Error::Syntax(self.pos)); }
                     }
                 }
-                let end = doc.nodes.len();
-                let slot = doc.nodes.get_mut(index).ok_or(Error::Syntax(self.pos))?;
-                *slot = if object { Node::Object(end) } else { Node::Array(end) };
-                return Ok(());
+                return doc.close(index, object);
             }
             _ => return Err(Error::Syntax(self.pos)),
         };
-        doc.nodes.push(node);
+        doc.push(node);
         Ok(())
     }
 }

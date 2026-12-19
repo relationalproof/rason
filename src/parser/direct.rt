@@ -2,6 +2,14 @@
 use super::Parser;
 use crate::{Error, MAX_DEPTH, number};
 
+/// Parse one document with no retained tree.
+pub fn validate(input: &[u8]) -> Result<(), Error> {
+    let mut p = Parser { input, pos: 0 };
+    p.discard(MAX_DEPTH)?;
+    p.space();
+    if p.pos == input.len() { Ok(()) } else { Err(Error::Syntax(p.pos)) }
+}
+
 pub trait Decode<'a>: Drop {
     fn decode(input: Input<'_, 'a>) -> Result<Self, Error>;
 }
@@ -101,7 +109,7 @@ impl<'p, 'a> Input<'p, 'a> {
     }
 
     pub fn skip(self) -> Result<(), Error> {
-        self.parser.value(self.depth)?;
+        self.parser.discard(self.depth)?;
         *self.complete = true;
         Ok(())
     }
