@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "rason_bench",
+    o3 = True,
+    whole_program = True,
+    deps = [
+        "//:rason",
+        "@rattle//library/std",
+    ],
+)
