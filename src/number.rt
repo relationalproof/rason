@@ -129,9 +129,17 @@ pub(crate) fn scan(bytes: &[u8]) -> Option<usize>
         state = next;
         i += 1;
         // Only these three states loop on every digit. Keep ZeroInt scalar.
-        if matches!(state, Integer | Fraction | Exponent) && bytes.len() - i >= 32 {
-            i += digits(u8x32::from_slice(&bytes[i..]));
-            continue;
+        if matches!(state, Integer | Fraction | Exponent) {
+            let mut full = true;
+            while full && bytes.len() - i >= 32 {
+                let n = digits(u8x32::from_slice(&bytes[i..]));
+                if n == 32 {
+                    i += 32;
+                } else {
+                    i += n;
+                    full = false;
+                }
+            }
         }
     }
     if accepts(state) { Some(i) } else { None }

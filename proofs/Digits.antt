@@ -1,7 +1,6 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Digits ⦃this_target : ThisTarget⦄ where
-from Rattle.rason.crate.needs use number-scan-loop-i-preserved-goal
-from Rattle.core.specs.Lemmas.Unsafe.Elements use take_next
+from Rattle.rason.crate.needs use number-scan-loop-full-preserved-goal
 from native.List use take-append-drop
 from native.Nat use min-eq_left
 from Rattle.rason.crate.needs use number-digits-returns-clause-count-goal
@@ -54,26 +53,21 @@ unfolding map
 stable _ [] _ = refl
 stable s (b ∷ xs) keep = grind_qf only (stable s xs keep, keep b)
 
-pub number-scan-loop-i-preserved {𝓁} : number-scan-loop-i-preserved-goal {𝓁}
-number-scan-loop-i-preserved known =
+pub number-scan-loop-full-preserved {𝓁} : number-scan-loop-full-preserved-goal {𝓁}
+number-scan-loop-full-preserved known =
     let xs = known.args.bytes.now in
-    let at = known.loop-i.i in
-    let b = known.element-bytes.value in
-    let i = known.i.result in
+    let i = known.loop-full.i in
     let s = known.step-next.result in
-    let n = known.digits.result in
+    let n = known.digits-n.result in
     let tail = drop i xs in
     let block = take 32 tail in
-    let first : run Start (take i xs) ≡ s =
-        grind_qf only (known.loop-i.invariant, known.step-next.ensures.value, known.i.is,
-            take_next xs at known.element-bytes.is, run_append Start (take at xs) [ b ]) in
     let keep : (x : ℕ) → digit x ≡ true → step s x ≡ s =
-        λ x good. grind_qf only (good, known.matches!match-state.branch, known.matches!if.is) in
+        λ x good. grind_qf only (good, known.matches!match-state.branch, known.if-matches.is) in
     let same : run s (take n tail) ≡ s =
-        grind_qf only (stable s block keep, take-take n 32 tail, min-eq_left known.digits.ensures.fits,
-            known.digits.ensures.count, known.from_slice.ensures.value, known.index.ensures.value) in
+        grind_qf only (stable s block keep, take-take n 32 tail, min-eq_left known.digits-n.ensures.fits,
+            known.digits-n.ensures.count, known.from_slice.ensures.value, known.index.ensures.value) in
     let prefix : run Start (take (i + n) xs) ≡ s =
-        grind_qf only (first, same, take-add i n xs, run_append Start (take i xs) (take n tail)) in
-    grind_qf only (prefix, known.i-2.is, known.if-len-ge32.is, known.len-then-matches.ensures.value,
-        known.digits.ensures.fits, take-append-drop (i + n) xs,
+        grind_qf only (known.loop-full.invariant, same, take-add i n xs, run_append Start (take i xs) (take n tail)) in
+    grind_qf only (prefix, known.if-n-eq32.branch, known.loop-full.invariant, known.if-len-ge32.is,
+        known.len-then-full.ensures.value, known.digits-n.ensures.fits, take-append-drop (i + n) xs,
         run_append Start (take (i + n) xs) (drop (i + n) xs))
