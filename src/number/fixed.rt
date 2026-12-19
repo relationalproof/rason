@@ -62,31 +62,25 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
     let mut i = 0usize;
     // Convert the sign test to a digit offset without branching on its value.
     if i < bytes.len() { i = (bytes[i] == b'-') as usize; }
-    // With a full lookahead, try the common short whole part before
-    // entering the general integer loop.
-    if !extended && bytes.len() >= 32 && hint >= 12 && hint <= 21 {
-        let a = bytes[i];
-        let b = bytes[i + 1];
-        let c = bytes[i + 2];
-        if a >= b'1' && a <= b'9' && b >= b'0' && b <= b'9' {
-            let head = (a - b'0') as u64 * 10 + (b - b'0') as u64;
-            let third = c >= b'0' && c <= b'9';
-            let value = if third { head * 10 + (c - b'0') as u64 } else { head };
-            let start = i + 3 + third as usize;
-            if bytes[start - 1] == b'.' && start + 9 <= hint && hint <= start + 16 {
-                let digits = paired(bytes, start, value, hint - start)?;
-                return Some((digits, hint - start, hint));
-            }
-        }
-    }
     if i == bytes.len() { return None; }
     let state = step(Minus, bytes[i]);
     if let Invalid = state { return None; }
     let mut value = (bytes[i] - b'0') as u64;
     i += 1;
     if let Integer = state {
-        // Keep the compact reader scalar. Its caller has already
-        // classified the token, so this choice folds away there.
+        // Unroll the first two steps while overflow is impossible.
+        if !extended && i + 2 <= bytes.len() {
+            let b = bytes[i];
+            if b >= b'0' && b <= b'9' {
+                value = 10 * value + (b - b'0') as u64;
+                i += 1;
+                let c = bytes[i];
+                if c >= b'0' && c <= b'9' {
+                    value = 10 * value + (c - b'0') as u64;
+                    i += 1;
+                }
+            }
+        }
         if extended && hint >= 20 && bytes[i] != b'.' {
             let group = integer_groups(bytes, i, value);
             value = group.0;
@@ -109,6 +103,20 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
     let mut places = 0usize;
     if i < bytes.len() && bytes[i] == b'.' {
         i += 1;
+        prove! {
+            let xs = take i bytes.now in
+            (specs.run Start xs ≡ Dot) × (specs.after_point 0 xs ≡ 1)
+            × (specs.coefficient 0 xs ≡ value)
+        };
+        if !extended && value < 1000 && i < hint && hint <= i + 16 && bytes.len() >= 32 && i <= 5 {
+            let width = hint - i;
+            if width <= 8 {
+                let digits = short(bytes, i, value, width)?;
+                return Some((digits, width, hint));
+            }
+            let digits = paired(bytes, i, value, width)?;
+            return Some((digits, width, hint));
+        }
         if let Some(next) = append_eight(bytes, i, value, hint) {
             value = next;
             i += 8;
@@ -556,6 +564,26 @@ fn append_eight(bytes: &[u8], start: usize, value: u64, hint: usize) -> Option<u
     if start + 8 >= hint || value >= 100_000_000_000 { return None; }
     let digits = eight(u8x8::from_slice(&bytes[start..]))?;
     Some(value * 100_000_000 + digits)
+}
+
+#[inline(always)]
+#[total]
+fn short(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
+    requires bound { (start + 8 ≤ length bytes.now) × (value < 1000) × (0 < width) × (width ≤ 8) }
+    requires prefix {
+        let xs = take start bytes.now in
+        (specs.run Start xs ≡ Dot) × (specs.after_point 0 xs ≡ 1)
+        × (specs.coefficient 0 xs ≡ value)
+    }
+    ensures prefix {
+        (n : ℕ) → result ≡ Some n →
+        let xs = take (start + width) bytes.now in
+        (specs.run Start xs ≡ Fraction) × (specs.after_point 0 xs ≡ width + 1)
+        × (specs.coefficient 0 xs ≡ n)
+    }
+{
+    let digits = tail(u8x8::from_slice(&bytes[start..]), width)?;
+    Some(value * digits.1 + digits.0)
 }
 
 // For short whole parts the entire pair fits in nineteen digits.

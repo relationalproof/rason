@@ -167,3 +167,17 @@ number-fixed-paired-returns-clause-prefix it n found =
         take-add (i + 8) w xs, take-take w 8 (drop (i + 8) xs), min-eq_left fit,
         run_append Start mid last, point_append 0 mid last, coefficient_append 0 mid last,
         lower.3 8, lower.4 8, lower.5 (coefficient 0 mid))
+
+pub number-fixed-short-returns-clause-prefix : needs.number-fixed-short-returns-clause-prefix-goal
+number-fixed-short-returns-clause-prefix it n found =
+    let xs = it.args.bytes.now in
+    let i = it.args.start in
+    let w = it.args.width in
+    let before = take i xs in
+    let block = take w (drop i xs) in
+    let got = it.tail-digits.ensures.sound _ it.in_ok-digits.is in
+    let fit : w ≤ 8 = it.requires.bound.3 in
+    grind_qf only (found, it.requires.prefix, it.from_slice.ensures.value, it.index.ensures.value,
+        take-add i w xs, take-take w 8 (drop i xs), min-eq_left fit,
+        run_append Start before block, point_append 0 before block, coefficient_append 0 before block,
+        got.3 0, got.4 0, got.5 it.args.value)
