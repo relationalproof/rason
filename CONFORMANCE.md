@@ -61,10 +61,21 @@ functional contracts go further.
   returns the first flagged index or none. The signed comparison in
   `ascii_count` also stops at any byte above 127. The `ascii_prefix` loop
   proves it returns an exact, in-bounds prefix containing only unescaped
-  ASCII, discharging the UTF-8 conversion precondition. Runs with non-ASCII
-  bytes go through the standard UTF-8 validator across vector boundaries.
-  Tests substitute all 256 byte values at each lane of a second block
-  and exercise 192 valid and 512 invalid UTF-8 documents at every alignment.
+  ASCII, discharging the UTF-8 conversion precondition.
+  Tests substitute all 256 byte values at each lane of a second block.
+- The [UTF-8 reader](src/utf8.rt) returns the exact input on success and
+  proves that rejection implies failure of the standard library's
+  `IsUtf8` predicate. For runs of at least 64 bytes that need validation,
+  [SIMD masks](proofs/Utf8.antt) check 32 bytes at a time against the
+  [byte rules](specs/Utf8.antt). An [induction](proofs/Utf8Steps.antt)
+  relates the pending continuation bits to the standard validator across
+  blocks. The [loop invariant](proofs/Invariants.antt) proves that a valid
+  suffix suffices to establish validity of the entire input. The standard
+  library checks that suffix, shorter runs and any failed probe.
+  [Native tests](src/utf8/tests.rt) compare 201 prefixes, 16,384 byte
+  substitutions and 32,768 lead and second-byte pairs to the standard
+  library. The CLI checks 288 valid and 768 invalid documents across
+  all 32 alignments, including runs that end in a quote or an escape.
 - [Whitespace recognition](src/parser.rt) is total and checks exactly four
   byte values. The SIMD mask uses the same predicate at every lane and
   returns the first non-whitespace index or none. After a full block, a
