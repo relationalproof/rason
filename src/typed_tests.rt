@@ -90,3 +90,16 @@ fn finite_float_policy_preserves_json_grammar() {
         assert!(matches!(typed::to_string(&x), Err(Error::Type("f64"))));
     }
 }
+
+#[test]
+fn finite_exponents_survive_writing_and_reading() {
+    // Exercise every finite exponent field with a different mantissa and sign.
+    let mut bits = 1u64;
+    for field in 0..2047u64 {
+        bits = bits.wrapping_mul(6364136223846793005).wrapping_add(1);
+        let pattern = (bits & 0x800fffffffffffff) | (field << 52);
+        let data = typed::to_vec(&f64::from_bits(pattern)).unwrap();
+        assert!(crate::direct::from_slice::<f64>(&data).unwrap().to_bits() == pattern);
+        assert!(typed::from_slice::<f64>(&data).unwrap().to_bits() == pattern);
+    }
+}
