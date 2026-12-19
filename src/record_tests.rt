@@ -179,3 +179,29 @@ fn record_header_hints_must_match_the_entire_key() {
         assert!(from_slice::<Vec<Pair>>(bad.as_bytes()).is_err());
     }
 }
+
+#[derive(Drop, crate::Decode, crate::Serialize)]
+struct Station {
+    id: u64,
+    reading: f64,
+}
+
+#[test]
+fn only_selected_record_fields_round_to_binary64() {
+    let data = br#"[{"id":9007199254740993,"reading":9007199254740993,"other":1e400},
+                    {"id":18446744073709551615,"reading":-0.0,"other":[1e400]}]"#;
+    let rows = from_slice::<Vec<Station>>(data).unwrap();
+    let encoded = crate::typed::to_vec(&rows).unwrap();
+    let back = from_slice::<Vec<Station>>(&encoded).unwrap();
+    assert!(back.len() == 2);
+    let first = back.first().unwrap();
+    assert!(first.id == 9007199254740993);
+    assert!(first.reading.to_bits() == 0x4340000000000000);
+    let last = back.last().unwrap();
+    assert!(last.id == u64::MAX);
+    assert!(last.reading.to_bits() == 0x8000000000000000);
+    let bad = br#"{"id":1,"reading":1e400}"#;
+    assert!(matches!(from_slice::<Station>(bad), Err(Error::Type("f64"))));
+    let invalid = Station { id: 1, reading: f64::NAN };
+    assert!(matches!(crate::typed::to_vec(&invalid), Err(Error::Type("f64"))));
+}
