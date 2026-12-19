@@ -52,7 +52,9 @@ fn read(bytes: &[u8], hint: usize) -> Option<(u64, usize, usize)>
             // boundary. A successful tail validated every intervening byte.
             if i == hint { return Some((value, places, i)); }
         }
-        while i < bytes.len() {
+        // The lookahead never stops on a digit. A short slice uses its
+        // length, so the scalar reader still sees every potential digit.
+        while i < hint {
             let digit = bytes[i];
             if digit < b'0' || digit > b'9' { break; }
             if value >= 1_000_000_000_000_000_000 { return None; }
@@ -62,7 +64,7 @@ fn read(bytes: &[u8], hint: usize) -> Option<(u64, usize, usize)>
         }
         if places == 0 { return None; }
     }
-    if i < bytes.len() && matches!(bytes[i], b'e' | b'E') { return None; }
+    if i < hint && matches!(bytes[i], b'e' | b'E') { return None; }
     Some((value, places, i))
 }
 
@@ -197,7 +199,7 @@ pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
     // Skip speculative accumulation on long runs and scientific notation.
     let hint = if bytes.len() >= 32 {
         let n = boundary(u8x32::from_slice(bytes))?;
-        if n > 21 || matches!(bytes[n], b'e' | b'E') { return None; }
+        if n > 21 || (bytes[n] | 32) == b'e' { return None; }
         n
     } else { bytes.len() };
     let (value, places, n) = read(bytes, hint)?;
@@ -224,7 +226,9 @@ fn append_eight(bytes: &[u8], start: usize, value: u64, hint: usize) -> Option<u
         × (specs.coefficient 0 xs ≡ n)
     }
 {
-    if start + 8 > hint || value >= 100_000_000_000 { return None; }
+    // Leave an exact eight-digit match to append_tail so it can finish
+    // at the boundary without entering the scalar path.
+    if start + 8 >= hint || value >= 100_000_000_000 { return None; }
     let digits = eight(u8x8::from_slice(&bytes[start..]))?;
     Some(value * 100_000_000 + digits)
 }
