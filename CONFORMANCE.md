@@ -63,21 +63,27 @@ functional contracts go further.
   proves it returns an exact, in-bounds prefix containing only unescaped
   ASCII, discharging the UTF-8 conversion precondition.
   Tests substitute all 256 byte values at each lane of a second block.
-- The [UTF-8 reader](src/utf8.rt) returns the exact input on success and
-  proves that rejection implies failure of the standard library's
-  `IsUtf8` predicate. For runs of at least 64 bytes that need validation,
-  [SIMD masks](proofs/Utf8.antt) check 32 bytes at a time against the
-  [byte rules](specs/Utf8.antt). An [induction](proofs/Utf8Steps.antt)
-  relates the pending continuation bits to the standard validator across
-  blocks. The [loop invariant](proofs/Invariants.antt) proves that a valid
-  suffix suffices to establish validity of the entire input. The standard
-  library checks that suffix, shorter runs and any failed probe.
-  [Native tests](src/utf8/tests.rt) compare 201 prefixes, 16,384 byte
-  substitutions and 32,768 lead and second-byte pairs to the standard
-  library. The CLI checks 288 valid and 768 invalid documents across
-  all 32 alignments, including runs that end in a quote or an escape.
-  Another 144 documents check keys and values near block boundaries
-  and reject code points interrupted by an escape.
+- The [UTF-8 reader](src/utf8.rt) has a total `run` function. Given an
+  in-bounds prefix of plain ASCII (possibly empty), it returns the
+  [first offset](proofs/StringRun.antt) of a quote, backslash or control
+  byte, or the input length. It returns the exact bytes up to that offset
+  as a string if they satisfy the standard library's `IsUtf8` predicate.
+  It reports invalid UTF-8 at the same offset on failure.
+- The [SIMD masks](proofs/Utf8Masks.antt) check 32 bytes at a time against
+  the [byte rules](specs/Utf8.antt). An [induction](proofs/Utf8Steps.antt)
+  tracks pending continuations across blocks. The [loop invariant](proofs/Invariants.antt)
+  applies to every possible ending at or after the cursor. The
+  [prefix proof](proofs/Utf8.antt) establishes that the consumed bytes
+  form complete UTF-8 without JSON delimiters or control bytes. It also
+  justifies reusing a verified ASCII prefix and joining the resulting
+  prefix to a suffix checked by the standard library.
+- [Native tests](src/utf8/tests.rt) compare 201 prefixes, 16,384 byte
+  substitutions and 32,768 lead and second-byte pairs to a scalar
+  delimiter scan and the standard UTF-8 validator. Another 384 cases
+  place malformed bytes before and after delimiters. The CLI checks
+  288 valid and 768 invalid documents across all 32 alignments, 144
+  documents with escapes at character boundaries or inside scalars,
+  and 448 documents mixing ASCII and multibyte runs in keys and values.
 - [Whitespace recognition](src/parser.rt) is total and checks exactly four
   byte values. The SIMD mask uses the same predicate at every lane and
   returns the first non-whitespace index or none. After a full block, a
