@@ -9,7 +9,7 @@ pub mod StringRun
 pub mod Digits
 pub mod Fixed
 pub mod Eight
-pub mod Four
+pub mod Tail
 pub mod Utf8Masks
 pub mod Utf8Steps
 pub mod Utf8
@@ -29,7 +29,7 @@ from native.List use drop-length, take-length, take
 from RattleGenerated.Prelude use cond, true, ◌<◌, ◌≤◌, List, [], refl, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌++◌, ◌∷◌, ◌≡◌
 
 from Rattle.rason.crate.needs use number-fixed-read-loop-i-preserved-goal
-from Rattle.rason.crate.needs use number-fixed-read-append_four-requires-clause-prefix-goal
+from Rattle.rason.crate.needs use number-fixed-read-append_tail-requires-clause-prefix-goal
 from Rattle.rason.crate.needs use number-fixed-read-loop-i-then-bytes-eq46-init-goal
 from Rattle.rason.crate.needs use number-fixed-read-loop-i-then-bytes-eq46-preserved-goal
 
@@ -96,8 +96,8 @@ number-fixed-read-loop-i-preserved known =
     grind_qf (take_next xs i known.element-bytes-2.is, run_next Start (take i xs) b,
         point_next 0 (take i xs) b, coefficient_next 0 (take i xs) b)
 
-pub number-fixed-read-append_four-requires-clause-prefix {𝓁} : number-fixed-read-append_four-requires-clause-prefix-goal {𝓁}
-number-fixed-read-append_four-requires-clause-prefix known =
+pub number-fixed-read-append_tail-requires-clause-prefix {𝓁} : number-fixed-read-append_tail-requires-clause-prefix-goal {𝓁}
+number-fixed-read-append_tail-requires-clause-prefix known =
     let xs = known.args.bytes.now in
     let i = known.after-match-state-2.i in
     let b = known.element-bytes-2.value in
@@ -111,8 +111,8 @@ number-fixed-read-loop-i-then-bytes-eq46-init known =
     let xs = known.args.bytes.now in
     let i = known.after-match-state-2.i in
     let b = known.element-bytes-2.value in
-    grind_qf (known.append_four.ensures.bound known.after-match-append_four.value,
-        known.append_four.ensures.prefix known.after-match-append_four.value,
+    let next : ℕ × ℕ = (known.after-match-append_tail.value, known.after-match-append_tail.i - known.after-match-append_eight.i) in
+    grind_qf (known.append_tail.ensures.bound next, known.append_tail.ensures.prefix next,
         known.append_eight.ensures.bound known.after-match-append_eight.value,
         known.append_eight.ensures.prefix known.after-match-append_eight.value,
         take_next xs i known.element-bytes-2.is, run_next Start (take i xs) b,

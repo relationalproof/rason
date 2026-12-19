@@ -1,0 +1,147 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Tail {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.rason.crate.contracts {𝓁} as contracts
+use Rattle.rason.crate.needs {𝓁} as needs
+from Rattle.rason.crate.proofs.Digits use run_append, coefficient_append, point_append
+from Rattle.rason.specs use coefficient, after_point, digit, run
+from Rattle.rason.types use Start, Dot, Fraction
+from Rattle.core.specs.Numbers.Simd use unsigned, any
+from native.List use get_or, get_elem?-eq-get_or, length, replicate, take, drop, take-add, take-take
+from native.Nat use min-eq_left
+from native.Bool use eqb, ltb
+from std.List use foldl, map, zip_with
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, [], refl, cond, false, true, ℕ, ◌∷◌, ◌<◌, ◌≤◌, ◌+◌, ◌-◌, ◌*◌, ◌^◌, ◌≡◌
+
+abbrev decoded : List ℕ → List ℕ
+decoded xs = zip_with (unsigned 8).sub xs (replicate 8 48)
+
+abbrev rejected : ℕ → List ℕ → Bool
+rejected w xs =
+    let limits = take 8 (drop (8 - w) contracts.number-fixed-LIMITS-value.now) in
+    any (zip_with ltb limits (decoded xs))
+
+abbrev powers : List ℕ
+powers = contracts.number-fixed-POWERS-value.now
+
+abbrev weighted : ℕ → List ℕ → ℕ
+weighted w xs =
+    let lane = unsigned 32 in
+    let wide = map (λ x. lane.from_number ((unsigned 8).to_number x)) (decoded xs) in
+    let weights = take 8 (drop (8 - w + 1) powers) in
+    foldl lane.add 0 (zip_with lane.mul wide weights)
+
+abbrev claim : ℕ → List ℕ → Type 0
+claim w xs =
+    let f = get_or powers (8 - w) 0 in
+    let n = weighted w xs in
+    let prefix = take w xs in
+    (((i : ℕ) → i < w → digit (get_or xs i 0) ≡ true) → rejected w xs ≡ false)
+    × (rejected w xs ≡ false →
+        (n < f) × (f ≡ 10 ^ w) × (f ≤ 100000000)
+        × ((p : ℕ) → run (cond (eqb p 0) Dot Fraction) prefix ≡ Fraction)
+        × ((p : ℕ) → after_point (p + 1) prefix ≡ p + w + 1)
+        × ((v : ℕ) → coefficient v prefix ≡ v * f + n))
+
+-- Check each window of the actual tables with arbitrary byte values.
+window : (a b c d e f g h : ℕ) →
+    (a < 256) × (b < 256) × (c < 256) × (d < 256) × (e < 256) × (f < 256) × (g < 256) × (h < 256) →
+    (w : ℕ) → (0 < w) × (w ≤ 8) → claim w [ a, b, c, d, e, f, g, h ]
+unfolding zip_with map foldl replicate
+window _ _ _ _ _ _ _ _ _ zero bad = absurd (omega only bad)
+window a b c d e f g h bounds (suc zero) _ =
+    (λ good. grind_qf only (good 0 (omega only)),
+     λ ok. (grind_qf only (bounds, ok), refl, omega only,
+        λ p. grind_qf only (bounds, ok), λ p. grind_qf only (bounds, ok), λ v. grind_qf only (bounds, ok)))
+window a b c d e f g h bounds (suc (suc zero)) _ =
+    (λ good. grind_qf only (good 0 (omega only), good 1 (omega only)),
+     λ ok. (grind_qf only (bounds, ok), refl, omega only,
+        λ p. grind_qf only (bounds, ok), λ p. grind_qf only (bounds, ok), λ v. grind_qf only (bounds, ok)))
+window a b c d e f g h bounds (suc (suc (suc zero))) _ =
+    (λ good. grind_qf only (good 0 (omega only), good 1 (omega only), good 2 (omega only)),
+     λ ok. (grind_qf only (bounds, ok), refl, omega only,
+        λ p. grind_qf only (bounds, ok), λ p. grind_qf only (bounds, ok), λ v. grind_qf only (bounds, ok)))
+window a b c d e f g h bounds (suc (suc (suc (suc zero)))) _ =
+    (λ good. grind_qf only (good 0 (omega only), good 1 (omega only), good 2 (omega only), good 3 (omega only)),
+     λ ok. (grind_qf only (bounds, ok), refl, omega only,
+        λ p. grind_qf only (bounds, ok), λ p. grind_qf only (bounds, ok), λ v. grind_qf only (bounds, ok)))
+window a b c d e f g h bounds (suc (suc (suc (suc (suc zero))))) _ =
+    (λ good. grind_qf only (good 0 (omega only), good 1 (omega only), good 2 (omega only), good 3 (omega only),
+        good 4 (omega only)),
+     λ ok. (grind_qf only (bounds, ok), refl, omega only,
+        λ p. grind_qf only (bounds, ok), λ p. grind_qf only (bounds, ok), λ v. grind_qf only (bounds, ok)))
+window a b c d e f g h bounds (suc (suc (suc (suc (suc (suc zero)))))) _ =
+    (λ good. grind_qf only (good 0 (omega only), good 1 (omega only), good 2 (omega only), good 3 (omega only),
+        good 4 (omega only), good 5 (omega only)),
+     λ ok. (grind_qf only (bounds, ok), refl, omega only,
+        λ p. grind_qf only (bounds, ok), λ p. grind_qf only (bounds, ok), λ v. grind_qf only (bounds, ok)))
+window a b c d e f g h bounds (suc (suc (suc (suc (suc (suc (suc zero))))))) _ =
+    (λ good. grind_qf only (good 0 (omega only), good 1 (omega only), good 2 (omega only), good 3 (omega only),
+        good 4 (omega only), good 5 (omega only), good 6 (omega only)),
+     λ ok. (grind_qf only (bounds, ok), refl, omega only,
+        λ p. grind_qf only (bounds, ok), λ p. grind_qf only (bounds, ok), λ v. grind_qf only (bounds, ok)))
+window a b c d e f g h bounds (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))) _ =
+    (λ good. grind_qf only (good 0 (omega only), good 1 (omega only), good 2 (omega only), good 3 (omega only),
+        good 4 (omega only), good 5 (omega only), good 6 (omega only), good 7 (omega only)),
+     λ ok. (grind_qf only (bounds, ok), refl, omega only,
+        λ p. grind_qf only (bounds, ok), λ p. grind_qf only (bounds, ok), λ v. grind_qf only (bounds, ok)))
+window _ _ _ _ _ _ _ _ _ (suc (suc (suc (suc (suc (suc (suc (suc (suc _))))))))) bad = absurd (omega only bad)
+
+correct : (xs : List ℕ) → length xs ≡ 8 →
+    ((i : ℕ) → i < 8 → get_or xs i 0 < 256) →
+    (w : ℕ) → (0 < w) × (w ≤ 8) → claim w xs
+correct [ a, b, c, d, e, f, g, h ] _ byte =
+    window a b c d e f g h
+        (byte 0 (omega only), byte 1 (omega only), byte 2 (omega only), byte 3 (omega only),
+         byte 4 (omega only), byte 5 (omega only), byte 6 (omega only), byte 7 (omega only))
+correct [] bad _ = absurd (omega only bad)
+correct [ _ ] bad _ = absurd (omega only bad)
+correct [ _, _ ] bad _ = absurd (omega only bad)
+correct [ _, _, _ ] bad _ = absurd (omega only bad)
+correct [ _, _, _, _ ] bad _ = absurd (omega only bad)
+correct [ _, _, _, _, _ ] bad _ = absurd (omega only bad)
+correct [ _, _, _, _, _, _ ] bad _ = absurd (omega only bad)
+correct [ _, _, _, _, _, _, _ ] bad _ = absurd (omega only bad)
+correct (_ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _ ∷ _) bad _ = absurd (omega only bad)
+
+pub number-fixed-tail-returns-then-any-clause-complete : needs.number-fixed-tail-returns-then-any-clause-complete-goal
+number-fixed-tail-returns-then-any-clause-complete it good _ =
+    let proof = correct it.args.block it.ranges.block-length it.ranges.block-lanes it.args.width it.requires.width in
+    grind_qf only (proof.0 good, it.offset.is, it.splat.ensures.value, it.sub-digits.ensures.value,
+        it.index.ensures.value, it.from_slice-limits.ensures.value, it.simd_gt.ensures.value,
+        it.any.ensures.value, it.if-any.is)
+
+pub number-fixed-tail-returns-clause-sound : needs.number-fixed-tail-returns-clause-sound-goal
+number-fixed-tail-returns-clause-sound it d found =
+    let xs = it.args.block in
+    let w = it.args.width in
+    let proof = correct xs it.ranges.block-length it.ranges.block-lanes w it.requires.width in
+    let digits : it.sub-digits.result ≡ decoded xs =
+        grind_qf only (it.splat.ensures.value, it.sub-digits.ensures.value) in
+    let ok : rejected w xs ≡ false =
+        grind_qf only (digits, it.offset.is, it.index.ensures.value, it.from_slice-limits.ensures.value,
+            it.simd_gt.ensures.value, it.any.ensures.value, it.if-any.is) in
+    let value : d.0 ≡ weighted w xs =
+        grind_qf only (digits, found, it.offset.is, it.index-2.ensures.value, it.from_slice-weights.ensures.value,
+            it.cast.ensures.value, it.mul.ensures.value, it.reduce_sum-value.ensures.value) in
+    let fit : 8 - w < length powers = omega only in
+    let factor : d.1 ≡ get_or powers (8 - w) 0 =
+        grind_qf only (found, it.offset.is, it.element-value.is, get_elem?-eq-get_or powers 0 fit) in
+    let facts = proof.1 ok in
+    (grind_qf only (value, factor, facts.0), grind_qf only (factor, facts.1), omega only (factor, facts.2),
+        facts.3, facts.4, λ v. grind_qf only (factor, value, facts.5 v))
+
+pub number-fixed-append_tail-returns-clause-prefix : needs.number-fixed-append_tail-returns-clause-prefix-goal
+number-fixed-append_tail-returns-clause-prefix it n found =
+    let xs = it.args.bytes.now in
+    let i = it.args.start in
+    let w = it.min-width.result in
+    let before = take i xs in
+    let block = take w (drop i xs) in
+    let got = it.tail-digits.ensures.sound _ it.in_ok-digits.is in
+    let fit : w ≤ 8 = grind_qf only it.min-width.ensures.value in
+    grind_qf only (found, it.requires.prefix, it.from_slice.ensures.value, it.index.ensures.value,
+        take-add i w xs, take-take w 8 (drop i xs), min-eq_left fit,
+        run_append Start before block, point_append 0 before block, coefficient_append 0 before block,
+        got.3 it.args.places, got.4 it.args.places, got.5 it.args.value)
