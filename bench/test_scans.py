@@ -6,7 +6,7 @@ import polygon
 from report import audit, fixtures
 from run import measure
 from scans import (
-    array_inputs, decimal_inputs, fused_inputs, inputs, string_inputs, structure_inputs,
+    array_inputs, boundary_inputs, decimal_inputs, fused_inputs, inputs, split_inputs, string_inputs, structure_inputs,
     tokens, unicode_inputs,
 )
 
@@ -195,10 +195,10 @@ class ScansTest(unittest.TestCase):
                 self.assertEqual(max(values), (1 << 64) - 1)
 
     def test_scale_preserves_19_digits_signs_and_order(self):
-        cases = fixtures(dict(only="scans", suite="scale", seed=42))
+        cases = split_inputs(42)
         reference = None
         for width, (label, data) in zip((*range(1, 19), "mixed"), cases, strict=True):
-            self.assertEqual(label, f"polygon/whole-{width}")
+            self.assertEqual(label, f"whole-{width}")
             rings = json.loads(data, parse_float=str)["features"][0]["geometry"]["coordinates"]
             values = [v for ring in rings for point in ring for v in point]
             self.assertEqual(len(values), 8192)
@@ -211,6 +211,28 @@ class ScansTest(unittest.TestCase):
                                     for i, n in enumerate(digits)))
                 reference = digits
             self.assertEqual(digits, reference)
+
+    def test_boundary_splits_change_only_the_sign_and_point(self):
+        cases = dict(boundary_inputs(42))
+        self.assertEqual(len(cases), 18)
+        reference = None
+        for width in (1, 4, 11, 18, 19, "mixed"):
+            def values(order):
+                data = cases[f"digits20-{width}-{order}"]
+                rings = json.loads(data, parse_float=str)["features"][0]["geometry"]["coordinates"]
+                return [v for ring in rings for point in ring for v in point]
+
+            positive = values("positive")
+            self.assertEqual(len(positive), 8192)
+            self.assertEqual({x.index(".") for x in positive}, set(range(1, 20)) if width == "mixed" else {width})
+            digits = [int(v.replace(".", "")) for v in positive]
+            if reference is None:
+                self.assertEqual(digits[:4], [10**19, (1 << 64) - 1, 1 << 64, 10**20 - 1])
+                self.assertTrue(all(10**19 <= n < 10**20 for n in digits))
+                reference = digits
+            self.assertEqual(digits, reference)
+            self.assertEqual(values("negative"), ["-" + x for x in positive])
+            self.assertEqual(values("alternating"), ["-" + x if i % 2 else x for i, x in enumerate(positive)])
 
     def test_coefficient_order_and_decimal_scale_are_independent(self):
         cases = dict(fixtures(dict(only="scans", suite="coefficients", seed=42)))

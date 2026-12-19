@@ -115,7 +115,7 @@ def main():
     suites.add_argument("--polygon", dest="suite", action="store_const", const="polygon",
                         help="compare typed polygon decoders with an indexed Rason control")
     suites.add_argument("--scale", dest="suite", action="store_const", const="scale",
-                        help="compare polygon drivers across all splits of 19-digit decimals")
+                        help="compare polygon drivers on signed 19- and 20-digit decimals")
     suites.add_argument("--integers", dest="suite", action="store_const", const="integers",
                         help="compare polygon drivers on 15 to 20 digit integers decoded to binary64")
     suites.add_argument("--suffixes", dest="suite", action="store_const", const="suffixes",

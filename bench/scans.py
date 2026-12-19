@@ -231,6 +231,11 @@ def coefficient_inputs(seed):
 
 
 def scale_inputs(seed):
+    yield from split_inputs(seed)
+    yield from boundary_inputs(seed)
+
+
+def split_inputs(seed):
     # Move only the decimal point through the same 19 significant digits.
     # Both sides of 3 and 11 integer digits matter for eight-lane blocks.
     rng = random.Random(seed)
@@ -243,6 +248,24 @@ def scale_inputs(seed):
             point = width or splits[i]
             values.append(("-" if i % 2 else "") + text[:point] + "." + text[point:])
         yield f"whole-{width or 'mixed'}", polygon_bytes(values)
+
+
+def boundary_inputs(seed):
+    # One digit beyond the retained prefix. Positive and negative
+    # tokens must differ only by the sign, including the mixed splits.
+    rng = random.Random(seed)
+    digits = [str(n) for n in (10**19, (1 << 64) - 1, 1 << 64, 10**20 - 1)]
+    digits.extend(str(rng.randrange(10**19, 10**20)) for _ in range(8188))
+    splits = [rng.randrange(1, 20) for _ in digits]
+    for width in (1, 4, 11, 18, 19, None):
+        values = []
+        for text, split in zip(digits, splits, strict=True):
+            point = width or split
+            values.append(text[:point] + "." + text[point:])
+        label = f"digits20-{width or 'mixed'}"
+        yield label + "-positive", polygon_bytes(values)
+        yield label + "-negative", polygon_bytes(["-" + x for x in values])
+        yield label + "-alternating", polygon_bytes([("-" if i % 2 else "") + x for i, x in enumerate(values)])
 
 
 def suffix_inputs(seed):
@@ -284,7 +307,7 @@ def add_polygon_suites(fixtures):
     fixtures.add_argument("--integers", dest="suite", action="store_const", const="integers",
                           help="decode 15 to 20 decimal digits to binary64 across integer boundaries")
     fixtures.add_argument("--scale", dest="suite", action="store_const", const="scale",
-                          help="move the decimal point through signed 19-digit coefficients")
+                          help="move the decimal point through signed 19- and 20-digit coefficients")
     fixtures.add_argument("--coefficients", dest="suite", action="store_const", const="coefficients",
                           help="vary decimal scale and order across the exact integer limit of binary64")
     fixtures.add_argument("--suffixes", dest="suite", action="store_const", const="suffixes",
