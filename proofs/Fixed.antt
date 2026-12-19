@@ -1,9 +1,10 @@
-from RattleGenerated.Prelude use ThisTarget
+from RattleGenerated.Prelude use ThisTarget, ◌⊎◌
 mod Fixed {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.rason.crate.contracts {𝓁} as contracts
 use Rattle.rason.crate.needs {𝓁} as needs
 from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌+◌, ◌/◌, ◌^◌, ◌≤◌
 from native.List use get_elem?
+from native.Bits use bit_and-two-pow-sub-one
 from native.Bool use eqb, leb
 from std.Bool use Bool, true, ◌&&◌
 from std.List use List, [], ◌∷◌
@@ -30,3 +31,10 @@ number-fixed-reciprocal-returns it =
             && eqb row.0 (2 ^ (1087 - row.1) / 10 ^ i))
         0 it.args.places _ refl it.element-value.is in
     grind_qf only ok
+
+pub number-fixed-rounded-returns-clause-interval : needs.number-fixed-rounded-returns-clause-interval-goal
+number-fixed-rounded-returns-clause-interval it m ok =
+    let h = it.args.high in
+    let cases : (it.args.top ≡ 0) ⊎ (it.args.top ≡ 1) = omega only it.requires in
+    grind_qf only (cases, ok, it.half.is, it.if-high-half.is,
+        bit_and-two-pow-sub-one 10 h, bit_and-two-pow-sub-one 11 h)
