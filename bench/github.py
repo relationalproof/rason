@@ -65,6 +65,18 @@ def unsigned_cases():
     return sorted(edges) + [rng.randrange(limit) for _ in range(4096)]
 
 
+def repeated_headers(tree):
+    # Repeat a prefix crossing a SIMD block, then vary only the gap after
+    # the colon. The first entry populates the same slot as the second.
+    item = tree["tree"][0]
+    document = encode(dict(tree, tree=[item, dict(item, path="second")]))
+    prefix = b'\r\n' + b' ' * 32 + b'"path"\t:'
+    valid = document.replace(b'"path":', prefix).replace(b':"second"', b': \n"second"')
+    start = valid.rindex(prefix)
+    broken = [valid[:i] + b'\x00' + valid[i + 1:] for i in range(start, start + len(prefix))]
+    return valid, broken
+
+
 def check_schema():
     item = dict(path="雪", mode="0644", type="blob", sha="s", size=2**64 - 1, url="u")
     tree = dict(sha="s", url="u", tree=[item], truncated=False)
@@ -79,6 +91,8 @@ def check_schema():
             invalid.append(encode(dict(tree, tree=[{k: v for k, v in item.items() if k != key}])))
     for bad in [-1, 2**64, 0.5, "1", True]:
         invalid.append(encode(dict(tree, tree=[dict(item, size=bad)])))
+    repeated, corrupt = repeated_headers(tree)
+    invalid.extend(corrupt)
     # Exercise every relative field order, with and without the optional
     # size. Vary values and key spellings across consecutive cache lookups.
     rows = []
@@ -99,6 +113,8 @@ def check_schema():
     for mode in ("owned", "borrowed"):
         group = drivers(mode)
         for driver in group.values():
+            if canonical(invoke(driver, repeated)) != expected(repeated)["canonical"]:
+                raise ValueError((driver, "repeated headers"))
             if canonical(invoke(driver, data_orders)) != want:
                 raise ValueError((driver, "entry field permutations"))
             if canonical(invoke(driver, size_data)) != want_sizes:
