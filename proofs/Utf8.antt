@@ -44,6 +44,8 @@ utf8-bulk-loop-bytes-preserved known =
         omega only (known.loop-bytes-test.is, known.len.ensures.value, length-drop i xs) in
     let same : known.from_slice-block.result ≡ block =
         grind_qf only (known.index.ensures.value, known.from_slice-block.ensures.value) in
+    let clean : clear block ≡ false =
+        grind_qf only (same, known.string_stop.ensures.first, known.is_some.ensures.value, known.if-is_some.is) in
     let safe : any (zip_with bad block (take 32 (drop 1 rest))) ≡ false =
         grind_qf only (same, drop-drop 1 i xs, known.from_slice-next.ensures.value, known.index-2.ensures.value,
             known.allowed.ensures.value known.if-not-allowed-1.is) in
@@ -53,7 +55,7 @@ utf8-bulk-loop-bytes-preserved known =
             known.if-required-have.is, known.required.is, known.carry.is) in
     (omega only (known.i.is, known.loop-bytes-test.is, known.len.ensures.value),
      omega only (known.loop-bytes.invariant.1, known.masks-want.ensures.bounded, known.required.is, known.carry.is),
-     (grind_qf (extend (take i xs) block known.loop-bytes.invariant.2 (grind_qf), take-add i 32 xs)),
+     (grind_qf only (extend (take i xs) block known.loop-bytes.invariant.2 clean, take-add i 32 xs, known.i.is)),
      λ end enough done.
          let text = take end xs in
          let before = drop-take i end xs in
@@ -71,8 +73,9 @@ utf8-bulk-loop-carry-preserved known =
     let rest = drop known.i.result xs in
     let k = known.loop-carry.carry in
     let same : drop i xs ≡ b ∷ rest = grind_qf only (drop_next xs i known.element-bytes.is, known.i.is) in
+    let clean : clear [ b ] ≡ false = grind_qf only (known.if-bytes-lt128.is, known.if-bytes-ge192.is) in
     (omega only (known.i.is, known.if-i-len.is, known.len-2.ensures.value),
-     (grind_qf (extend (take i xs) [ b ] known.loop-carry.invariant.1 (grind_qf), take-add i 1 xs)),
+     (grind_qf only (extend (take i xs) [ b ] known.loop-carry.invariant.1 clean, take-add i 1 xs, same, known.i.is)),
      λ end enough done.
         let text = take end xs in
         let front : drop i text ≡ b ∷ drop known.i.result text =
