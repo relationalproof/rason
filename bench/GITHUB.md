@@ -23,10 +23,12 @@ The [current Rattle](src/github.rt), [Rust](rust/src/github.rs) and [Go](go.go)
 drivers serialize every decoded field for an untimed comparison with
 Python. Absent sizes become null. Additional fields are intentionally
 excluded from this schema. Boundary checks cover null, zero and the
-maximum u64. Rust and Rason also must reject 20 invalid examples per
-ownership mode, including duplicate fields, missing keys, overflow and
-broken syntax. Go permits missing fields and duplicate keys. The comparison
-uses valid documents common to all drivers.
+maximum u64. In these archived runs Rust and Rason rejected 20 invalid
+examples per ownership mode, including duplicate fields, missing keys,
+overflow and broken syntax. The [current suite](HEADERS.md) adds 42
+mutations of a repeated key and its surrounding syntax. Go permits missing
+fields and duplicate keys. The comparison uses valid documents common to
+all drivers.
 
 ## Inputs and method
 
