@@ -16,7 +16,10 @@ fn document_preserves_order_and_borrows_unescaped_tokens() {
     assert!(doc.get(2, "x").is_none());
     assert!(doc.get(usize::MAX, "k").is_none());
     assert!(matches!(nodes.get(6), Some(Node::String(s)) if *s == "hi"));
-    assert!(matches!(nodes.get(8), Some(Node::Escaped(s)) if s.as_str() == "🚀"));
+    assert!(matches!(nodes.get(8), Some(Node::Escaped(_))));
+    assert!(doc.as_str(8) == Some("🚀"));
+    assert!(doc.as_str(6) == Some("hi"));
+    assert!(doc.as_str(0).is_none());
     assert!(matches!(nodes.get(10), Some(Node::Number(s)) if *s == "-0.10e+2"));
     assert!(to_vec(&doc.to_value().unwrap()).unwrap() == to_vec(&from_slice(text).unwrap()).unwrap());
 }

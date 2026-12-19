@@ -5,47 +5,50 @@ use std::collections::BTreeMap;
 
 /// Container indices point just past the last descendant. Keys are string
 /// nodes immediately followed by their value. Duplicate keys stay in order.
-#[derive(Drop)]
+#[derive(Clone, Copy)]
 pub enum Node<'a> {
     Null,
     Bool(bool),
     Number(&'a str),
     String(&'a str),
-    Escaped(String),
+    /// Index in the decoded string pool. Use Document::as_str for either string kind.
+    Escaped(usize),
     Array(usize),
     Object(usize),
-}
-
-impl<'a> Node<'a> {
-    /// Both unescaped and decoded strings, including object keys.
-    pub fn as_str(&self) -> Option<&str> {
-        match self {
-            Node::String(s) => Some(*s),
-            Node::Escaped(s) => Some(s.as_str()),
-            _ => None,
-        }
-    }
 }
 
 #[derive(Drop)]
 pub struct Document<'a> {
     nodes: Vec<Node<'a>>,
+    escaped: Vec<String>,
 }
 
 pub fn from_slice<'a>(input: &'a [u8]) -> Result<Document<'a>, Error> {
     let mut p = Parser { input, pos: 0 };
     // Reserve for common records, bounding speculation on long single strings.
-    let mut nodes = Vec::with_capacity((input.len() / 12).min(32768));
-    p.index_value(&mut nodes, MAX_DEPTH)?;
+    let mut doc = Document {
+        nodes: Vec::with_capacity((input.len() / 12).min(32768)),
+        escaped: Vec::new(),
+    };
+    p.index_value(&mut doc, MAX_DEPTH)?;
     p.space();
     if p.pos != input.len() { return Err(Error::Syntax(p.pos)); }
-    Ok(Document { nodes })
+    Ok(doc)
 }
 
 impl<'a> Document<'a> {
     /// Root at index zero. No closing nodes or separate key table.
     pub fn nodes(&self) -> &[Node<'a>] {
         self.nodes.as_slice()
+    }
+
+    /// Borrow either a slice of the input or a decoded string from the pool.
+    pub fn as_str(&self, i: usize) -> Option<&str> {
+        match self.nodes.get(i)? {
+            Node::String(s) => Some(*s),
+            Node::Escaped(index) => Some(self.escaped.get(*index)?.as_str()),
+            _ => None,
+        }
     }
 
     /// First index after a subtree, possibly one past the entire document.
@@ -64,7 +67,7 @@ impl<'a> Document<'a> {
         let mut pos = object + 1;
         let mut found = None;
         while pos < *end {
-            let name = self.nodes.get(pos)?.as_str()?;
+            let name = self.as_str(pos)?;
             let value = self.after(pos)?;
             if name == key { found = Some(value); }
             pos = self.after(value)?;
@@ -83,8 +86,9 @@ impl<'a> Document<'a> {
             Node::Null => Value::Null,
             Node::Bool(b) => Value::Bool(*b),
             Node::Number(n) => Value::Number(Number::from_str(n)?),
-            Node::String(s) => Value::String(String::from(*s)),
-            Node::Escaped(s) => Value::String(s.clone()),
+            Node::String(_) | Node::Escaped(_) => {
+                Value::String(String::from(self.as_str(i).ok_or(Error::Syntax(i))?))
+            }
             Node::Array(end) => {
                 let mut items = Vec::new();
                 let mut pos = i + 1;
@@ -98,8 +102,7 @@ impl<'a> Document<'a> {
                 let mut fields = BTreeMap::new();
                 let mut pos = i + 1;
                 while pos < *end {
-                    let key = self.nodes.get(pos).ok_or(Error::Syntax(pos))?
-                        .as_str().ok_or(Error::Syntax(pos))?;
+                    let key = self.as_str(pos).ok_or(Error::Syntax(pos))?;
                     let value = self.after(pos).ok_or(Error::Syntax(pos))?;
                     fields.insert(String::from(key), self.materialize(value)?);
                     pos = self.after(value).ok_or(Error::Syntax(value))?;
@@ -111,20 +114,22 @@ impl<'a> Document<'a> {
 }
 
 impl<'a> Parser<'a> {
-    fn index_string(&mut self) -> Option<Node<'a>> {
+    fn index_string(&mut self, pool: &mut Vec<String>) -> Option<Node<'a>> {
         if !self.eat(b'"') { return None; }
         let first = self.string_run()?;
         if self.eat(b'"') { return Some(Node::String(first)); }
-        Some(Node::Escaped(self.escaped_string(first)?))
+        let index = pool.len();
+        pool.push(self.escaped_string(first)?);
+        Some(Node::Escaped(index))
     }
 
-    fn index_value(&mut self, nodes: &mut Vec<Node<'a>>, depth: u8) -> Result<(), Error> {
+    fn index_value(&mut self, doc: &mut Document<'a>, depth: u8) -> Result<(), Error> {
         self.space();
         let node = match self.peek() {
             b'n' => { self.literal(b"null")?; Node::Null }
             b't' => { self.literal(b"true")?; Node::Bool(true) }
             b'f' => { self.literal(b"false")?; Node::Bool(false) }
-            b'"' => self.index_string().ok_or(Error::Syntax(self.pos))?,
+            b'"' => self.index_string(&mut doc.escaped).ok_or(Error::Syntax(self.pos))?,
             b'-' | b'0'..=b'9' => {
                 if self.pos >= self.input.len() { return Err(Error::Syntax(self.pos)); }
                 let rest = &self.input[self.pos..];
@@ -137,31 +142,31 @@ impl<'a> Parser<'a> {
                 if depth == 0 { return Err(Error::DepthLimit); }
                 let object = self.next() == Some(b'{');
                 let close = if object { b'}' } else { b']' };
-                let index = nodes.len();
-                nodes.push(Node::Null);
+                let index = doc.nodes.len();
+                doc.nodes.push(Node::Null);
                 self.space();
                 if !self.eat(close) {
                     loop {
                         if object {
                             self.space();
-                            nodes.push(self.index_string().ok_or(Error::Syntax(self.pos))?);
+                            doc.nodes.push(self.index_string(&mut doc.escaped).ok_or(Error::Syntax(self.pos))?);
                             self.space();
                             if !self.eat(b':') { return Err(Error::Syntax(self.pos)); }
                         }
-                        self.index_value(nodes, depth - 1)?;
+                        self.index_value(doc, depth - 1)?;
                         self.space();
                         if self.eat(close) { break; }
                         if !self.eat(b',') { return Err(Error::Syntax(self.pos)); }
                     }
                 }
-                let end = nodes.len();
-                let slot = nodes.get_mut(index).ok_or(Error::Syntax(self.pos))?;
+                let end = doc.nodes.len();
+                let slot = doc.nodes.get_mut(index).ok_or(Error::Syntax(self.pos))?;
                 *slot = if object { Node::Object(end) } else { Node::Array(end) };
                 return Ok(());
             }
             _ => return Err(Error::Syntax(self.pos)),
         };
-        nodes.push(node);
+        doc.nodes.push(node);
         Ok(())
     }
 }
