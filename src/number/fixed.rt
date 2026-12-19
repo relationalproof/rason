@@ -253,10 +253,12 @@ pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
             return extended(bytes);
         };
         if exponent_marker(bytes[n]) { return None; }
-        // Both bytes are readable. A leading "-0" leaves room for all
-        // 19 fractional digits. read still checks the point and digits.
-        let extra = ((bytes[0] == b'-') & (bytes[1] == b'0')) as usize;
-        if n > 21 + extra { return extended(&bytes[..n]); }
+        // The interval reader keeps 19 coefficient digits plus the
+        // point. Neither the sign nor the zero before a point counts.
+        // A 20-digit integer still fits the ordinary reader's window.
+        let sign = (bytes[0] == b'-') as usize;
+        let extra = sign + (bytes[sign] == b'0') as usize;
+        if n > 20 + extra { return extended(&bytes[..n]); }
         n
     } else { bytes.len() };
     let (value, places, n) = read(bytes, hint)?;
@@ -272,7 +274,7 @@ pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
 #[inline(never)]
 #[total]
 fn extended(bytes: &[u8]) -> Option<(f64, usize)>
-    requires { 22 ≤ length bytes.now }
+    requires { 21 ≤ length bytes.now }
     ensures {
         (p : _) → result ≡ Some p → (0 < p.1) × (p.1 ≤ length bytes.now)
         × (specs.run Start (take p.1 bytes.now) ≡ Fraction)
@@ -282,6 +284,7 @@ fn extended(bytes: &[u8]) -> Option<(f64, usize)>
     let negative = bytes[0] == b'-';
     let start = negative as usize;
     let keep = start + if bytes[start] == b'0' { 21 } else { 20 };
+    if keep > bytes.len() { return None; }
     let (value, places, n) = read(bytes, keep)?;
     if n != keep || places == 0 { return None; }
     let x = magnitude(value, places)?;

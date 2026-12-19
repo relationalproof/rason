@@ -425,6 +425,32 @@ fn direct_fraction_preserves_each_tail_width_and_delimiter() {
 }
 
 #[test]
+fn direct_twenty_digit_fraction_uses_the_same_window_for_both_signs() {
+    use crate::number::fixed::prefix;
+    // The point and first 19 digits take 20 bytes before the last digit.
+    // These coefficients straddle u64::MAX and can round from 19 digits.
+    for text in ["184467440737095516.15", "184467440737095516.16", "184467440738.00000000",
+                 "999999999999999999.99", "1234.5678901234567890", "1.0000000000000000001"] {
+        for sign in ["", "-"] {
+            let token = format!("{}{}", sign, text);
+            let bits = crate::Number::from_str(token.as_str()).unwrap().as_f64().unwrap().to_bits();
+            let padded = format!("{},12345678901234567890", token);
+            let (x, n) = prefix(padded.as_bytes()).unwrap();
+            assert!(n == token.len() && x.to_bits() == bits);
+            assert!(crate::direct::from_slice::<f64>(token.as_bytes()).unwrap().to_bits() == bits);
+        }
+    }
+    // At 19 whole digits the retained prefix ends on the point.
+    // The ordinary reader must finish the token in this case.
+    for text in ["9999999999999999999.9", "-9999999999999999999.9"] {
+        let padded = format!("{}                                ", text);
+        assert!(prefix(padded.as_bytes()).is_none());
+        let bits = crate::Number::from_str(text).unwrap().as_f64().unwrap().to_bits();
+        assert!(crate::direct::from_slice::<f64>(padded.as_bytes()).unwrap().to_bits() == bits);
+    }
+}
+
+#[test]
 fn direct_fraction_capacity_across_two_blocks() {
     // With room for nineteen digits, 999 can take two full blocks
     // and 99999999999 can take one. Cross each limit by one.
