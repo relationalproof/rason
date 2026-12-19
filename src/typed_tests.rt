@@ -127,6 +127,35 @@ fn direct_fixed_prefix_and_rounding_boundaries() {
 }
 
 #[test]
+fn direct_integer_prefix_rounds_once_across_binary64_and_signed_limits() {
+    use crate::number::fixed::prefix;
+    // Halfway cases above 2^53 and at 2^63, where the spacing is 2048.
+    for (digits, bits) in [
+        ("9007199254740993", 0x4340000000000000u64),
+        ("9007199254740995", 0x4340000000000002),
+        ("9223372036854775807", 0x43e0000000000000),
+        ("9223372036854775808", 0x43e0000000000000),
+        ("9223372036854776832", 0x43e0000000000000),
+        ("9223372036854776833", 0x43e0000000000001),
+        ("9999999999999999999", 0x43e158e460913d00),
+    ] {
+        for (sign, mask) in [("", 0u64), ("-", 0x8000000000000000)] {
+            let text = format!("{}{}", sign, digits);
+            for suffix in ["", ",12345678901234567890"] {
+                let data = format!("{}{}", text, suffix);
+                let (x, used) = prefix(data.as_bytes()).unwrap();
+                assert!(x.to_bits() == (bits | mask) && used == text.len());
+            }
+            let exp = format!("{}e-2", text);
+            assert!(prefix(exp.as_bytes()).is_none());
+            let actual = crate::direct::from_slice::<f64>(exp.as_bytes()).unwrap();
+            let expected = crate::Number::from_str(exp.as_str()).unwrap().as_f64().unwrap();
+            assert!(actual.to_bits() == expected.to_bits());
+        }
+    }
+}
+
+#[test]
 fn direct_arrays_accept_only_json_whitespace_before_a_minus() {
     let mut data = *b"[0, -1.25]";
     for byte in 0..256u32 {

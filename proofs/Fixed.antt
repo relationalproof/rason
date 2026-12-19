@@ -95,3 +95,14 @@ number-fixed-magnitude-not_nan_div-result it =
     let nz : NotZero (of_int binary64 (pos d)) = grind_qf only ok in
     div_finite_nonzero binary64 (of_int binary64 (pos it.args.value)) (of_int binary64 (pos d))
         (finite_no_nan (of_int binary64 (pos it.args.value)) a.0.0) b.0.0 nz
+
+pub number-fixed-rounded_integer-returns-clause-nearest :
+    needs.number-fixed-rounded_integer-returns-clause-nearest-goal
+number-fixed-rounded_integer-returns-clause-nearest it =
+    grind_qf only (it.kept.is, it.rest.is, it.up.is, bit_and-two-pow-sub-one 11 it.args.normalized)
+
+pub number-fixed-rounded_integer-returns-clause-even :
+    needs.number-fixed-rounded_integer-returns-clause-even-goal
+number-fixed-rounded_integer-returns-clause-even it halfway =
+    grind_qf only (it.kept.is, it.rest.is, it.up.is, halfway,
+        bit_and-two-pow-sub-one 11 it.args.normalized, bit_and-two-pow-sub-one 1 it.kept.result)

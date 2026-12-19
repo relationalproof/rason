@@ -4,6 +4,7 @@ use std::simd::prelude::{i8x32, u8x8, u8x32, u32x8, SimdPartialOrd, SimdUint};
 use State::{Integer, Minus, Invalid, Fraction};
 ghost { from Rattle.rason.types use Start, Dot, Fraction };
 ghost { from native.List use get_or };
+ghost { from Prim.Native.Nat use ◌%◌ };
 ghost { from Rattle.core.specs.Numbers.Simd use any, leading_unset };
 ghost { from std.List use map };
 ghost { from native.Bool use ltb };
@@ -135,11 +136,44 @@ fn product(normalized: u64, places: usize) -> (u64, u64)
     (high, bias)
 }
 
+// A normalized u64 has 53 significant bits and 11 rounding bits.
+// The midpoint belongs to the even significand on either side.
+#[inline(always)]
+#[total]
+fn rounded_integer(normalized: u64) -> u64
+    ensures fits { result ≤ 2 ^ 53 }
+    ensures nearest {
+        (result * 2048 ≤ normalized + 1024)
+        × (normalized + 1024 ≤ (result + 1) * 2048)
+    }
+    ensures even {
+        normalized % 2048 ≡ 1024 → result % 2 ≡ 0
+    }
+{
+    let kept = normalized >> 11;
+    let rest = normalized & 2047;
+    let up = (rest > 1024) | ((rest == 1024) & (kept & 1 != 0));
+    kept + up as u64
+}
+
+#[inline(never)]
+#[total]
+fn large_integer(value: u64) -> f64
+    requires { 2 ^ 53 < value }
+{
+    let zeros = value.leading_zeros();
+    let significand = rounded_integer(value << zeros);
+    // One hidden bit is included in the addition. The rounded
+    // significand can also carry into the next binade.
+    let bias = 1023 + 63 - 1 - zeros as u64;
+    f64::from_bits((bias << 52) + significand)
+}
+
 #[inline(always)]
 #[total]
 fn magnitude(value: u64, places: usize) -> Option<f64> {
     if places == 0 || value == 0 {
-        if value > 1 << 53 { return None; }
+        if value > 1 << 53 { return Some(large_integer(value)); }
         return Some(value as i64 as f64);
     }
     // Both operands are exact in binary64. Only the division rounds.
