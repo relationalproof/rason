@@ -126,3 +126,28 @@ fn derived_single_field_defaults_only_for_absent_keys() {
     assert!(from_slice::<Required>(b"{}").is_err());
     assert!(from_slice::<Required>(br#"{"revision":null}"#).unwrap().revision.is_none());
 }
+
+#[test]
+fn record_headers_allow_layout_changes_and_empty_objects() {
+    let data = b"[{\r\n  \"rev\" \t:0},{\r\n  \"rev\" \t:  1 \n},\
+                  {},{ \r\n\t },{\"rev\":2},{\"r\\u0065v\":3},\
+                  {\"rev\":null},{\"other\":0 \n, \"rev\":4}]";
+    let rows = from_slice::<Vec<Revision>>(data).unwrap();
+    let mut values = Vec::new();
+    for row in rows { values.push(row.revision); }
+    assert!(values == vec![Some(0), Some(1), Some(7), Some(7), Some(2), Some(3), None, Some(4)]);
+}
+
+#[test]
+fn record_headers_reject_corrupted_separators_and_truncation() {
+    // A previous row primes both slots. Every damaged second row must fail,
+    // including a trailing comma after all required fields have been read.
+    for bad in [r#"{ "rev"   2}"#, r#"{ "rev"  :}"#, r#"{ "rev"  ::2}"#,
+                r#"{ "rev"  :2, }"#, r#"{ "rev"  :2 "x":1}"#,
+                r#"{ "rev"  :2, "x"  1}"#, r#"{ "rev"  :2, "x":}"#,
+                r#"{ "rev"  :2, "r\u0065v":3}"#, "{\u{000b}\"rev\":2}",
+                r#"{ "rev"  "#, r#"{ "rev"#] {
+        let input = format!(r#"[{{ "rev"  :1, "x":0}},{}]"#, bad);
+        assert!(from_slice::<Vec<Revision>>(input.as_bytes()).is_err());
+    }
+}
