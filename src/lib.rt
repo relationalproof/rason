@@ -4,6 +4,7 @@
 mod number;
 mod parser;
 mod strings;
+pub mod typed;
 mod writer;
 
 pub use number::Number;
@@ -21,6 +22,8 @@ pub enum Error {
     DepthLimit,
     Io(io::Error),
     Encoding,
+    Type(&'static str),
+    MissingField(&'static str),
 }
 
 /// Buffer the reader through EOF before decoding a single document.
@@ -32,3 +35,6 @@ pub fn from_reader<R: Read>(reader: &mut R) -> Result<Value, Error> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod typed_tests;

@@ -1,0 +1,56 @@
+use crate::{Error, Value};
+use crate::typed::{self, Deserialize, Serialize, field};
+use std::collections::BTreeMap;
+
+#[derive(Drop)]
+struct Reading {
+    id: u64,
+    units: String,
+    samples: Vec<Option<i32>>,
+}
+
+impl Serialize for Reading {
+    fn to_value(&self) -> Result<Value, Error> {
+        let mut fields = BTreeMap::new();
+        fields.insert("id".to_string(), self.id.to_value()?);
+        fields.insert("units".to_string(), self.units.to_value()?);
+        fields.insert("samples".to_string(), self.samples.to_value()?);
+        Ok(Value::Object(fields))
+    }
+}
+
+impl Deserialize for Reading {
+    fn from_value(value: Value) -> Result<Self, Error> {
+        let Value::Object(mut fields) = value else { return Err(Error::Type("object")); };
+        Ok(Reading {
+            id: field(&mut fields, "id")?,
+            units: field(&mut fields, "units")?,
+            samples: field(&mut fields, "samples")?,
+        })
+    }
+}
+
+#[test]
+fn application_type_round_trip() {
+    let text = r#"{"id":18446744073709551615,"samples":[-42,null,0],"units":"°C"}"#;
+    let reading = typed::from_str::<Reading>(text).unwrap();
+    assert!(reading.id == u64::MAX);
+    assert!(reading.samples == vec![Some(-42), None, Some(0)]);
+    assert!(typed::to_string(&reading).unwrap().as_str() == text);
+    let bytes = typed::to_vec(&reading).unwrap();
+    let again = typed::from_slice::<Reading>(&bytes).unwrap();
+    assert!(again.units.as_str() == "°C");
+}
+
+#[test]
+fn schema_errors() {
+    assert!(matches!(typed::from_str::<Reading>("{}"), Err(Error::MissingField(_))));
+    assert!(matches!(typed::from_str::<Reading>("[]"), Err(Error::Type(_))));
+    assert!(matches!(typed::from_str::<Reading>("{"), Err(Error::Syntax(_))));
+    assert!(typed::from_str::<Vec<u8>>("[256]").is_err());
+    assert!(typed::from_str::<i64>("9223372036854775808").is_err());
+    assert!(typed::from_str::<u64>("-1").is_err());
+    assert!(typed::from_str::<u32>("1.0").is_err());
+    assert!(typed::from_str::<bool>("1").is_err());
+    assert!(typed::from_str::<i64>("-9223372036854775808").unwrap() == i64::MIN);
+}

@@ -1,0 +1,144 @@
+//! Convert application types through the same Value representation as the JSON APIs.
+//! Decoding takes ownership so that strings can move out of the tree.
+use crate::{Error, Number, Value};
+use std::collections::BTreeMap;
+
+pub trait Serialize {
+    fn to_value(&self) -> Result<Value, Error>;
+}
+
+pub trait Deserialize: Drop {
+    fn from_value(value: Value) -> Result<Self, Error>;
+}
+
+pub fn from_slice<T: Deserialize>(input: &[u8]) -> Result<T, Error> {
+    T::from_value(crate::from_slice(input)?)
+}
+
+pub fn from_str<T: Deserialize>(input: &str) -> Result<T, Error> {
+    from_slice(input.as_bytes())
+}
+
+pub fn to_vec<T: Serialize>(value: &T) -> Result<Vec<u8>, Error> {
+    crate::to_vec(&value.to_value()?)
+}
+
+pub fn to_string<T: Serialize>(value: &T) -> Result<String, Error> {
+    crate::to_string(&value.to_value()?)
+}
+
+/// Remove a required field. Callers choose how to handle remaining fields.
+pub fn field<T: Deserialize>(
+    fields: &mut BTreeMap<String, Value>,
+    key: &'static str,
+) -> Result<T, Error> {
+    let value = fields.remove(key).ok_or(Error::MissingField(key))?;
+    T::from_value(value)
+}
+
+impl Serialize for bool {
+    fn to_value(&self) -> Result<Value, Error> {
+        Ok(Value::Bool(*self))
+    }
+}
+
+impl Deserialize for bool {
+    fn from_value(value: Value) -> Result<Self, Error> {
+        match value {
+            Value::Bool(b) => Ok(b),
+            _ => Err(Error::Type("boolean")),
+        }
+    }
+}
+
+impl Serialize for String {
+    fn to_value(&self) -> Result<Value, Error> {
+        Ok(Value::String(self.clone()))
+    }
+}
+
+impl Deserialize for String {
+    fn from_value(value: Value) -> Result<Self, Error> {
+        match value {
+            Value::String(s) => Ok(s),
+            _ => Err(Error::Type("string")),
+        }
+    }
+}
+
+impl Serialize for Number {
+    fn to_value(&self) -> Result<Value, Error> {
+        Ok(Value::Number(Number::from_str(self.as_str())?))
+    }
+}
+
+impl Deserialize for Number {
+    fn from_value(value: Value) -> Result<Self, Error> {
+        match value {
+            Value::Number(n) => Ok(n),
+            _ => Err(Error::Type("number")),
+        }
+    }
+}
+
+macro_rules! integer {
+    ($t:ty) => {
+        impl Serialize for $t {
+            fn to_value(&self) -> Result<Value, Error> {
+                Ok(Value::Number(Number::from_str(&self.to_string())?))
+            }
+        }
+
+        impl Deserialize for $t {
+            fn from_value(value: Value) -> Result<Self, Error> {
+                let number = Number::from_value(value)?;
+                number.as_str().parse::<$t>().map_err(|_| Error::Type(stringify!($t)))
+            }
+        }
+    };
+}
+
+integer!(u8);
+integer!(u32);
+integer!(u64);
+integer!(i32);
+integer!(i64);
+
+impl<T: Serialize> Serialize for Vec<T> {
+    fn to_value(&self) -> Result<Value, Error> {
+        let mut items = Vec::with_capacity(self.len());
+        for item in self {
+            items.push(item.to_value()?);
+        }
+        Ok(Value::Array(items))
+    }
+}
+
+impl<T: Deserialize> Deserialize for Vec<T> {
+    fn from_value(value: Value) -> Result<Self, Error> {
+        let Value::Array(items) = value else { return Err(Error::Type("array")); };
+        let mut out = Vec::with_capacity(items.len());
+        for item in items {
+            out.push(T::from_value(item)?);
+        }
+        Ok(out)
+    }
+}
+
+impl<T: Serialize> Serialize for Option<T> {
+    fn to_value(&self) -> Result<Value, Error> {
+        match self {
+            None => Ok(Value::Null),
+            Some(x) => x.to_value(),
+        }
+    }
+}
+
+impl<T: Deserialize> Deserialize for Option<T> {
+    fn from_value(value: Value) -> Result<Self, Error> {
+        match value {
+            Value::Null => Ok(None),
+            item => Ok(Some(T::from_value(item)?)),
+        }
+    }
+}
