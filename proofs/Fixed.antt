@@ -132,7 +132,7 @@ number-fixed-magnitude-not_nan_div-result it =
         (λ i x. eqb x (10 ^ i) && leb x (10 ^ 15)
             && not (is_zero (of_int binary64 (pos x))))
         0 it.args.places d refl it.element-value.is in
-    let a = of_int_exact (pos it.args.value) (omega only it.if-value-then-places-le15.is) in
+    let a = of_int_exact (pos it.args.value) (omega only it.if-value-lt1000000000000000.is) in
     let b = of_int_exact (pos d) (grind_qf only ok) in
     let nz : NotZero (of_int binary64 (pos d)) = grind_qf only ok in
     div_finite_nonzero binary64 (of_int binary64 (pos it.args.value)) (of_int binary64 (pos d))

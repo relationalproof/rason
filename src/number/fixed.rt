@@ -264,7 +264,8 @@ fn magnitude(value: u64, places: usize) -> Option<f64> {
         return Some(value as i64 as f64);
     }
     // Both operands are exact in binary64. Only the division rounds.
-    if places <= 15 && value <= 1 << 53 {
+    // Keep equal-length nonzero coefficients on the same path.
+    if places <= 15 && value < 1_000_000_000_000_000 {
         let scale = DIVISORS[places];
         return Some(value as i64 as f64 / scale as i64 as f64);
     }
