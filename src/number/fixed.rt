@@ -325,20 +325,22 @@ fn nonzero_tail(bytes: &[u8]) -> bool
     false
 }
 
-// At this magnitude all binary64 midpoints are even integers.
-// For a nonzero fraction use the odd integer in the same open
-// interval between consecutive even integers. Keep exact ties intact.
+// The smallest binary64 step in [10^18, 10^19) is 128.
+// Every midpoint is a multiple of 64. Only those integer parts
+// can need the fraction to distinguish a tie from a value above it.
 #[inline(always)]
 #[total]
-fn representative(value: u64, nonzero: bool) -> u64
+fn representative(value: u64, fraction: &[u8]) -> u64
     requires { (1000000000000000000 ≤ value) × (value < 10000000000000000000) }
-    ensures exact { nonzero ≡ false → result ≡ value }
-    ensures odd { nonzero ≡ true → result ≡ 2 * (value / 2) + 1 }
+    ensures exact { specs.nonzero_tail fraction.now ≡ false → result ≡ value }
     ensures bounds { (value ≤ result) × (result ≤ value + 1) }
-    ensures below { (m : ℕ) → (result < 2 * m) ↔ (value < 2 * m) }
-    ensures tie { (m : ℕ) → (result ≡ 2 * m) ↔ ((value ≡ 2 * m) × (nonzero ≡ false)) }
+    ensures below { (m : ℕ) → (result < 64 * m) ↔ (value < 64 * m) }
+    ensures tie {
+        (m : ℕ) → (result ≡ 64 * m) ↔ ((value ≡ 64 * m) × (specs.nonzero_tail fraction.now ≡ false))
+    }
 {
-    value + (nonzero & (value & 1 == 0)) as u64
+    if value & 63 != 0 { return value; }
+    value + nonzero_tail(fraction) as u64
 }
 
 // With 19 whole digits the ordinary interval prefix would end on
@@ -359,8 +361,7 @@ fn whole_decimal(bytes: &[u8], start: usize) -> Option<(f64, usize)>
     let first = bytes[start + 20];
     if first < b'0' || first > b'9' { return None; }
     let end = fraction_tail(bytes, start + 21);
-    let sticky = first != b'0' || nonzero_tail(&bytes[start + 21..end]);
-    let x = large_integer(representative(value, sticky));
+    let x = large_integer(representative(value, &bytes[start + 20..end]));
     Some((x, end))
 }
 

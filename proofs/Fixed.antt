@@ -118,18 +118,18 @@ number-fixed-rounded_integer-returns-clause-even it halfway =
     grind_qf only (it.kept.is, it.rest.is, it.up.is, halfway,
         bit_and-two-pow-sub-one 11 it.args.normalized, bit_and-two-pow-sub-one 1 it.kept.result)
 
-pub number-fixed-representative-returns-clause-odd :
-    needs.number-fixed-representative-returns-clause-odd-goal
-number-fixed-representative-returns-clause-odd it nonzero =
-    grind_qf only (nonzero, bit_and-two-pow-sub-one 1 it.args.value)
+-- The low six bits suffice to exclude every possible midpoint.
+pub number-fixed-representative-returns-then-value-ne0-clause-tie :
+    needs.number-fixed-representative-returns-then-value-ne0-clause-tie-goal
+number-fixed-representative-returns-then-value-ne0-clause-tie it m =
+    grind_qf only (it.if-value-ne0.is, bit_and-two-pow-sub-one 6 it.args.value)
 
--- All binary64 rounding boundaries in this range are even integers.
 pub number-fixed-representative-returns-clause-below :
     needs.number-fixed-representative-returns-clause-below-goal
 number-fixed-representative-returns-clause-below it m =
-    grind_qf only (bit_and-two-pow-sub-one 1 it.args.value)
+    grind_qf only (it.if-value-ne0.is, bit_and-two-pow-sub-one 6 it.args.value)
 
 pub number-fixed-representative-returns-clause-tie :
     needs.number-fixed-representative-returns-clause-tie-goal
 number-fixed-representative-returns-clause-tie it m =
-    grind_qf only (bit_and-two-pow-sub-one 1 it.args.value)
+    grind_qf only (it.if-value-ne0.is, bit_and-two-pow-sub-one 6 it.args.value, it.nonzero_tail.ensures.value)
