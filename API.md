@@ -227,6 +227,54 @@ It shares the document parser and requires no retained tree.
 See the [generated schema benchmarks](bench/DERIVE.md) for matched Rust and
 Go schemas, including shuffled keys and extra fields.
 
+### Visit an array without a temporary vector
+
+Implement `direct::Elements` to consume one value at a time. Pass the
+accumulator to `Input::array`. A `Vec<T>` already implements this trait
+when `T` implements `Decode`, so a visitor can append several rows to
+one buffer. This example flattens an array of arrays.
+
+```rattle
+use rason::{Error, direct::{Decode, Elements, Input, from_slice}};
+
+#[derive(Drop)]
+struct Samples {
+    values: Vec<f64>,
+}
+
+impl<'a> Elements<'a> for Samples {
+    fn element(&mut self, row: Input<'_, 'a>) -> Result<(), Error> {
+        row.array(&mut self.values)
+    }
+}
+
+impl<'a> Decode<'a> for Samples {
+    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
+        let mut out = Samples { values: Vec::new() };
+        input.array(&mut out)?;
+        Ok(out)
+    }
+}
+
+fn main() {
+    let samples = from_slice::<Samples>(b"[[1,2],[],[3.5]]").unwrap();
+    assert!(samples.values.len() == 3);
+    assert!(samples.values.last().unwrap().to_bits() == 0x400c000000000000);
+}
+```
+
+The parser still takes a complete byte slice. Each callback receives
+one element in source order. Read it, visit its array or object, or
+validate and discard it with `skip`. Empty arrays call no callbacks.
+Return errors with `?`. The parser detects an unconsumed element and
+checks delimiters and nesting depth. If a later element fails, earlier
+changes to an external accumulator remain. Keep the accumulator local
+until the full decode succeeds when partial results would be unsafe.
+
+The [polygon example](bench/src/polygon.rt) checks the number of components
+appended for each position. The [array tests](src/direct_tests.rt) also
+show how to borrow unescaped text and validate skipped elements.
+
 ## Direct byte arrays
 
 ```rattle

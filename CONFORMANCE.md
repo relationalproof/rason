@@ -126,6 +126,13 @@ functional contracts go further.
   Cache population, hint collisions, the association with the decoded name
   and fallback on a miss are covered by tests. The parser still
   checks whitespace after the colon and decodes every value on every hit.
+- The [array visitor](src/parser/direct.rt) and `Vec<T>` decoder use the
+  same loop. Each child receives a fresh completion flag. The parser
+  requires it before advancing to the next element. The separator check
+  also serves indexed containers and syntax validation. [Tests](src/direct_tests.rt)
+  cover nested visitors, skipped values, missing delimiters, ignored
+  conversion failures and the depth boundary. The callback protocol
+  has no separate functional proof.
 - [Direct byte decoding](src/parser/byte_array.rt) has a total SIMD kernel.
   [Its proof](proofs/ByteArray.antt) covers each lane of any successful
   block, including wrapping subtraction. Output lane `i` is below 10,
