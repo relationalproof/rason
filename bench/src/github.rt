@@ -1,11 +1,11 @@
 //! Decode every field of a Git Trees response. Keep this schema outside the library.
-use rason::{Error, Value, direct::{self, Decode, Fields, Input}, typed::{self, Serialize}};
+use rason::{Error, Value, direct::{self, Decode}, typed::{self, Serialize}};
 use std::collections::BTreeMap;
 use std::hint::black_box;
 use std::io::{self, Write};
 use std::time::Instant;
 
-#[derive(Drop)]
+#[derive(Drop, rason::Decode)]
 struct Tree<T> {
     sha: T,
     url: T,
@@ -13,94 +13,16 @@ struct Tree<T> {
     truncated: bool,
 }
 
-#[derive(Drop)]
+#[derive(Drop, rason::Decode)]
 struct Entry<T> {
     path: T,
     mode: T,
+    #[json_name("type")]
     kind: T,
     sha: T,
+    #[json_default(None)]
     size: Option<u64>,
     url: T,
-}
-
-#[derive(Drop)]
-struct TreeFields<T> {
-    sha: Option<T>,
-    url: Option<T>,
-    tree: Option<Vec<Entry<T>>>,
-    truncated: Option<bool>,
-}
-
-#[derive(Drop)]
-struct EntryFields<T> {
-    path: Option<T>,
-    mode: Option<T>,
-    kind: Option<T>,
-    sha: Option<T>,
-    size: Option<Option<u64>>,
-    url: Option<T>,
-}
-
-fn assign<'a, T: Decode<'a>>(slot: &mut Option<T>, input: Input<'_, 'a>) -> Result<(), Error> {
-    if slot.is_some() { return Err(Error::Type("unique field")); }
-    *slot = Some(input.read()?);
-    Ok(())
-}
-
-impl<'a, T: Decode<'a>> Fields<'a> for TreeFields<T> {
-    fn field(&mut self, key: &str, input: Input<'_, 'a>) -> Result<(), Error> {
-        match key {
-            "sha" => assign(&mut self.sha, input),
-            "url" => assign(&mut self.url, input),
-            "tree" => assign(&mut self.tree, input),
-            "truncated" => assign(&mut self.truncated, input),
-            _ => input.skip(),
-        }
-    }
-}
-
-impl<'a, T: Decode<'a>> Fields<'a> for EntryFields<T> {
-    fn field(&mut self, key: &str, input: Input<'_, 'a>) -> Result<(), Error> {
-        match key {
-            "path" => assign(&mut self.path, input),
-            "mode" => assign(&mut self.mode, input),
-            "type" => assign(&mut self.kind, input),
-            "sha" => assign(&mut self.sha, input),
-            "size" => assign(&mut self.size, input),
-            "url" => assign(&mut self.url, input),
-            _ => input.skip(),
-        }
-    }
-}
-
-impl<'a, T: Decode<'a>> Decode<'a> for Tree<T> {
-    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
-        let mut fields = TreeFields { sha: None, url: None, tree: None, truncated: None };
-        input.object(&mut fields)?;
-        Ok(Tree {
-            sha: fields.sha.ok_or(Error::MissingField("sha"))?,
-            url: fields.url.ok_or(Error::MissingField("url"))?,
-            tree: fields.tree.ok_or(Error::MissingField("tree"))?,
-            truncated: fields.truncated.ok_or(Error::MissingField("truncated"))?,
-        })
-    }
-}
-
-impl<'a, T: Decode<'a>> Decode<'a> for Entry<T> {
-    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
-        let mut fields = EntryFields {
-            path: None, mode: None, kind: None, sha: None, size: None, url: None,
-        };
-        input.object(&mut fields)?;
-        Ok(Entry {
-            path: fields.path.ok_or(Error::MissingField("path"))?,
-            mode: fields.mode.ok_or(Error::MissingField("mode"))?,
-            kind: fields.kind.ok_or(Error::MissingField("type"))?,
-            sha: fields.sha.ok_or(Error::MissingField("sha"))?,
-            size: fields.size.unwrap_or(None),
-            url: fields.url.ok_or(Error::MissingField("url"))?,
-        })
-    }
 }
 
 impl<T: Serialize + Drop> Serialize for Tree<T> {
