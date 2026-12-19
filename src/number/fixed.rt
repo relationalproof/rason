@@ -51,11 +51,14 @@ fn integer_groups(bytes: &[u8], start: usize, head: u64) -> (u64, usize)
 #[inline(always)]
 #[total]
 fn integer_tail(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
-    requires bound { (start + 8 ≤ length bytes.now) × (value < 1000) × (0 < width) × (width ≤ 8) }
+    requires bound { (start + 8 ≤ length bytes.now) × (value < 100000000000) × (0 < width) × (width ≤ 8) }
     requires prefix {
         let xs = take start bytes.now in
         (specs.run Start xs ≡ Integer) × (specs.after_point 0 xs ≡ 0)
         × (specs.coefficient 0 xs ≡ value)
+    }
+    ensures bound {
+        (n : ℕ) → result ≡ Some n → value < 1000 → n < 100000000000
     }
     ensures prefix {
         (n : ℕ) → result ≡ Some n →
@@ -125,6 +128,14 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                 return Some((digits, width, hint));
             }
             if i == hint { return Some((value, 0, i)); }
+            // Each successful group preserves the integer state. At
+            // most three leading digits plus two groups fit in u64.
+            if i + 8 < hint {
+                if let Some(n) = integer_tail(bytes, i, value, 8) {
+                    value = n;
+                    i += 8;
+                }
+            }
             if i < hint && hint <= i + 8 {
                 if let Some(n) = integer_tail(bytes, i, value, hint - i) {
                     return Some((n, 0, hint));

@@ -36,6 +36,7 @@ from Rattle.rason.crate.needs use number-fixed-whole_decimal-fraction_tail-end-r
 from native.Nat use pow-add, min-eq_left
 from Prim.Native.Nat use ◌^◌
 from Rattle.rason.crate.needs use number-fixed-last_digit-returns-clause-prefix-goal
+from Rattle.rason.crate.needs use number-fixed-read-append_eight-requires-clause-prefix-goal
 from Rattle.rason.crate.needs use number-fixed-read-append_tail-requires-clause-prefix-goal
 from Rattle.rason.crate.needs use number-fixed-read-loop-i-then-bytes-eq46-init-goal
 from Rattle.rason.crate.needs use number-fixed-read-loop-i-then-bytes-eq46-preserved-goal
@@ -109,6 +110,14 @@ number-fixed-last_digit-returns-clause-prefix known n found =
     let i = known.args.start in
     let b = known.element-bytes.value in
     grind_qf (found, take_next xs i known.element-bytes.is, run_next Start (take i xs) b,
+        point_next 0 (take i xs) b, coefficient_next 0 (take i xs) b)
+
+pub number-fixed-read-append_eight-requires-clause-prefix {𝓁} : number-fixed-read-append_eight-requires-clause-prefix-goal {𝓁}
+number-fixed-read-append_eight-requires-clause-prefix known =
+    let xs = known.args.bytes.now in
+    let i = known.after-match-state-2.i in
+    let b = known.element-bytes-2.value in
+    grind_qf (take_next xs i known.element-bytes-2.is, run_next Start (take i xs) b,
         point_next 0 (take i xs) b, coefficient_next 0 (take i xs) b)
 
 pub number-fixed-read-append_tail-requires-clause-prefix {𝓁} : number-fixed-read-append_tail-requires-clause-prefix-goal {𝓁}
