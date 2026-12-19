@@ -5,7 +5,7 @@ import json
 import random
 import re
 
-from interop import round_trip, run
+from interop import decode, round_trip, run
 
 NUMBER = re.compile(rb"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
 
@@ -120,6 +120,36 @@ def mixed_string_runs():
     print(f"Mixed ASCII and UTF-8 runs: {cases} documents")
 
 
+def container_cases():
+    # A complete tree includes empty siblings, every scalar kind and both
+    # closing delimiters. Keep punctuation out of the string tokens.
+    value = [{"a": [True, False, None, -12, "水", {}, []], "b": {"k": 0}}, [], {}]
+    for indent in (None, "    ", "\t", " \t "):
+        data = json.dumps(value, ensure_ascii=False, indent=indent).encode()
+        yield data
+        for i, c in enumerate(data):
+            if c in b"[]{}:,":
+                yield data[:i]
+                for other in b"[]{}:,\x0b":
+                    if other != c:
+                        yield data[:i] + bytes([other]) + data[i + 1:]
+
+
+def container_boundaries():
+    accepted = rejected = 0
+    for data in container_cases():
+        try:
+            expected = decode(data)
+        except ValueError:
+            run(data, reject=True)
+            rejected += 1
+        else:
+            if decode(run(data), output=True) != expected:
+                raise AssertionError(f"container value changed: {data!r}")
+            accepted += 1
+    print(f"Container boundaries: {accepted} valid and {rejected} malformed documents")
+
+
 def generated():
     rng = random.Random(8259)
 
@@ -158,4 +188,5 @@ if __name__ == "__main__":
     string_boundaries()
     escaped_utf8_runs()
     mixed_string_runs()
+    container_boundaries()
     generated()
