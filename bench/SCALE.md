@@ -120,10 +120,10 @@ negative groups were already eligible for interval rounding. The
 | digits20-mixed-negative | 1.11× / 1.06× | 15/16 |
 | digits20-mixed-alternating | 1.40× / 1.42× | 16/16 |
 
-The guarded scale sweep for the final revision did not finish under
-the load limit. A sample timed out after 120 seconds. The scale
-throughput table therefore applies only to
-`d8ff741`. The counters below cover the final binary. The separate
+On the final revision both the scale comparison and the seven-reader
+timing run hit the 120-second host-load timeout. We excluded all
+partial samples. The scale throughput table therefore applies only
+to `d8ff741`. The counters below cover the final binary. The separate
 Canada runs completed for both revisions.
 
 ## Final revision hardware counters
