@@ -8,8 +8,9 @@ from pathlib import Path
 import random
 
 from common import corpus
+from documents import documents
 from load_guard import LoadGuard
-from run import ROOT, RASON, invoke, measure, trees
+from run import ROOT, RASON, encode, invoke, measure, trees
 
 
 def inputs(seed):
@@ -30,9 +31,26 @@ def inputs(seed):
     yield "deep-tabs", json.dumps(value, indent="\t").encode()
 
 
-def cases(seed):
+def string_inputs(seed):
+    yield from corpus()
+    yield next(documents())  # Git Tree as a full document, with no typed decoder.
+    for name, data in trees(seed, padded=False):
+        if name in {"records", "text", "escapes"}:
+            yield name, data
+    # Keep total payload near 256 KiB while varying string length.
+    rng = random.Random(seed)
+    alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+    payload = "".join(rng.choices(alphabet, k=262144))
+    for n in (4, 12, 32, 128, 4096):
+        yield f"ascii-{n}", encode([payload[i:i+n] for i in range(0, len(payload)-n+1, n)])
+    for n in (4, 128, 1024):
+        yield f"utf8-{7*n}", encode(["水🌍" * n] * (262144 // (7*n)))
+
+
+def cases(seed, *, strings=False):
+    source = string_inputs if strings else inputs
     for mode in ("document", "parse"):
-        for name, data in inputs(seed):
+        for name, data in source(seed):
             yield mode + "/" + name, data
 
 
@@ -50,6 +68,7 @@ def main():
     parser.add_argument("--cycles", type=int, default=6, help="pairs of alternating rounds")
     parser.add_argument("--ms", type=int, default=30)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--strings", action="store_true", help="use the string scanner fixtures")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--max-busy", type=int)
     parser.add_argument("--out", type=Path, default=ROOT / "build/scans.json")
@@ -64,14 +83,14 @@ def main():
     if args.reverse:
         paths = dict(reversed(list(paths.items())))
     settings = dict(only="scans", seed=args.seed, cpu=args.cpu, rounds=args.cycles * 2,
-                    ms=args.ms, reverse=args.reverse, max_busy=args.max_busy,
+                    ms=args.ms, strings=args.strings, reverse=args.reverse, max_busy=args.max_busy,
                     binary_sha256={k: hashlib.sha256(p.read_bytes()).hexdigest()
                                    for k, p in paths.items()})
     if guard:
         settings["min_child_share"] = guard.min_share
     report = {"settings": settings, "cases": {}}
     print("Input MB/s".ljust(26), "   before    rason    ratio")
-    for label, data in cases(args.seed):
+    for label, data in cases(args.seed, strings=args.strings):
         mode = label.split("/")[0]
         group = {k: (p, mode) for k, p in paths.items()}
         expected = invoke(group["before"], data)

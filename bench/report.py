@@ -19,7 +19,7 @@ def fixtures(settings):
     seed = settings["seed"]
     mode = settings["only"]
     if mode == "scans":
-        yield from scan_cases(seed)
+        yield from scan_cases(seed, strings=settings.get("strings", False))
     if mode == "peers":
         for label, data, _ in peer_cases(seed):
             yield label, data

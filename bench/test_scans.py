@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from report import audit
 from run import measure
-from scans import inputs, tokens
+from scans import inputs, string_inputs, tokens
 
 
 class ScansTest(unittest.TestCase):
@@ -21,6 +21,19 @@ class ScansTest(unittest.TestCase):
                 values = json.loads(data, parse_float=str)
                 self.assertEqual(len(values) * n, 262144)
                 self.assertTrue(all(len(x.split(".")[1]) == n for x in values))
+
+    @patch("scans.corpus", return_value=[])
+    @patch("scans.documents", return_value=iter([("github", b"{}")]))
+    def test_string_byte_lengths(self, documents, corpus):
+        lengths = []
+        for name, data in string_inputs(42):
+            if name.startswith(("ascii-", "utf8-")):
+                n = int(name.split("-")[1])
+                strings = json.loads(data)
+                self.assertEqual(len(strings), 262144 // n)
+                self.assertTrue(all(len(s.encode()) == n for s in strings))
+                lengths.append(n)
+        self.assertEqual(lengths, [4, 12, 32, 128, 4096, 28, 896, 7168])
 
     @patch("scans.inputs", return_value=[("sample", b"[1]")])
     def test_revision_ratio_and_audit(self, _):
