@@ -3,6 +3,7 @@ use super::{State, step};
 use std::simd::prelude::{u8x8, u8x32, u32x8, SimdPartialOrd, SimdUint};
 use State::{Integer, Minus, Invalid};
 ghost { from Rattle.rason.types use Start, Dot, Fraction };
+ghost { from native.List use get_or };
 
 #[inline(always)]
 #[total]
@@ -203,7 +204,10 @@ fn append_eight(bytes: &[u8], start: usize, value: u64, hint: usize) -> Option<u
 #[inline(always)]
 #[total]
 fn eight(block: u8x8) -> Option<u64>
-    ensures {
+    ensures complete {
+        ((i : ℕ) → i < 8 → specs.digit (get_or block i 0) ≡ true) → result ≢ None
+    }
+    ensures sound {
         (n : ℕ) → result ≡ Some n →
         (n < 100000000) × (specs.run Dot block ≡ Fraction)
         × (specs.after_point 1 block ≡ 9)
