@@ -114,6 +114,11 @@ End-to-end parsing and writing are covered by tests.
 
 ### Direct polygon decoding
 
+The [eight-digit SIMD reader](bench/EIGHT.md) reduced user instructions
+by **12.7–13.5%** on both Canada files relative to `295a378`. Shorter
+inputs with six or seven fractional digits cost about 3% more instructions.
+The timing results below describe the earlier scalar accumulator.
+
 The [typed polygon benchmark](bench/FIXED.md) reads a known schema and
 collects 111,126 binary64 components into one vector. The direct reader
 gained **23–32% throughput** over [the previous revision](bench/POLYGON.md)

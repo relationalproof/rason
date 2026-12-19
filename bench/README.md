@@ -1,6 +1,11 @@
 # Rason benchmarks
 
-The [direct binary64 comparison](FIXED.md) measures the fixed-point
+The [eight-digit SIMD comparison](EIGHT.md) covers the Canada files,
+seven fixed widths, a mixed-width input and four controls. Use
+`bench/scans.py --fractions --before PATH` for paired timings and
+`bench/counters.py` for Linux instruction and branch counts.
+
+The [earlier direct binary64 comparison](FIXED.md) measures the fixed-point
 reader against the previous Rason revision and five other libraries.
 Use `bench/scans.py --floats --before PATH` to compare revisions, including
 exponent and long-fraction controls.
