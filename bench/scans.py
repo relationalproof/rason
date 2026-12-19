@@ -47,8 +47,22 @@ def string_inputs(seed):
         yield f"utf8-{7*n}", encode(["水🌍" * n] * (262144 // (7*n)))
 
 
-def cases(seed, *, strings=False):
-    source = string_inputs if strings else inputs
+def unicode_inputs(seed):
+    yield from string_inputs(seed)
+    for name, phrase in [
+        ("latin", "àéîñß"), ("cjk", "在臺北吃小籠包。"), ("hangul", "한국어 처리 속도"),
+        ("emoji", "🌏🫖🍀🚀"), ("mixed", "Rattle 自動驗證 1 → 2 🚀!"),
+    ]:
+        # Cut only between phrases. Labels give the actual UTF-8 byte lengths.
+        for target in (1024, 8192):
+            text = phrase * (target // len(phrase.encode()))
+            size = len(text.encode())
+            yield f"{name}-{size}", encode([text] * (262144 // size))
+    yield "ascii-8192", encode(["ordinary English" * 512] * 32)
+
+
+def cases(seed, *, suite="numbers"):
+    source = {"numbers": inputs, "strings": string_inputs, "utf8": unicode_inputs}[suite]
     for mode in ("document", "parse"):
         for name, data in source(seed):
             yield mode + "/" + name, data
@@ -68,7 +82,12 @@ def main():
     parser.add_argument("--cycles", type=int, default=6, help="pairs of alternating rounds")
     parser.add_argument("--ms", type=int, default=30)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--strings", action="store_true", help="use the string scanner fixtures")
+    fixtures = parser.add_mutually_exclusive_group()
+    fixtures.add_argument("--strings", dest="suite", action="store_const", const="strings",
+                          help="use the string scanner fixtures")
+    fixtures.add_argument("--utf8", dest="suite", action="store_const", const="utf8",
+                          help="include long strings from multiple scripts")
+    parser.set_defaults(suite="numbers")
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--max-busy", type=int)
     parser.add_argument("--out", type=Path, default=ROOT / "build/scans.json")
@@ -83,14 +102,14 @@ def main():
     if args.reverse:
         paths = dict(reversed(list(paths.items())))
     settings = dict(only="scans", seed=args.seed, cpu=args.cpu, rounds=args.cycles * 2,
-                    ms=args.ms, strings=args.strings, reverse=args.reverse, max_busy=args.max_busy,
+                    ms=args.ms, suite=args.suite, reverse=args.reverse, max_busy=args.max_busy,
                     binary_sha256={k: hashlib.sha256(p.read_bytes()).hexdigest()
                                    for k, p in paths.items()})
     if guard:
         settings["min_child_share"] = guard.min_share
     report = {"settings": settings, "cases": {}}
     print("Input MB/s".ljust(26), "   before    rason    ratio")
-    for label, data in cases(args.seed, strings=args.strings):
+    for label, data in cases(args.seed, suite=args.suite):
         mode = label.split("/")[0]
         group = {k: (p, mode) for k, p in paths.items()}
         expected = invoke(group["before"], data)

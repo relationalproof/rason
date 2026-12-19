@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from report import audit
 from run import measure
-from scans import inputs, string_inputs, tokens
+from scans import inputs, string_inputs, tokens, unicode_inputs
 
 
 class ScansTest(unittest.TestCase):
@@ -34,6 +34,17 @@ class ScansTest(unittest.TestCase):
                 self.assertTrue(all(len(s.encode()) == n for s in strings))
                 lengths.append(n)
         self.assertEqual(lengths, [4, 12, 32, 128, 4096, 28, 896, 7168])
+
+    @patch("scans.string_inputs", return_value=[])
+    def test_long_string_controls(self, _):
+        fixtures = dict(unicode_inputs(42))
+        self.assertEqual(len(fixtures), 11)
+        for name, data in fixtures.items():
+            n = int(name.split("-")[1])
+            strings = json.loads(data)
+            self.assertEqual(len(strings), 262144 // n)
+            self.assertTrue(all(len(s.encode()) == n for s in strings))
+            self.assertEqual(strings[0].isascii(), name.startswith("ascii-"))
 
     @patch("scans.inputs", return_value=[("sample", b"[1]")])
     def test_revision_ratio_and_audit(self, _):
