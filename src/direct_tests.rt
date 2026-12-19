@@ -190,3 +190,71 @@ fn array_visitors_append_borrowed_and_decoded_text_across_rows() {
         assert!(from_slice::<Flatten>(bad.as_bytes()).is_err());
     }
 }
+
+#[derive(Drop)]
+struct SkipRest {
+    first: Option<u64>,
+}
+
+impl<'a> crate::direct::Elements<'a> for SkipRest {
+    fn element(&mut self, input: Input<'_, 'a>) -> Result<(), Error> {
+        if self.first.is_none() {
+            self.first = Some(input.read()?);
+        } else {
+            input.skip()?;
+        }
+        Ok(())
+    }
+}
+
+impl<'a> Decode<'a> for SkipRest {
+    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
+        let mut out = SkipRest { first: None };
+        input.array(&mut out)?;
+        Ok(out)
+    }
+}
+
+#[test]
+fn skipped_elements_count_toward_depth_and_must_be_valid() {
+    assert!(from_slice::<SkipRest>(b"[]").unwrap().first.is_none());
+    let text = br#"[7, null, {"a":[1e400,2]}, "text"]"#;
+    assert!(from_slice::<SkipRest>(text).unwrap().first == Some(7));
+    for bad in ["[7,]", "[7,01]", "[7,[1,2,]]", "[7,{} {}]", "[7,1e+]"] {
+        let Err(Error::Syntax(expected)) = crate::validate(bad.as_bytes()) else { panic!(); };
+        let Err(Error::Syntax(got)) = from_slice::<SkipRest>(bad.as_bytes()) else { panic!(); };
+        assert!(got == expected);
+    }
+    let mut inner = String::from("0");
+    for _ in 1..MAX_DEPTH { inner = format!("[{}]", inner); }
+    assert!(from_slice::<SkipRest>(format!("[7,{}]", inner).as_bytes()).is_ok());
+    let too_deep = format!("[7,[{}]]", inner);
+    assert!(matches!(from_slice::<SkipRest>(too_deep.as_bytes()), Err(Error::DepthLimit)));
+}
+
+#[derive(Drop)]
+struct Buggy;
+
+impl<'a> crate::direct::Elements<'a> for Buggy {
+    fn element(&mut self, input: Input<'_, 'a>) -> Result<(), Error> {
+        // Simulate an application swallowing a failed conversion.
+        let _ = input.read::<Vec<bool>>();
+        Ok(())
+    }
+}
+
+impl<'a> Decode<'a> for Buggy {
+    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
+        let mut out = Buggy;
+        input.array(&mut out)?;
+        Ok(out)
+    }
+}
+
+#[test]
+fn failed_element_cannot_complete_an_array() {
+    assert!(from_slice::<Buggy>(b"[[true],[]]").is_ok());
+    for bad in ["[1]", "[[true],]", "[[true,]", "[[true],[0]]"] {
+        assert!(from_slice::<Buggy>(bad.as_bytes()).is_err());
+    }
+}
