@@ -8,7 +8,7 @@ pub mod typed;
 mod writer;
 
 pub use number::Number;
-pub use parser::{Value, byte_array, from_slice, from_str};
+pub use parser::{Value, byte_array, document, from_slice, from_str};
 pub use writer::{to_string, to_string_pretty, to_vec, to_vec_pretty, to_writer, to_writer_pretty};
 use std::io::{self, Read};
 
@@ -38,3 +38,6 @@ mod tests;
 
 #[cfg(test)]
 mod typed_tests;
+
+#[cfg(test)]
+mod document_tests;

@@ -1,0 +1,38 @@
+use crate::{Error, MAX_DEPTH, from_slice, to_vec};
+use crate::document::{self, Node};
+
+#[test]
+fn document_preserves_order_and_borrows_unescaped_tokens() {
+    let text = br#"{"k":[true,{"x":"hi"}],"\u006B":"\uD83D\uDE80","n":-0.10e+2}"#;
+    let doc = document::from_slice(text).unwrap();
+    let nodes = doc.nodes();
+    assert!(nodes.len() == 11);
+    assert!(doc.after(0) == Some(11));
+    assert!(doc.after(2) == Some(7));
+    assert!(doc.after(11).is_none());
+    assert!(doc.get(0, "k") == Some(8));
+    assert!(doc.get(4, "x") == Some(6));
+    assert!(doc.get(0, "x").is_none());
+    assert!(doc.get(2, "x").is_none());
+    assert!(doc.get(usize::MAX, "k").is_none());
+    assert!(matches!(nodes.get(6), Some(Node::String(s)) if *s == "hi"));
+    assert!(matches!(nodes.get(8), Some(Node::Escaped(s)) if s.as_str() == "🚀"));
+    assert!(matches!(nodes.get(10), Some(Node::Number(s)) if *s == "-0.10e+2"));
+    assert!(to_vec(&doc.to_value().unwrap()).unwrap() == to_vec(&from_slice(text).unwrap()).unwrap());
+}
+
+#[test]
+fn document_errors_and_nesting_match_owned() {
+    for bad in ["", "[1,]", "{1:2}", "null 0", "1e-", "[[] true]", r#""\uDE00""#,
+                r#"{"bad" 1}"#, r#"{"k":[1,2}"#, r#"{"k":"a\q"}"#] {
+        let Err(Error::Syntax(expected)) = from_slice(bad.as_bytes()) else { panic!(); };
+        let Err(Error::Syntax(got)) = document::from_slice(bad.as_bytes()) else { panic!(); };
+        assert!(expected == got);
+    }
+    let mut text = String::from("null");
+    for _ in 0..MAX_DEPTH { text = format!("[{}]", text); }
+    let doc = document::from_slice(text.as_bytes()).unwrap();
+    assert!(to_vec(&doc.to_value().unwrap()).unwrap().as_slice() == text.as_bytes());
+    let too_deep = format!("[{}]", text);
+    assert!(matches!(document::from_slice(too_deep.as_bytes()), Err(Error::DepthLimit)));
+}

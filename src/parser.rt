@@ -1,5 +1,6 @@
 // A recursive descent parser. The tree owns all its strings and containers.
 pub mod byte_array;
+pub mod document;
 
 use crate::{Error, MAX_DEPTH, Number, number};
 use std::collections::BTreeMap;
@@ -98,21 +99,21 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn literal(&mut self, word: &[u8], value: Value) -> Result<Value, Error> {
+    fn literal(&mut self, word: &[u8]) -> Result<(), Error> {
         for &byte in word {
             if !self.eat(byte) {
                 return Err(Error::Syntax(self.pos));
             }
         }
-        Ok(value)
+        Ok(())
     }
 
     fn value(&mut self, depth: u8) -> Result<Value, Error> {
         self.space();
         match self.peek() {
-            b'n' => self.literal(b"null", Value::Null),
-            b't' => self.literal(b"true", Value::Bool(true)),
-            b'f' => self.literal(b"false", Value::Bool(false)),
+            b'n' => { self.literal(b"null")?; Ok(Value::Null) }
+            b't' => { self.literal(b"true")?; Ok(Value::Bool(true)) }
+            b'f' => { self.literal(b"false")?; Ok(Value::Bool(false)) }
             b'"' => Ok(Value::String(self.string().ok_or(Error::Syntax(self.pos))?)),
             b'-' | b'0'..=b'9' => Ok(Value::Number(self.number().ok_or(Error::Syntax(self.pos))?)),
             b'[' => {
