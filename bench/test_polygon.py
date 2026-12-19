@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import polygon
-from check_floats import fixed_pair, precision_reference
+from check_floats import distant_midpoints, fixed_pair, precision_reference
 from peers import coordinate_cases, coordinate_drivers, dom
 from report import audit, fixtures
 from run import measure
@@ -29,6 +29,17 @@ class PolygonTest(unittest.TestCase):
                 b'[[0.0,-0.0]],[[0.50000000000000005551,-0.50000000000000005552]]]}}]}')
         self.assertEqual(precision_reference(data), struct.pack(
             "<4Q", 0, 1 << 63, 0x3fe0000000000000, 0xbfe0000000000001))
+
+    def test_distant_neighbors_straddle_binary64_ties(self):
+        cases = list(distant_midpoints())
+        self.assertEqual(len(cases), 120)
+        for i in range(0, len(cases), 3):
+            group = cases[i:i + 3]
+            low, tie, high = [struct.unpack("<QQ", bits)[0] for _, bits in group]
+            self.assertEqual(high, low + 1)
+            self.assertEqual(tie, low + (low & 1))
+            for text, bits in group:
+                self.assertEqual(struct.pack("<dd", *map(float, text[1:-1].split(","))), bits)
 
     def test_first_feature_order_and_sign(self):
         expected = struct.pack("<6d", -0.0, 0.1, 1e-10, 5e-324, 1, 2)

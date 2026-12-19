@@ -93,6 +93,25 @@ def midpoint_pairs(rng, places):
         yield fixed_pair(below + 1, places)
 
 
+def distant_midpoints():
+    # Half a binary64 step has denominator at most 2**1075, so scaling
+    # by 10**2048 gives an exact integer even at the subnormal boundary.
+    places = 2048
+    fives = 5 ** places
+    for field in (0, 1, 512, 990, 1020, 1022, 1023, 1024, 1075, 2046):
+        # Include even and odd lower neighbors and a carry to the next binade.
+        for fraction in (0, 1, (1 << 51) - 1, (1 << 52) - (2 if field == 2046 else 1)):
+            low = (field << 52) | fraction
+            significand = fraction + ((1 << 52) if field else 0)
+            power = max(field, 1) - 1023 - 52 - 1
+            midpoint = ((2 * significand + 1) * fives) << (places + power)
+            for delta in (-1, 0, 1):
+                digits = str(midpoint + delta).zfill(places + 1)
+                text = digits[:-places] + "." + digits[-places:]
+                bits = low + int(delta > 0 or (delta == 0 and low & 1))
+                yield f"[{text},-{text}]", struct.pack("<QQ", bits, bits | (1 << 63))
+
+
 def precision_reference(data):
     # Keep the spelling, including negative zero, until the integer oracle
     # has rounded the magnitude. These fixtures contain only fixed decimals.
@@ -132,6 +151,7 @@ def main():
     check_positions(positions(), "signed quarter, halfway and three-quarter values")
     check_positions(fixed_positions(), "signed fixed-point values")
     if args.stress:
+        check_positions(distant_midpoints(), "signed midpoint neighbors at scale 2048")
         check_precision(precision_inputs)
         check_precision(sign_inputs)
         check_precision(suffix_inputs, peers=args.peers)
