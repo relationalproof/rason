@@ -53,3 +53,13 @@ decimal acc (byte ∷ rest) = decimal (10 * acc + (byte - 48)) rest
 
 abbrev pub whitespace : ℕ → Bool
 whitespace b = eqb b 32 || eqb b 9 || eqb b 10 || eqb b 13
+
+-- For fixed-point spellings, ignore the sign and point in the coefficient.
+abbrev pub coefficient : ℕ → List ℕ → ℕ
+coefficient n [] = n
+coefficient n (b ∷ xs) = coefficient (cond (digit b) (10 * n + (b - 48)) n) xs
+
+-- Count bytes since the decimal point, including the point while scanning.
+abbrev pub after_point : ℕ → List ℕ → ℕ
+after_point n [] = n
+after_point n (b ∷ xs) = after_point (cond (eqb b 46) 1 (cond (eqb n 0) 0 (n + 1))) xs

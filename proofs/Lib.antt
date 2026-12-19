@@ -7,6 +7,7 @@ pub mod Whitespace
 pub mod StringScan
 pub mod StringRun
 pub mod Digits
+pub mod Fixed
 pub mod Utf8Masks
 pub mod Utf8Steps
 pub mod Utf8
@@ -20,10 +21,14 @@ from std.Path use ap, sym
 from native.Bool use eqb
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next, take_next
-from Rattle.rason.specs use accepts, decimal, run, step
+from Rattle.rason.specs use accepts, decimal, run, step, coefficient, digit, after_point
 from Rattle.rason.types use Start, Minus, ZeroInt, Integer, Dot, Fraction, Exp, ExpSign, Exponent, Invalid, number-State as State
-from native.List use drop-length, take-length
-from RattleGenerated.Prelude use true, ◌<◌, ◌≤◌, List, [], refl, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌++◌, ◌∷◌, ◌≡◌
+from native.List use drop-length, take-length, take
+from RattleGenerated.Prelude use cond, true, ◌<◌, ◌≤◌, List, [], refl, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌++◌, ◌∷◌, ◌≡◌
+
+from Rattle.rason.crate.needs use number-fixed-read-loop-i-preserved-goal
+from Rattle.rason.crate.needs use number-fixed-read-loop-i-then-bytes-eq46-init-goal
+from Rattle.rason.crate.needs use number-fixed-read-loop-i-then-bytes-eq46-preserved-goal
 
 pub run_next : (s : State) (xs : List ℕ) (b : ℕ) → run s (xs ++ [ b ]) ≡ step (run s xs) b
 run_next _ [] _ = refl
@@ -38,7 +43,17 @@ pub decimal_next : (acc : ℕ) (xs : List ℕ) (b : ℕ) →
 decimal_next _ [] _ = refl
 decimal_next acc (x ∷ xs) b = decimal_next (10 * acc + (x - 48)) xs b
 
-pub ruleset default_tactic = (auto, decimal_next, take_next, run_next, drop_next, drop-length, take-length, invalid_stays)
+pub coefficient_next : (n : ℕ) (xs : List ℕ) (b : ℕ) →
+    coefficient n (xs ++ [ b ]) ≡ cond (digit b) (10 * coefficient n xs + (b - 48)) (coefficient n xs)
+coefficient_next _ [] _ = refl
+coefficient_next n (x ∷ xs) b = coefficient_next (cond (digit x) (10 * n + (x - 48)) n) xs b
+
+pub point_next : (n : ℕ) (xs : List ℕ) (b : ℕ) →
+    after_point n (xs ++ [ b ]) ≡ cond (eqb b 46) 1 (cond (eqb (after_point n xs) 0) 0 (after_point n xs + 1))
+point_next _ [] _ = refl
+point_next n (x ∷ xs) b = point_next (cond (eqb x 46) 1 (cond (eqb n 0) 0 (n + 1))) xs b
+
+pub ruleset default_tactic = (auto, coefficient_next, point_next, decimal_next, take_next, run_next, drop_next, drop-length, take-length, invalid_stays)
 
 pub parser-direct-same_header-returns {𝓁} : parser-direct-same_header-returns-goal {𝓁}
 parser-direct-same_header-returns known matched =
@@ -69,3 +84,27 @@ accepted_utf8 s (b ∷ xs) ok =
 pub number-spelling-from_utf8_unchecked-requires {𝓁} : number-spelling-from_utf8_unchecked-requires-goal {𝓁}
 number-spelling-from_utf8_unchecked-requires known =
     accepted_utf8 Start known.args.bytes.now known.requires
+
+pub number-fixed-read-loop-i-preserved {𝓁} : number-fixed-read-loop-i-preserved-goal {𝓁}
+number-fixed-read-loop-i-preserved known =
+    let xs = known.args.bytes.now in
+    let i = known.loop-i.i in
+    let b = known.element-bytes-2.value in
+    grind_qf (take_next xs i known.element-bytes-2.is, run_next Start (take i xs) b,
+        point_next 0 (take i xs) b, coefficient_next 0 (take i xs) b)
+
+pub number-fixed-read-loop-i-then-bytes-eq46-init {𝓁} : number-fixed-read-loop-i-then-bytes-eq46-init-goal {𝓁}
+number-fixed-read-loop-i-then-bytes-eq46-init known =
+    let xs = known.args.bytes.now in
+    let i = known.after-match-state-2.i in
+    let b = known.element-bytes-2.value in
+    grind_qf (take_next xs i known.element-bytes-2.is, run_next Start (take i xs) b,
+        point_next 0 (take i xs) b, coefficient_next 0 (take i xs) b)
+
+pub number-fixed-read-loop-i-then-bytes-eq46-preserved {𝓁} : number-fixed-read-loop-i-then-bytes-eq46-preserved-goal {𝓁}
+number-fixed-read-loop-i-then-bytes-eq46-preserved known =
+    let xs = known.args.bytes.now in
+    let i = known.loop-i-then-bytes-eq46.i in
+    let b = known.element-bytes-3.value in
+    grind_qf (take_next xs i known.element-bytes-3.is, run_next Start (take i xs) b,
+        point_next 0 (take i xs) b, coefficient_next 0 (take i xs) b)

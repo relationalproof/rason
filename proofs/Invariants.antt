@@ -1,15 +1,15 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.rason.crate.given use utf8-find_end-given, utf8-bulk-given, parser-ascii_prefix-given, number-finish-given, number-integer-given, number-extend-given, number-unsigned-given
-from Rattle.rason.specs use decimal, run
+from Rattle.rason.crate.given use utf8-find_end-given, utf8-bulk-given, parser-ascii_prefix-given, number-finish-given, number-integer-given, number-extend-given, number-unsigned-given, number-fixed-read-given
+from Rattle.rason.specs use decimal, run, coefficient, after_point
 from Rattle.rason.specs.Utf8 use Tail
 from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.rason.specs.Strings use plain, needs_escape, run_length
 from Rattle.core.specs.Numbers.Simd use any
 from std.List use map
-from Rattle.rason.types use Start, Integer, ZeroInt
-from RattleGenerated.Prelude use ℕ, true, false, cond, eqb, drop, length, take, ◌-◌, ◌+◌, ◌≤◌, ◌≡◌
+from Rattle.rason.types use Start, Integer, ZeroInt, Dot, Fraction
+from RattleGenerated.Prelude use ℕ, true, false, cond, eqb, drop, length, take, ◌-◌, ◌+◌, ◌≤◌, ◌<◌, ◌≡◌
 
 abbrev pub number-extend {𝓁} : number-extend-given {𝓁, _}
 number-extend = record {
@@ -82,4 +82,20 @@ utf8-find_end = record {
     (now.i ≤ length now.bytes.now)
     × (run_length now.bytes.now ≡ now.i + run_length (drop now.i now.bytes.now));
   loop-i-2-measure = λ now. length now.bytes - now.i;
+}
+
+abbrev pub number-fixed-read {𝓁} : number-fixed-read-given {𝓁, _}
+number-fixed-read = record {
+  loop-i = λ now.
+    let prefix = take now.i now.bytes.now in
+    (0 < now.i) × (now.i ≤ length now.bytes.now)
+    × (coefficient 0 prefix ≡ now.value) × (after_point 0 prefix ≡ 0)
+    × (run Start prefix ≡ Integer);
+  loop-i-measure = λ now. length now.bytes - now.i;
+  loop-i-then-bytes-eq46 = λ now.
+    let prefix = take now.i now.bytes.now in
+    (now.places < now.i) × (now.i ≤ length now.bytes.now)
+    × (coefficient 0 prefix ≡ now.value) × (after_point 0 prefix ≡ now.places + 1)
+    × (run Start prefix ≡ cond (eqb now.places 0) Dot Fraction);
+  loop-i-then-bytes-eq46-measure = λ now. length now.bytes - now.i;
 }

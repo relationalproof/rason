@@ -1,0 +1,32 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Fixed {𝓁} ⦃this_target : ThisTarget⦄ where
+use Rattle.rason.crate.contracts {𝓁} as contracts
+use Rattle.rason.crate.needs {𝓁} as needs
+from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌+◌, ◌/◌, ◌^◌, ◌≤◌
+from native.List use get_elem?
+from native.Bool use eqb, leb
+from std.Bool use Bool, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use ◌≡◌, refl
+
+-- Check the finite table by reduction, then project an arbitrary row.
+abbrev checked : {A : Type 0} → (ℕ → A → Bool) → ℕ → List A → Bool
+checked _ _ [] = true
+checked p i (x ∷ xs) = p i x && checked p (suc i) xs
+
+at_index : {A : Type 0} (xs : List A) (p : ℕ → A → Bool) (i n : ℕ) (x : A) →
+    checked p i xs ≡ true → get_elem? xs n ≡ some x → p (i + n) x ≡ true
+at_index [] _ _ _ _ _ missing = absurd (cc only missing)
+at_index (_ ∷ _) _ _ zero _ rows found = grind_qf only (rows, found)
+at_index (_ ∷ xs) p i (suc n) x rows found =
+    let next : suc i + n ≡ i + suc n = omega only in
+    rw next at (at_index xs p (suc i) n x (grind_qf only rows) found)
+
+pub number-fixed-reciprocal-returns : needs.number-fixed-reciprocal-returns-goal
+number-fixed-reciprocal-returns it =
+    let ok = at_index contracts.number-fixed-RECIPROCALS-value.now
+        (λ i row. leb 960 row.1 && leb row.1 1024 && leb (2 ^ 63) row.0
+            && eqb row.0 (2 ^ (1087 - row.1) / 10 ^ i))
+        0 it.args.places _ refl it.element-value.is in
+    grind_qf only ok

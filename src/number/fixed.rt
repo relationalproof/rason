@@ -1,0 +1,123 @@
+//! Short fixed-point numbers for direct binary64 decoding.
+use super::{State, step};
+use State::{Integer, Minus, Invalid};
+
+#[inline(always)]
+#[total]
+fn read(bytes: &[u8]) -> Option<(u64, usize, usize)>
+    ensures sound {
+        (p : _) → result ≡ Some p →
+        (0 < p.2) × (p.2 ≤ length bytes.now)
+        × (specs.valid_number (take p.2 bytes.now) ≡ true)
+        × (p.0 ≡ specs.coefficient 0 (take p.2 bytes.now))
+        × (p.1 ≡ specs.after_point 0 (take p.2 bytes.now) - 1)
+    }
+{
+    let mut i = 0usize;
+    if i < bytes.len() && bytes[i] == b'-' { i += 1; }
+    if i == bytes.len() { return None; }
+    let state = step(Minus, bytes[i]);
+    if let Invalid = state { return None; }
+    let mut value = (bytes[i] - b'0') as u64;
+    i += 1;
+    if let Integer = state {
+        while i < bytes.len() {
+            let digit = bytes[i];
+            if digit < b'0' || digit > b'9' { break; }
+            if value >= 1_000_000_000_000_000_000 { return None; }
+            value = 10 * value + (digit - b'0') as u64;
+            i += 1;
+        }
+    }
+    let mut places = 0usize;
+    if i < bytes.len() && bytes[i] == b'.' {
+        i += 1;
+        while i < bytes.len() {
+            let digit = bytes[i];
+            if digit < b'0' || digit > b'9' { break; }
+            if value >= 1_000_000_000_000_000_000 { return None; }
+            value = 10 * value + (digit - b'0') as u64;
+            i += 1;
+            places += 1;
+        }
+        if places == 0 { return None; }
+    }
+    if i < bytes.len() && matches!(bytes[i], b'e' | b'E') { return None; }
+    Some((value, places, i))
+}
+
+// Row f holds floor(2^k / 10^f) and the biased exponent 1023 + 64 - k,
+// where k = 63 + ceil(log2(10^f)). The integer case uses a cast directly.
+const RECIPROCALS: &[(u64, u64); 20] = &[
+    (0x8000000000000000, 1024),
+    (0xcccccccccccccccc, 1020),
+    (0xa3d70a3d70a3d70a, 1017),
+    (0x83126e978d4fdf3b, 1014),
+    (0xd1b71758e219652b, 1010),
+    (0xa7c5ac471b478423, 1007),
+    (0x8637bd05af6c69b5, 1004),
+    (0xd6bf94d5e57a42bc, 1000),
+    (0xabcc77118461cefc, 997),
+    (0x89705f4136b4a597, 994),
+    (0xdbe6fecebdedd5be, 990),
+    (0xafebff0bcb24aafe, 987),
+    (0x8cbccc096f5088cb, 984),
+    (0xe12e13424bb40e13, 980),
+    (0xb424dc35095cd80f, 977),
+    (0x901d7cf73ab0acd9, 974),
+    (0xe69594bec44de15b, 970),
+    (0xb877aa3236a4b449, 967),
+    (0x9392ee8e921d5d07, 964),
+    (0xec1e4a7db69561a5, 960),
+];
+
+#[inline(always)]
+#[total]
+fn reciprocal(places: usize) -> (u64, u64)
+    requires { places < 20 }
+    ensures {
+        (960 ≤ result.1) × (result.1 ≤ 1024) × (2 ^ 63 ≤ result.0)
+        × (result.0 ≡ 2 ^ (1087 - result.1) / 10 ^ places)
+    }
+{
+    RECIPROCALS[places]
+}
+
+#[inline(always)]
+#[total]
+fn magnitude(value: u64, places: usize) -> Option<f64> {
+    if places == 0 || value == 0 {
+        if value > 1 << 53 { return None; }
+        return Some(value as i64 as f64);
+    }
+    if places >= RECIPROCALS.len() { return None; }
+    let (factor, bias) = reciprocal(places);
+    let zeros = value.leading_zeros();
+    let normalized = value << zeros;
+    let high = ((normalized as u128 * factor as u128) >> 64) as u64;
+
+    // Before undoing the binary scale, the exact result is strictly
+    // between high and high + 2. Every rounding boundary in [2^62, 2^64)
+    // is a multiple of 512. If one can lie inside, defer to core.
+    if high & 511 == 511 { return None; }
+    // If high itself is halfway, the true value is strictly above it.
+    // Keep one guard bit. Adding the hidden bit advances the exponent,
+    // including a possible carry when rounding into the next binade.
+    let top = high >> 63;
+    let significand = ((high >> (9 + top)) + 1) >> 1;
+    let exponent = bias + 61 + top - zeros as u64;
+    Some(f64::from_bits((exponent << 52) + significand))
+}
+
+#[inline(always)]
+#[total]
+pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
+    ensures {
+        (p : _) → result ≡ Some p → (0 < p.1) × (p.1 ≤ length bytes.now)
+        × (specs.valid_number (take p.1 bytes.now) ≡ true)
+    }
+{
+    let (value, places, n) = read(bytes)?;
+    let x = magnitude(value, places)?;
+    Some((if bytes[0] == b'-' { -x } else { x }, n))
+}
