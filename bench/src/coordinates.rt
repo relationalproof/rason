@@ -1,10 +1,11 @@
-//! Build a full index, then materialize the first polygon as binary64.
+//! Materialize the polygon as binary64 through either decoder.
 use rason::document::{self, Node};
 use std::hint::black_box;
 use std::io::{self, Write};
 use std::time::Instant;
 
-fn read(data: &[u8]) -> Option<Vec<f64>> {
+fn read(data: &[u8], direct: bool) -> Option<Vec<f64>> {
+    if direct { return crate::polygon::read(data); }
     let doc = document::from_slice(data).ok()?;
     let features = doc.get(0, "features")?;
     let Node::Array(end) = doc.nodes().get(features)? else { return None; };
@@ -26,8 +27,8 @@ fn read(data: &[u8]) -> Option<Vec<f64>> {
 }
 
 #[unconfined]
-pub fn measure(data: &[u8], count: usize) {
-    let Some(values) = read(data) else { std::process::exit(1); };
+pub fn measure(data: &[u8], count: usize, direct: bool) {
+    let Some(values) = read(data, direct) else { std::process::exit(1); };
     if count == 0 {
         let mut out = Vec::new();
         for x in values {
@@ -39,7 +40,7 @@ pub fn measure(data: &[u8], count: usize) {
     drop(values);
     let start = Instant::now();
     for _ in 0..count {
-        black_box(read(black_box(data)).unwrap());
+        black_box(read(black_box(data), direct).unwrap());
     }
     println!("{}", start.elapsed().as_nanos());
 }

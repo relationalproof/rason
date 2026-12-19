@@ -1,0 +1,58 @@
+//! Decode one polygon into a single buffer, without building a DOM.
+use rason::{Error, direct::{self, Decode, Elements, Input}};
+
+#[derive(Drop, rason::Decode)]
+struct Collection {
+    features: Vec<Feature>,
+}
+
+#[derive(Drop, rason::Decode)]
+struct Feature {
+    geometry: Geometry,
+}
+
+#[derive(Drop, rason::Decode)]
+struct Geometry {
+    coordinates: Polygon,
+}
+
+#[derive(Drop)]
+struct Polygon {
+    values: Vec<f64>,
+}
+
+#[derive(Drop)]
+struct Ring<'v> {
+    values: &'v mut Vec<f64>,
+}
+
+impl<'v, 'a> Elements<'a> for Ring<'v> {
+    #[inline]
+    fn element(&mut self, input: Input<'_, 'a>) -> Result<(), Error> {
+        let start = self.values.len();
+        input.array(self.values)?;
+        if self.values.len().checked_sub(start) != Some(2) { return Err(Error::Type("position")); }
+        Ok(())
+    }
+}
+
+impl<'a> Elements<'a> for Polygon {
+    fn element(&mut self, input: Input<'_, 'a>) -> Result<(), Error> {
+        let mut ring = Ring { values: &mut self.values };
+        input.array(&mut ring)
+    }
+}
+
+impl<'a> Decode<'a> for Polygon {
+    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
+        let mut polygon = Polygon { values: Vec::new() };
+        input.array(&mut polygon)?;
+        Ok(polygon)
+    }
+}
+
+pub fn read(data: &[u8]) -> Option<Vec<f64>> {
+    let mut collection = direct::from_slice::<Collection>(data).ok()?;
+    if collection.features.len() != 1 { return None; }
+    Some(collection.features.pop()?.geometry.coordinates.values)
+}
