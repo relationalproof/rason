@@ -1,5 +1,10 @@
 # Rason benchmarks
 
+The [compact decimal study](PAIRED.md) compares six revisions on both
+Canada documents, with controls for every fractional width from 1 to
+17. It includes the seven-reader comparison, results split by execution
+order and instructions for auditing the raw measurements.
+
 The [extended decimal study](WINDOWS.md) compares scalar and grouped
 integer prefixes and checks when a single reciprocal product can
 settle a long decimal. It includes both Canada files and separates
