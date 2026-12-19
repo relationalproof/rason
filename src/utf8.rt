@@ -40,12 +40,12 @@ fn allowed(block: u8x32, next: u8x32) -> bool
     !invalid.any()
 }
 
-// Return a boundary such that validating the remaining suffix suffices.
+// Return the length of a complete, validated UTF-8 prefix.
 // A failed probe returns zero and leaves the whole run to the standard library.
 #[total]
 fn bulk(bytes: &[u8]) -> usize
     ensures fits { result ≤ length bytes.now }
-    ensures sound { IsUtf8 (drop result bytes.now) → IsUtf8 bytes.now }
+    ensures sound { IsUtf8 (take result bytes.now) }
 {
     let mut i = 0;
     let mut carry = 0u64;

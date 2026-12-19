@@ -7,7 +7,7 @@ from Rattle.rason.specs.Utf8 use Tail
 from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.rason.specs.Strings use plain
 from Rattle.rason.types use Start, Integer, ZeroInt
-from RattleGenerated.Prelude use true, cond, eqb, drop, length, take, ◌-◌, ◌+◌, ◌≤◌, ◌≡◌
+from RattleGenerated.Prelude use ℕ, true, cond, eqb, drop, length, take, ◌-◌, ◌+◌, ◌≤◌, ◌≡◌
 
 abbrev pub number-scan {𝓁} : number-scan-given {𝓁, _}
 number-scan = record {
@@ -45,10 +45,12 @@ abbrev pub utf8-bulk {𝓁} : utf8-bulk-given {𝓁, _}
 utf8-bulk = record {
   loop-bytes = λ now.
     (now.i ≤ length now.bytes.now) × (now.carry ≤ 15)
-    × (Tail now.carry (drop now.i now.bytes.now) → is_utf8 now.bytes.now ≡ true);
+    × ((end : ℕ) → now.i ≤ end →
+       Tail now.carry (drop now.i (take end now.bytes.now)) → is_utf8 (take end now.bytes.now) ≡ true);
   loop-bytes-measure = λ now. length now.bytes - now.i;
   loop-carry = λ now.
     (now.i ≤ length now.bytes.now)
-    × (Tail now.carry (drop now.i now.bytes.now) → is_utf8 now.bytes.now ≡ true);
+    × ((end : ℕ) → now.i ≤ end →
+       Tail now.carry (drop now.i (take end now.bytes.now)) → is_utf8 (take end now.bytes.now) ≡ true);
   loop-carry-measure = λ now. length now.bytes - now.i;
 }

@@ -40,28 +40,32 @@ lane x n a b bound same = grind_qf only (bound, same)
 
 -- Lookahead already checked the restricted second byte, so the next
 -- step can forget the previous lead, even at a vector boundary.
-pair : (x y n m : ℕ) (xs : List ℕ) →
+pair : (x y n m limit : ℕ) (xs : List ℕ) →
     bad x y ≡ false → mark x ≡ cond (eqb n 0) 0 1 → m ≡ next n x →
-    passes (y ∷ xs) m 0 ≡ true → passes (x ∷ y ∷ xs) n 0 ≡ true
-pair x y n m xs safe kind step later = grind_qf only (safe, kind, step, later)
+    passes (take limit (y ∷ xs)) m 0 ≡ true → passes (x ∷ take limit (y ∷ xs)) n 0 ≡ true
+pair x y n m zero xs safe kind step later = grind_qf only (safe, kind, step, later)
+pair x y n m (suc limit) xs safe kind step later = grind_qf only (safe, kind, step, later)
 
-pub advance : (m : ℕ) (xs : List ℕ) (k out : ℕ) →
-    m < length xs →
+-- The last lookahead byte can be outside the chosen string prefix.
+-- On a cut exactly at the end of the block, Tail must accept an empty suffix.
+pub advance : (m limit : ℕ) (xs : List ℕ) (k out : ℕ) →
+    m ≤ limit → m < length xs →
     any (zip_with bad (take m xs) (take m (drop 1 xs))) ≡ false →
     k + expected (take m xs) ≡ actual (take m xs) + scaled m out →
-    Tail out (drop m xs) → Tail k xs
+    Tail out (drop m (take limit xs)) → Tail k (take limit xs)
 unfolding map zip_with
-advance zero xs k out _ _ same later n h start = later n h (grind_qf only (same, start))
-advance (suc m) [] _ _ bound _ _ _ _ _ _ = absurd (omega only bound)
-advance (suc m) (x ∷ []) _ _ bound _ _ _ _ _ _ = absurd (omega only bound)
-advance (suc m) (x ∷ y ∷ xs) k out bound safe same later n h start =
+advance zero limit xs k out _ _ _ same later n h start = later n h (grind_qf only (same, start))
+advance (suc m) zero _ _ _ short _ _ _ _ _ _ _ = absurd (omega only short)
+advance (suc m) (suc limit) [] _ _ _ bound _ _ _ _ _ _ = absurd (omega only bound)
+advance (suc m) (suc limit) (x ∷ []) _ _ _ bound _ _ _ _ _ _ = absurd (omega only bound)
+advance (suc m) (suc limit) (x ∷ y ∷ xs) k out enough bound safe same later n h start =
     let rest = y ∷ xs in
     let block = take m rest in
     let step = lane x n (expected block) (actual block + scaled m out) h
         (omega only (same, start, found x block, demand x block)) in
-    let more = advance m rest (pending (next n x)) out (omega only bound)
+    let more = advance m limit rest (pending (next n x)) out (omega only enough) (omega only bound)
         (grind_qf only safe) step.2 later in
-    pair x y n (next n x) xs (grind_qf only safe) step.0 refl
+    pair x y n (next n x) limit xs (grind_qf only safe) step.0 refl
         (more (next n x) step.1 refl)
 
 pub finish : (xs : List ℕ) (x k : ℕ) → ¬ (k ≡ 0) → 128 ≤ x → x < 192 →

@@ -7,9 +7,9 @@ from Rattle.rason.specs.Utf8 use actual, expected, Tail
 from Rattle.core.specs.Numbers.Simd use any
 from Rattle.core.specs.Lemmas.Text.Str use test_in, test_out
 from Rattle.core.specs.Lemmas.Unsafe.Elements use drop_next
-from native.List use drop-drop, drop, length-drop, take
+from native.List use drop-take, drop-drop, drop, length-drop, take
 from std.Path use subst, sym
-from RattleGenerated.Prelude use true, false, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+from RattleGenerated.Prelude use true, false, ◌-◌, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
 from Rattle.rason.crate.needs use
     utf8-masks-returns-clause-demand-goal, utf8-masks-returns-clause-found-goal, utf8-allowed-returns-goal
 from Rattle.rason.specs.Utf8 use continuation, bad
@@ -22,6 +22,11 @@ from std.Bool use not
 from native.Bool use eqb, leb, ltb
 from std.List use map, zip_with
 from RattleGenerated.Prelude use Bool, List, [], refl, ℕ, ◌∷◌, ◌≡◌
+
+from Rattle.core.specs.Text.Utf8 use IsUtf8
+from Rattle.core.specs.Lemmas.Text.Utf8 use utf8_append
+from native.List use take-append-drop
+from Rattle.rason.crate.needs use utf8-read-from_utf8_unchecked-requires-goal, utf8-read-returns-then-is_ok-goal
 
 threshold : (xs : List ℕ) (n : ℕ) →
     zip_with ltb (replicate (length xs) n) xs ≡ map (leb (suc n)) xs
@@ -104,10 +109,16 @@ utf8-bulk-loop-bytes-preserved known =
     let sum : k + expected block ≡ actual block + scaled 32 out =
         grind_qf only (same, width, known.masks-want.ensures.demand, known.masks-want.ensures.found,
             known.if-required-have.is, known.required.is, known.carry.is) in
-    let after : drop known.i.result xs ≡ drop 32 rest = grind_qf only (drop-drop 32 i xs, known.i.is) in
     (omega only (known.i.is, known.loop-bytes-test.is, known.len.ensures.value),
      omega only (known.loop-bytes.invariant.1, known.masks-want.ensures.bounded, known.required.is, known.carry.is),
-     λ done. known.loop-bytes.invariant.2 (advance 32 rest k out fits safe sum (subst (Tail out) after done)))
+     λ end enough done.
+         let text = take end xs in
+         let before = drop-take i end xs in
+         let after : drop known.i.result text ≡ drop 32 (take (end - i) rest) =
+             grind_qf only (before, drop-drop 32 i text, known.i.is) in
+         let prior = advance 32 (end - i) rest k out (omega only (enough, known.i.is)) fits safe sum
+             (subst (Tail out) after done) in
+         known.loop-bytes.invariant.2 end (omega only (enough, known.i.is)) (subst (Tail k) (sym before) prior))
 
 pub utf8-bulk-loop-carry-preserved {𝓁} : utf8-bulk-loop-carry-preserved-goal {𝓁}
 utf8-bulk-loop-carry-preserved known =
@@ -118,11 +129,33 @@ utf8-bulk-loop-carry-preserved known =
     let k = known.loop-carry.carry in
     let same : drop i xs ≡ b ∷ rest = grind_qf only (drop_next xs i known.element-bytes.is, known.i.is) in
     (omega only (known.i.is, known.if-i-len.is, known.len-2.ensures.value),
-     λ done. known.loop-carry.invariant.1 (subst (Tail k) (sym same)
-        (finish rest b k known.loop-carry-test.is known.if-bytes-lt128.is known.if-bytes-ge192.is
-            (subst (λ v. Tail v rest) known.carry.is done))))
+     λ end enough done.
+        let text = take end xs in
+        let front : drop i text ≡ b ∷ drop known.i.result text =
+            grind_qf only (drop-take i end xs, drop-take known.i.result end xs, same, known.i.is, enough,
+                cut rest b (end - known.i.result)) in
+        known.loop-carry.invariant.1 end (omega only (enough, known.i.is)) (subst (Tail k) (sym front)
+        (finish (drop known.i.result text) b k known.loop-carry-test.is known.if-bytes-lt128.is known.if-bytes-ge192.is
+            (subst (λ v. Tail v (drop known.i.result text)) known.carry.is done))))
+  where
+    cut : (ys : List ℕ) (x n : ℕ) → take (suc n) (x ∷ ys) ≡ x ∷ take n ys
+    cut _ _ _ = refl
 
 pub utf8-bulk-returns-clause-sound {𝓁} : utf8-bulk-returns-clause-sound-goal {𝓁}
-utf8-bulk-returns-clause-sound known valid =
-    test_out known.args.bytes.now (known.loop-carry.invariant.1 λ n h code.
-        grind_qf only (test_in valid, known.loop-carry-test.is, h, code))
+utf8-bulk-returns-clause-sound known =
+    let xs = known.args.bytes.now in
+    let i = known.loop-carry.i in
+    test_out (take i xs) (known.loop-carry.invariant.1 i omega λ n h code.
+        grind_qf only (drop-take i i xs, known.loop-carry-test.is, h, code))
+
+join : (xs : List ℕ) (i : ℕ) → IsUtf8 (take i xs) → IsUtf8 (drop i xs) → IsUtf8 xs
+join xs i front back = subst IsUtf8 (take-append-drop i xs) (utf8_append front back)
+
+pub utf8-read-from_utf8_unchecked-requires {𝓁} : utf8-read-from_utf8_unchecked-requires-goal {𝓁}
+utf8-read-from_utf8_unchecked-requires known =
+    join known.args.bytes.now known.bulk-used.result known.bulk-used.ensures.sound (grind_qf)
+
+pub utf8-read-returns-then-is_ok {𝓁} : utf8-read-returns-then-is_ok-goal {𝓁}
+utf8-read-returns-then-is_ok known =
+    (known.from_utf8_unchecked.ensures.value,
+     join known.args.bytes.now known.bulk-used.result known.bulk-used.ensures.sound (grind_qf))
