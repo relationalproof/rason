@@ -250,10 +250,9 @@ fn large_integer(value: u64) -> f64
 }
 
 // Every scale in this table is an exactly representable integer.
-const DIVISORS: &[u64; 16] = &[
+const DIVISORS: &[u64; 13] = &[
     1, 10, 100, 1_000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000, 1_000_000_000,
-    10_000_000_000, 100_000_000_000, 1_000_000_000_000, 10_000_000_000_000,
-    100_000_000_000_000, 1_000_000_000_000_000,
+    10_000_000_000, 100_000_000_000, 1_000_000_000_000,
 ];
 
 #[inline(always)]
@@ -264,8 +263,10 @@ fn magnitude(value: u64, places: usize) -> Option<f64> {
         return Some(value as i64 as f64);
     }
     // Both operands are exact in binary64. Only the division rounds.
-    // Keep equal-length nonzero coefficients on the same path.
-    if places <= 15 && value < 1_000_000_000_000_000 {
+    // Beyond one group, cover all three-digit whole parts through
+    // twelve places without splitting sixteen-digit coefficients.
+    let limit = if places <= 8 { 1u64 << 53 } else { 999_999_999_999_999u64 };
+    if places <= 12 && value <= limit {
         let scale = DIVISORS[places];
         return Some(value as i64 as f64 / scale as i64 as f64);
     }
