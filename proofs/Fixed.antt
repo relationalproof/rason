@@ -37,9 +37,33 @@ number-fixed-reciprocal-returns it =
         (λ i row. leb 960 row.1 && leb row.1 1024 && leb (2 ^ 63) row.0
             && eqb row.0 (2 ^ (1087 - row.1) / 10 ^ i)
             && (eqb i 0 || ltb (row.0 * 10 ^ i) (2 ^ (1087 - row.1)))
-            && ltb (2 ^ (1087 - row.1)) ((row.0 + 1) * 10 ^ i))
+            && ltb (2 ^ (1087 - row.1)) ((row.0 + 1) * 10 ^ i)
+            && (eqb i 0 || leb row.1 1023))
         0 it.args.places _ refl it.element-value.is in
     grind_qf only ok
+
+pub number-fixed-denominator-returns : needs.number-fixed-denominator-returns-goal
+number-fixed-denominator-returns it =
+    let ok = at_index contracts.number-fixed-DENOMINATORS-value.now
+        (λ i x. eqb x (10 ^ i)) 0 it.args.places _ refl it.element-value.is in
+    grind_qf only ok
+
+pub number-fixed-resolve-returns-clause-nearest : needs.number-fixed-resolve-returns-clause-nearest-goal
+number-fixed-resolve-returns-clause-nearest it =
+    let z = 1023 - it.args.bias in
+    let two : 0 < 2 = omega in
+    let bound : z ≤ 63 = omega only it.requires.scale in
+    let factor : it.factor.result ≡ 2 ^ z =
+        omega only (it.factor.is, pow-le-pow_right two bound) in
+    grind_qf only (factor, it.exact.is, it.mid.is, it.denominator.ensures.value,
+        it.lower.is, it.up.is, bit_and-two-pow-sub-one 1 it.lower.result)
+
+pub number-fixed-rounded-returns-then-low-half-clause-midpoint : needs.number-fixed-rounded-returns-then-low-half-clause-midpoint-goal
+number-fixed-rounded-returns-then-low-half-clause-midpoint it narrow ok =
+    let h = it.args.high in
+    let cases : (it.args.top ≡ 0) ⊎ (it.args.top ≡ 1) = omega only it.requires in
+    grind_qf only (cases, narrow, ok, it.half.is, it.low.is, it.if-low-half.is,
+        bit_and-two-pow-sub-one 9 h, bit_and-two-pow-sub-one 10 h, bit_and-two-pow-sub-one 11 h)
 
 pub number-fixed-rounded-returns-clause-interval : needs.number-fixed-rounded-returns-clause-interval-goal
 number-fixed-rounded-returns-clause-interval it m ok =

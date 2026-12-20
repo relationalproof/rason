@@ -230,6 +230,7 @@ fn reciprocal(places: usize) -> (u64, u64)
         × (result.0 ≡ 2 ^ (1087 - result.1) / 10 ^ places)
         × (0 < places → result.0 * 10 ^ places < 2 ^ (1087 - result.1))
         × (2 ^ (1087 - result.1) < (result.0 + 1) * 10 ^ places)
+        × (0 < places → result.1 ≤ 1023)
     }
 {
     RECIPROCALS[places]
@@ -240,7 +241,7 @@ fn reciprocal(places: usize) -> (u64, u64)
 fn product(normalized: u64, places: usize) -> (u64, u64)
     requires full { 2 ^ 63 ≤ normalized }
     requires scale { (0 < places) × (places < 20) }
-    ensures bias { (960 ≤ result.1) × (result.1 ≤ 1024) }
+    ensures bias { (960 ≤ result.1) × (result.1 ≤ 1023) }
     ensures top { 2 ^ 62 ≤ result.0 }
     ensures interval {
         let units = 2 ^ 64 * 10 ^ places in
@@ -339,7 +340,12 @@ fn scaled(value: u64, places: usize, wide: bool) -> Option<f64>
     let (high, bias) = product(normalized, places);
 
     let top = high >> 63;
-    let significand = rounded(high, top, wide)?;
+    let significand = if let Some(m) = rounded(high, top, wide) {
+        m
+    } else {
+        if wide { return None; }
+        resolve(normalized, places, bias, high, top)
+    };
     // Adding the hidden bit advances the exponent, including a possible
     // carry when rounding into the next binade.
     let exponent = bias + 61 + top - zeros as u64;
@@ -362,6 +368,10 @@ fn rounded(high: u64, top: u64, wide: bool) -> Option<u64>
         (m : ℕ) → result ≡ Some m → wide ≡ true →
         high + 18 + 2 ^ (9 + top) ≤ (m + 1) * 2 ^ (10 + top)
     }
+    ensures midpoint {
+        wide ≡ false → result ≡ None →
+        high + 1 ≡ (high / 2 ^ (10 + top)) * 2 ^ (10 + top) + 2 ^ (9 + top)
+    }
     ensures fits { (m : ℕ) → result ≡ Some m → m ≤ 2 ^ 54 }
 {
     // Exclude midpoints strictly inside the open interval.
@@ -374,6 +384,51 @@ fn rounded(high: u64, top: u64, wide: bool) -> Option<u64>
     }
     // If high itself is halfway, the true value is strictly above it.
     Some(((high >> (9 + top)) + 1) >> 1)
+}
+
+// Exact decimal denominators for the rare unresolved two-unit interval.
+const DENOMINATORS: &[u64; 20] = &[
+    1, 10, 100, 1_000, 10_000, 100_000, 1_000_000, 10_000_000,
+    100_000_000, 1_000_000_000, 10_000_000_000, 100_000_000_000,
+    1_000_000_000_000, 10_000_000_000_000, 100_000_000_000_000,
+    1_000_000_000_000_000, 10_000_000_000_000_000, 100_000_000_000_000_000,
+    1_000_000_000_000_000_000, 10_000_000_000_000_000_000,
+];
+
+#[inline(always)]
+#[total]
+fn denominator(places: usize) -> u64
+    requires { places < 20 }
+    ensures { result ≡ 10 ^ places }
+{
+    DENOMINATORS[places]
+}
+
+// The only possible midpoint is high + 1. Cross-multiply in the units
+// of the high word to retain all coefficient bits without another scan.
+#[inline(never)]
+#[total]
+fn resolve(normalized: u64, places: usize, bias: u64, high: u64, top: u64) -> u64
+    requires scale { (places < 20) × (960 ≤ bias) × (bias ≤ 1023) × (top ≤ 1) }
+    requires midpoint {
+        high + 1 ≡ (high / 2 ^ (10 + top)) * 2 ^ (10 + top) + 2 ^ (9 + top)
+    }
+    ensures fits { result ≤ 2 ^ 54 }
+    ensures nearest {
+        let exact = normalized * 2 ^ (1023 - bias) in
+        let mid = (high + 1) * 10 ^ places in
+        let lower = high / 2 ^ (10 + top) in
+        (exact < mid → result ≡ lower) × (mid < exact → result ≡ lower + 1)
+        × (exact ≡ mid → result % 2 ≡ 0)
+        × (lower ≤ result) × (result ≤ lower + 1)
+    }
+{
+    let lower = high >> (10 + top);
+    let factor = 1u64 << (1023 - bias);
+    let exact = normalized as u128 * factor as u128;
+    let mid = (high as u128 + 1) * denominator(places) as u128;
+    let up = (exact > mid) | ((exact == mid) & (lower & 1 != 0));
+    lower + up as u64
 }
 
 // Shift '-'..='9' to the bottom of the signed byte range. One signed
