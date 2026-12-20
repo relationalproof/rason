@@ -12,6 +12,7 @@ pub mod Fixed
 pub mod Boundary
 pub mod Eight
 pub mod Tail
+pub mod Packed
 pub mod Utf8Masks
 pub mod Utf8Steps
 pub mod Utf8

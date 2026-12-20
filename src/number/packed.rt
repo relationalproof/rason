@@ -1,0 +1,70 @@
+//! Accumulate 9 to 16 fractional digits in one right-aligned block.
+use std::simd::prelude::{u8x16, u16x8, u32x4, SimdPartialOrd};
+use std::simd::ToBytes;
+ghost { from native.List use get_or, replicate };
+ghost { from std.List use map };
+ghost { from Rattle.core.specs.Numbers.Simd use unsigned };
+
+#[inline(always)]
+#[total]
+fn quads(digits: u8x16) -> u32x4
+    requires { (i : ℕ) → i < 16 → get_or digits i 0 < 10 }
+    ensures {
+        (i : ℕ) → i < 4 → get_or result i 0 ≡
+        1000 * get_or digits (4 * i) 0 + 100 * get_or digits (4 * i + 1) 0
+        + 10 * get_or digits (4 * i + 2) 0 + get_or digits (4 * i + 3) 0
+    }
+{
+    // In base B the low word of (a + B*b) * (1 + B*k) is
+    // a + B*(k*a + b). Use B=256, k=10, then B=65536, k=100.
+    let lanes = u16x8::from_le_bytes(digits);
+    let pairs = (lanes * u16x8::splat(2561)) >> 8;
+    let words = u32x4::from_le_bytes(pairs.to_le_bytes());
+    (words * u32x4::splat(6553601)) >> 16
+}
+
+#[inline(always)]
+#[total]
+fn align(block: u8x16, width: usize) -> u8x16
+    requires { (8 < width) × (width ≤ 16) }
+    ensures {
+        result ≡ replicate (16 - width) 0 ++ map (λ x. (unsigned 8).sub x 48) (take width block)
+    }
+{
+    let order = u8x16::from_array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+    // Wrapped indices select zero, so padding precedes the first digit
+    // and bytes beyond the requested width never reach validation.
+    let indices = order - u8x16::splat((16 - width) as u8);
+    let digits = block - u8x16::splat(b'0');
+    digits.swizzle_dyn(indices)
+}
+
+#[inline(always)]
+#[total]
+fn collect(digits: u8x16) -> u64
+    requires { (i : ℕ) → i < 16 → get_or digits i 0 < 10 }
+    ensures { result ≡ specs.place_digits 0 digits }
+{
+    let [a, b, c, d] = quads(digits).to_array();
+    let upper = a.wrapping_mul(10_000).wrapping_add(b);
+    let lower = c.wrapping_mul(10_000).wrapping_add(d);
+    upper as u64 * 100_000_000 + lower as u64
+}
+
+#[inline(always)]
+#[total]
+pub(crate) fn parse(block: u8x16, width: usize) -> Option<u64>
+    requires { (8 < width) × (width ≤ 16) }
+    ensures {
+        (n : ℕ) → result ≡ Some n →
+        let xs = take width block in
+        (n < 10 ^ width) × (specs.run types.Dot xs ≡ types.Fraction)
+        × (specs.after_point 1 xs ≡ width + 1)
+        × ((v : ℕ) → specs.coefficient v xs ≡ v * 10 ^ width + n)
+    }
+{
+    let digits = align(block, width);
+    if digits.simd_gt(u8x16::splat(9)).any() { return None; }
+    prove! { (i : ℕ) → i < 16 → get_or digits i 0 < 10 };
+    Some(collect(digits))
+}
