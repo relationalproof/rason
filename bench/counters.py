@@ -168,6 +168,44 @@ def paired_cycles(samples):
             median(changes["before"]), median(changes["rason"]))
 
 
+def pool_pairs(archives, *, suite, pairs):
+    """Join balanced runs of the same revisions before taking medians."""
+    if not archives or pairs < 2 or pairs % 2:
+        raise ValueError("pooling needs archives with an even number of pairs")
+    seeds = set()
+    combined = {}
+    settings = {}
+    for seed, path in archives:
+        if seed in seeds:
+            raise ValueError(f"duplicate seed {seed}")
+        seeds.add(seed)
+        with path.open(newline="") as source:
+            run = checked_samples(source, seed, suite=suite, pairs=pairs, rotate=False)
+        if combined and combined.keys() != run.keys():
+            raise ValueError("different fixtures across seeds")
+        for name, samples in run.items():
+            group = combined.setdefault(name, {})
+            for driver, rows in samples.items():
+                config = rows[0]["binary_sha256"], rows[0]["iterations"]
+                if settings.setdefault(driver, config) != config:
+                    raise ValueError(f"different binaries or iterations for {driver}")
+                # Every run has an even pair count and starts in the same order.
+                group.setdefault(driver, []).extend(rows)
+    return combined
+
+
+def pool_lines(combined):
+    yield "Paired change".ljust(32) + " instructions    cycles  before first  rason first  fewer cycles"
+    for name, samples in combined.items():
+        ins = median(int(new["instructions_u"]) / int(old["instructions_u"]) - 1
+                     for old, new in zip(samples["before"], samples["rason"], strict=True))
+        cycles, first, second = paired_cycles(samples)
+        wins = sum(int(new["cycles_u"]) < int(old["cycles_u"])
+                   for old, new in zip(samples["before"], samples["rason"], strict=True))
+        yield (f"{name:32} {ins:+12.2%} {cycles:+9.2%} {first:+13.2%} {second:+12.2%}"
+               f" {wins:6}/{len(samples['before'])}")
+
+
 def summarize(samples):
     def counts(engine, key):
         return [int(row[key]) for row in samples[engine]]
@@ -196,6 +234,8 @@ def rotation_lines(summaries):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audit", type=Path, help="check archived CSV without perf or executables")
+    parser.add_argument("--pool", action="append", nargs=2, metavar=("SEED", "CSV"),
+                        help="audit and pool pairs across seeds, repeat once per archive")
     parser.add_argument("--cpu", type=int, default=min(os.sched_getaffinity(0)))
     parser.add_argument("--iterations", type=int, default=120)
     parser.add_argument("--before", type=Path, help="compare revisions on the fraction suite instead of peers")
@@ -207,6 +247,17 @@ def main():
     parser.add_argument("--by-order", action="store_true", help="audit paired cycle changes by execution order")
     parser.add_argument("--rotate", action="store_true", help="run peers once in each order position with cycles")
     args = parser.parse_args()
+    if args.pool:
+        if args.audit or args.rotate or args.before or args.candidate or args.by_order or not args.pairs:
+            parser.error("--pool requires --pairs and a separate archive for each seed")
+        try:
+            archives = [(int(seed), Path(path)) for seed, path in args.pool]
+            groups = pool_pairs(archives, suite=args.suite, pairs=args.pairs)
+        except (ValueError, OSError) as error:
+            parser.error(str(error))
+        for line in pool_lines(groups):
+            print(line)
+        return
     if args.by_order and not (args.pairs and args.audit):
         parser.error("--by-order needs --audit and --pairs")
     if args.candidate and (not args.before or args.audit):

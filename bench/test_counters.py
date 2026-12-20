@@ -1,13 +1,16 @@
+import csv
 import hashlib
 import io
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 import polygon
 from scans import POLYGON_SUITES
 from counters import (COLUMNS, PAIRED, PAIRED_COLUMNS, ROTATED_COLUMNS, WITH_MISSES,
-                      audit, collect, counters, order, paired_cycles, rotation_lines, workloads)
+                      audit, collect, counters, order, paired_cycles, pool_lines, pool_pairs,
+                      rotation_lines, workloads)
 
 
 class CounterTest(unittest.TestCase):
@@ -116,6 +119,51 @@ class CounterTest(unittest.TestCase):
                          a + b + c + d.replace("a" * 64, "f" * 64)]:
                 with self.assertRaises(ValueError):
                     audit(io.StringIO(header + rows), 42, pairs=2)
+
+    def test_pool_uses_individual_pairs_and_preserves_run_order(self):
+        with TemporaryDirectory() as tmp:
+            first, last = Path(tmp) / "first.csv", Path(tmp) / "last.csv"
+
+            def save(path, cpu, counts):
+                hashes = [hashlib.sha256(x).hexdigest() for x in (polygon.PROBE, polygon.reference(polygon.PROBE))]
+                with path.open("w", newline="") as stream:
+                    writer = csv.writer(stream)
+                    writer.writerow(PAIRED_COLUMNS)
+                    schedule = order(["before", "rason"], 2)
+                    for (pair, name), count in zip(schedule, counts, strict=True):
+                        binary = ("a" if name == "before" else "b") * 64
+                        writer.writerow(["sample", name, cpu, 120, binary, *hashes, count, 10, 0, count, pair])
+
+            save(first, 2, [100, 10, 80, 100])
+            save(last, 3, [200, 180, 400, 200])
+            archives = [(42, first), (8259, last)]
+            cases = [("sample", polygon.PROBE, {"before": ("old", "a"), "rason": ("new", "b")})]
+            with patch("counters.workloads", return_value=cases):
+                groups = pool_pairs(archives, suite="tails", pairs=2)
+                self.assertEqual(list(pool_lines(groups))[1].split(),
+                                 ["sample", "-15.00%", "-15.00%", "-50.00%", "+40.00%", "3/4"])
+                with self.assertRaisesRegex(ValueError, "duplicate seed"):
+                    pool_pairs(archives * 2, suite="tails", pairs=2)
+                with self.assertRaisesRegex(ValueError, "even number"):
+                    pool_pairs(archives, suite="tails", pairs=3)
+                text = last.read_text()
+                for a, b in [("b" * 64, "c" * 64), (",120,", ",121,")]:
+                    last.write_text(text.replace(a, b))
+                    with self.assertRaisesRegex(ValueError, "binaries or iterations"):
+                        pool_pairs(archives, suite="tails", pairs=2)
+                last.write_text(text.replace(",400,", ",0,"))
+                with self.assertRaisesRegex(ValueError, "invalid counts"):
+                    pool_pairs(archives, suite="tails", pairs=2)
+
+    def test_pool_cli_rejects_incompatible_modes(self):
+        from counters import main
+        for args in [[], ["--pairs", "2", "--audit", "other"], ["--pairs", "2", "--rotate"],
+                     ["--pairs", "2", "--before", "old"], ["--pairs", "2", "--by-order"]]:
+            with patch("sys.argv", ["counters.py", "--pool", "42", "sample", *args]), \
+                    patch("sys.stderr", new_callable=io.StringIO) as errors:
+                with self.assertRaises(SystemExit):
+                    main()
+                self.assertIn("--pool requires", errors.getvalue())
 
     def test_rotation_ratios_use_direct_in_the_same_document(self):
         peer = (3000, 400, 0, 180)
