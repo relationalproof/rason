@@ -791,7 +791,10 @@ fn paired(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
     let lower = group(u8x8::from_slice(&bytes[start + 8..]), width - 8);
     if (upper.2 | lower.2).any() { return None; }
     prove! { (any (bools upper.2) ≡ false) × (any (bools lower.2) ≡ false) };
-    Some((value * 100_000_000 + upper.0) * lower.1 + lower.0)
+    // Scale the whole part independently of the two SIMD reductions.
+    let whole = value * 100_000_000 * lower.1;
+    let fraction = upper.0 * lower.1 + lower.0;
+    Some(whole + fraction)
 }
 
 // Append one fractional digit after the point or a complete group.
