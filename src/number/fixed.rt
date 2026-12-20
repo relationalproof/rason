@@ -311,7 +311,7 @@ const DIVISORS: &[(f64, u64); 10] = &[
 #[inline(always)]
 #[total]
 fn magnitude(value: u64, places: usize) -> Option<f64> {
-    if places == 0 {
+    if places == 0 || value == 0 {
         if value > EXACT { return Some(large_integer(value)); }
         return Some(value as i64 as f64);
     }
@@ -326,9 +326,6 @@ fn magnitude(value: u64, places: usize) -> Option<f64> {
             return Some(quotient);
         }
     }
-    // Division already handles zero exactly. Only normalization
-    // requires a nonzero coefficient, including beyond the table.
-    if value == 0 { return Some(0.0); }
     if places >= RECIPROCALS.len() { return None; }
     scaled(value, places, false)
 }
