@@ -1,5 +1,9 @@
 # Rason benchmarks
 
+The [two-element array study](PAIRS.md) measures the direct pair reader
+against the original visitor with the same library, an earlier revision
+of the parser and seven paths on the two Canada documents.
+
 The [fractional width study](RANGE.md) measures the single range check
 used by the direct decimal reader. It includes guarded timings against
 two earlier revisions and seven readers on both Canada inputs.
