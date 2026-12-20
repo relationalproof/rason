@@ -230,6 +230,32 @@ def coefficient_inputs(seed):
             yield f"{order}-{width}", polygon_bytes(values)
 
 
+def midpoint_inputs(seed):
+    # Use adjacent binary64 values in [64, 100). Their spacing is 2^-46.
+    # The two closest 17-place decimals straddle the exact midpoint.
+    # Moving each 355 decimal units away stays inside the same rounding
+    # bin (half the spacing is over 710 units). Keep the outputs fixed.
+    rng = random.Random(seed)
+    scale = 10**17
+    boundaries = [rng.randrange(64 << 46, (100 << 46) - 1) for _ in range(2048)]
+    below = [(2 * n + 1) * scale // (1 << 47) for n in boundaries]
+    mixed = [False, True] * (len(below) // 2)
+    rng.shuffle(mixed)
+    for label, near in [
+        ("far", [False] * len(below)),
+        ("near", [True] * len(below)),
+        ("grouped", sorted(mixed)),
+        ("alternating", [False, True] * (len(below) // 2)),
+        ("shuffled", mixed),
+    ]:
+        values = []
+        for q, close in zip(below, near, strict=True):
+            offset = 0 if close else 355
+            for c in (q - offset, q + 1 + offset):
+                values.append(f"{c // scale}.{c % scale:017d}")
+        yield f"midpoint-{label}", polygon_bytes(values)
+
+
 def width_inputs(seed):
     # Repeat the same values in the second half, swapping the spelling
     # of each one. Only the placement of redundant zeros changes.
@@ -366,6 +392,7 @@ def suffix_inputs(seed):
 
 # These generated documents are shared by revision and peer comparisons.
 PEER_POLYGONS = {
+    "midpoints": (midpoint_inputs, "vary proximity to binary64 midpoints with identical rounded coordinates"),
     "widths": (width_inputs, "move redundant fractional zeros without changing decoded values"),
     "blends": (blend_inputs, "vary integer and fraction order at a fixed coefficient width"),
     "compact": (compact_inputs, "sweep short integers and move the point within nine-digit coefficients"),

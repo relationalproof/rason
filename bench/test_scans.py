@@ -1,5 +1,6 @@
 import hashlib
 import json
+import struct
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -201,6 +202,38 @@ class ScansTest(unittest.TestCase):
             values = [x for ring in rings for point in ring for x in point]
             self.assertEqual(len(values), 16384)
             self.assertEqual({len(x.split(".")[1]) for x in values}, {width} if width else set(range(1, 18)))
+
+    def test_midpoint_inputs_straddle_exact_boundary_with_identical_results(self):
+        outputs = set()
+        sizes = set()
+        schedules = {}
+        for name, data in fixtures(dict(only="scans", suite="midpoints", seed=42)):
+            encoded = polygon.reference(data)
+            outputs.add(encoded)
+            sizes.add(len(data))
+            doc = json.loads(data, parse_float=str)
+            [points] = doc["features"][0]["geometry"]["coordinates"]
+            self.assertEqual(len(points), 2048)
+            near = []
+            for (left, right), (a, b) in zip(points, struct.iter_unpack("<dd", encoded), strict=True):
+                self.assertEqual((len(left), len(right)), (20, 20))
+                self.assertTrue(64 <= a < b < 100)
+                self.assertEqual(b - a, 2**-46)
+                # Recover the exact midpoint from the two decoded neighbors.
+                midpoint = int(a * 2**46) + int(b * 2**46)
+                low = midpoint * 10**17 // 2**47
+                offset = low - int(left.replace(".", ""))
+                self.assertIn(offset, (0, 355))
+                self.assertEqual(int(right.replace(".", "")), low + 1 + offset)
+                near.append(offset == 0)
+            schedules[name.removeprefix("polygon/midpoint-")] = near
+        self.assertEqual((len(sizes), len(outputs)), (1, 1))
+        self.assertEqual(schedules["near"], [True] * 2048)
+        self.assertEqual(schedules["far"], [False] * 2048)
+        self.assertEqual(schedules["grouped"], [False] * 1024 + [True] * 1024)
+        self.assertEqual(schedules["alternating"], [False, True] * 1024)
+        self.assertEqual(sum(schedules["shuffled"]), 1024)
+        self.assertEqual(len({tuple(x) for x in schedules.values()}), 5)
 
     def test_width_order_preserves_spelling_counts_size_and_binary_output(self):
         cases = dict(fixtures(dict(only="scans", suite="widths", seed=42)))

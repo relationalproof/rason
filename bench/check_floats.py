@@ -10,8 +10,8 @@ import polygon
 from peers import coordinate_drivers
 from run import RASON, invoke
 from scans import (
-    blend_inputs, coefficient_inputs, compact_inputs, cutoff_inputs, integer_inputs, precision_inputs, scale_inputs,
-    sign_inputs, sticky_inputs, suffix_inputs, width_inputs,
+    blend_inputs, coefficient_inputs, compact_inputs, cutoff_inputs, integer_inputs, midpoint_inputs,
+    precision_inputs, scale_inputs, sign_inputs, sticky_inputs, suffix_inputs, width_inputs,
 )
 
 
@@ -231,6 +231,7 @@ def main():
         check_precision(precision_inputs)
         check_precision(sign_inputs)
         check_precision(coefficient_inputs)
+        check_precision(midpoint_inputs, peers=args.peers)
         check_precision(width_inputs, peers=args.peers)
         check_precision(blend_inputs, peers=args.peers)
         check_precision(compact_inputs, peers=args.peers)
