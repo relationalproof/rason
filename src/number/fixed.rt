@@ -894,6 +894,24 @@ mod tests {
     use super::{boundary, eight, tail, u8x8, u8x32, whole};
 
     #[test]
+    fn division_scales_and_zero_at_the_reciprocal_boundary() {
+        let mut scale = 1u32;
+        for places in 0..10 {
+            let (divisor, limit) = super::DIVISORS[places];
+            assert!(divisor.to_bits() == (scale as f64).to_bits());
+            assert!(limit == if places == 9 { 999_999_999_999_999 } else { 1u64 << 53 });
+            assert!(super::magnitude(scale as u64, places).unwrap().to_bits() == 0x3ff0000000000000);
+            if places < 9 { scale = scale.checked_mul(10).unwrap(); }
+        }
+        // A zero coefficient remains representable beyond both tables.
+        for places in 0..64 {
+            assert!(super::magnitude(0, places).unwrap().to_bits() == 0);
+        }
+        assert!(super::magnitude(1, 19).is_some());
+        assert!(super::magnitude(1, 20).is_none());
+    }
+
+    #[test]
     fn reduction_matches_wrapping_sum_for_single_bits_and_mixed_overflow() {
         for lane in 0..8 {
             for bit in 0..32 {

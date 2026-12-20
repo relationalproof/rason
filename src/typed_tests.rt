@@ -201,7 +201,7 @@ fn direct_arrays_accept_only_json_whitespace_before_a_minus() {
 fn direct_fixed_sign_is_local_to_each_number() {
     // A zero may use the scalar reader, either SIMD window or a fallback.
     // Mix both signs and vary padding across the lookahead thresholds.
-    for zeros in [0, 1, 6, 8, 15, 18, 19, 20, 29, 30, 60, 61, 62] {
+    for zeros in 0..63 {
         let mut text = String::from("0");
         if zeros > 0 { text.push('.'); }
         for _ in 0..zeros { text.push('0'); }
