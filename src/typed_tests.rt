@@ -702,3 +702,20 @@ fn compact_decimals_preserve_bits_and_delimiters_across_lookahead() {
         }
     }
 }
+
+#[test]
+fn pairs_round_trip_through_both_decoders_and_the_writer() {
+    let rows = crate::direct::from_slice::<Vec<[String; 2]>>(br#"[["abc","\u0041"],["x","y"]]"#).unwrap();
+    let printed = crate::typed::to_string(&rows).unwrap();
+    assert!(printed.as_str() == r#"[["abc","A"],["x","y"]]"#);
+    let roundtrip = crate::typed::from_str::<Vec<[String; 2]>>(printed.as_str()).unwrap();
+    assert!(roundtrip == rows);
+    let x = crate::typed::from_str::<[f64; 2]>("[-0,1.25]").unwrap();
+    let bytes = crate::typed::to_vec(&x).unwrap();
+    let y = crate::direct::from_slice::<[f64; 2]>(&bytes).unwrap();
+    assert!(y[0].to_bits() == 1u64 << 63 && y[1].to_bits() == 1.25f64.to_bits());
+    for text in ["null", "[]", "[0]", "[0,1,2]", "[0,1e400]"] {
+        assert!(crate::typed::from_str::<[f64; 2]>(text).is_err());
+        assert!(crate::direct::from_slice::<[f64; 2]>(text.as_bytes()).is_err());
+    }
+}

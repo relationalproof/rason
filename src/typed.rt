@@ -118,6 +118,23 @@ integer!(u64);
 integer!(i32);
 integer!(i64);
 
+impl<T: Serialize> Serialize for [T; 2] {
+    fn to_value(&self) -> Result<Value, Error> {
+        Ok(Value::Array(vec![self[0].to_value()?, self[1].to_value()?]))
+    }
+}
+
+impl<T: Deserialize> Deserialize for [T; 2] {
+    fn from_value(value: Value) -> Result<Self, Error> {
+        let Value::Array(mut items) = value else { return Err(Error::Type("array")); };
+        if items.len() != 2 { return Err(Error::Type("pair")); }
+        // Pop in reverse, but report conversion errors in document order.
+        let b = items.pop().unwrap();
+        let a = items.pop().unwrap();
+        Ok([T::from_value(a)?, T::from_value(b)?])
+    }
+}
+
 impl<T: Serialize> Serialize for Vec<T> {
     fn to_value(&self) -> Result<Value, Error> {
         let mut items = Vec::with_capacity(self.len());
