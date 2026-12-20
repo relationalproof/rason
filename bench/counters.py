@@ -90,6 +90,21 @@ def audit(source, seed, *, suite=None, pairs=0, rotate=False, by_order=False):
     """Rebuild the fixtures and check that each comparison uses consistent binaries."""
     if by_order and not pairs:
         raise ValueError("order effects require paired counters")
+    checked = checked_samples(source, seed, suite=suite, pairs=pairs, rotate=rotate)
+    summaries = {}
+    for name, samples in checked.items():
+        if pairs:
+            summaries[name] = paired_cycles(samples) if by_order else summarize(samples)
+        elif rotate:
+            summaries[name] = {
+                driver: tuple(median(int(row[key]) for row in observations)
+                              for key in COUNT_KEYS)
+                for driver, observations in samples.items()
+            }
+    return summaries
+
+
+def checked_samples(source, seed, *, suite, pairs, rotate):
     reader = csv.DictReader(source)
     headers = (PAIRED_COLUMNS,) if pairs else (COLUMNS, COLUMNS + ("branch_misses_u",))
     if rotate:
@@ -121,7 +136,7 @@ def audit(source, seed, *, suite=None, pairs=0, rotate=False, by_order=False):
         raise ValueError("peer rotation cannot compare revisions")
     binaries = {}
     sequence = []
-    summaries = {}
+    checked = {}
     for name, data, drivers in workloads(before, seed, suite=suite, rotate=rotate):
         inputs = hashlib.sha256(data).hexdigest()
         output = hashlib.sha256(polygon.reference(data)).hexdigest()
@@ -137,17 +152,10 @@ def audit(source, seed, *, suite=None, pairs=0, rotate=False, by_order=False):
             if not re.fullmatch("[0-9a-f]{64}", digest) or binaries.setdefault(exe, digest) != digest:
                 raise ValueError(f"inconsistent binary hash for {name}/{driver}")
             samples[driver].append(row)
-        if pairs:
-            summaries[name] = paired_cycles(samples) if by_order else summarize(samples)
-        elif rotate:
-            summaries[name] = {
-                driver: tuple(median(int(row[key]) for row in observations)
-                              for key in COUNT_KEYS)
-                for driver, observations in samples.items()
-            }
+        checked[name] = samples
     if len(rows) != len(sequence) or ((pairs or rotate) and list(rows) != sequence):
         raise ValueError("extra or misordered counter rows")
-    return summaries
+    return checked
 
 
 def paired_cycles(samples):
