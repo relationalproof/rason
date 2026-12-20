@@ -1,5 +1,10 @@
 # Rason benchmarks
 
+The [decimal SIMD study](PACKED.md) compares eleven ways to combine
+fractional digits or validate them. It includes four-seed confirmation
+of the selected mask, the regressions on short and long controls, and
+seven readers on both Canada inputs.
+
 The [joint SIMD lookahead study](DUAL.md) compares boundary scanning and
 packed division with the generic pair reader. Use `--pairforms` with
 `scans.py`, `counters.py` or `peers.py` to change which coordinate has
