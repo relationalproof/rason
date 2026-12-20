@@ -163,7 +163,6 @@ impl<'a> Parser<'a> {
 }
 
 impl<'p, 'a> Input<'p, 'a> {
-    #[inline(always)]
     pub fn read<T: Decode<'a>>(self) -> Result<T, Error> {
         T::decode(self)
     }
