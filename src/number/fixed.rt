@@ -127,10 +127,10 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                 // Longer fractions need two groups. Only the
                 // seventeenth digit falls outside their window.
                 let digits = if width > 9 {
-                    let prefix = paired(bytes, start, value, width.min(16))?;
                     if width <= 16 {
-                        prefix
+                        paired(bytes, start, value, width)?
                     } else {
+                        let prefix = paired(bytes, start, value, 16)?;
                         // Only this prefix can already contain nineteen digits.
                         if prefix >= 1_000_000_000_000_000_000 { return None; }
                         last_digit(bytes, start + 16, prefix, 16)?
