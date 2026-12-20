@@ -1,6 +1,6 @@
 //! Fixed-point numbers for direct binary64 decoding.
 use super::{State, step};
-use std::simd::prelude::{i8x8, i8x32, i8x64, mask8x8, u8x8, u8x32, u8x64, u32x4, u32x8, SimdPartialOrd, SimdUint};
+use std::simd::prelude::{i8x8, i8x32, i8x64, mask8x8, u8x8, u8x16, u8x32, u8x64, u32x4, u32x8, SimdPartialOrd, SimdUint};
 use State::{Integer, Minus, Invalid, Fraction};
 ghost { from Rattle.rason.types use Start, Dot, Fraction, Integer };
 ghost { from native.List use get_or };
@@ -789,7 +789,11 @@ fn paired(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
 {
     let upper = group(u8x8::from_slice(&bytes[start..]), 8);
     let lower = group(u8x8::from_slice(&bytes[start + 8..]), width - 8);
-    if (upper.2 | lower.2).any() { return None; }
+    let block = u8x16::from_slice(&bytes[start..]);
+    let digits = block - u8x16::splat(b'0');
+    let bad = digits.simd_gt(u8x16::splat(9));
+    let count = bad.first_set().unwrap_or(16);
+    if count < width { return None; }
     prove! { (any (bools upper.2) ≡ false) × (any (bools lower.2) ≡ false) };
     // Scale the whole part independently of the two SIMD reductions.
     let whole = value * 100_000_000 * lower.1;
