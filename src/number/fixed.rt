@@ -765,8 +765,8 @@ fn sum8(products: u32x8) -> u32
     let halves = u32x4::from_array([a, b, c, d]) + u32x4::from_array([e, f, g, h]);
     let [i, j, k, l] = halves.to_array();
     let pairs = halves + u32x4::from_array([k, l, i, j]);
-    let [x, y, _, _] = pairs.to_array();
-    let total = pairs + u32x4::from_array([y, x, y, x]);
+    let [_, y, _, _] = pairs.to_array();
+    let total = pairs + u32x4::from_array([y, 0, 0, 0]);
     let [sum, _, _, _] = total.to_array();
     sum
 }
