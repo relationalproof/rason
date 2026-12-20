@@ -1,5 +1,10 @@
 # Rason benchmarks
 
+The [eight-digit reduction study](REDUCTION.md) compares three ways
+to finish the SIMD sum, including the Canada peer rotations and a
+second set of seeds and CPUs. Use `counters.py --by-order` with
+`--pairs` and `--audit` to see paired cycle changes for each order.
+
 The [fractional width study](WIDTHS.md) reports elapsed throughput
 and CPU counters for short integers and decimals, including both
 Canada inputs. Use `--widths` with `scans.py`, `counters.py` or

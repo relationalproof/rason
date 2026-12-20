@@ -87,6 +87,10 @@ functional contracts go further.
   passes. A successful reduction consumes exactly `w` decimal digits,
   regardless of later bytes in the load. The scalar coefficient after
   these digits equals `v * 10^w + result` for any starting value `v`.
+  The [three additions](bench/REDUCTION.md) used to sum the eight
+  products are [proved equivalent](proofs/Tail.antt) to a left fold
+  with unsigned 32-bit wrapping addition. This holds before checking
+  the validation mask, even for lanes that overflow when added.
   The [first block](proofs/Eight.antt) specializes this reduction to
   width eight. With a full lookahead and one to three whole digits
   starting with a nonzero digit, the [compact reader](bench/PAIRED.md)
