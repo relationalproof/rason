@@ -94,7 +94,11 @@ functional contracts go further.
   The [first block](proofs/Eight.antt) specializes this reduction to
   width eight. With a full lookahead and one to three whole digits
   starting with a nonzero digit, the [compact reader](bench/PAIRED.md)
-  handles up to 17 fractional places. The [composition proof](proofs/Tail.antt)
+  handles up to 17 fractional places. The [range test](bench/RANGE.md)
+  proves that subtracting the first eligible boundary with machine-word
+  wraparound and comparing with 16 accepts exactly the original interval.
+  It uses the caller's bound of four on the point offset, including the
+  optional sign. The [composition proof](proofs/Tail.antt)
   joins a full group to a variable-width group and establishes
   the exact coefficient, fractional count and final state. The
   [combined check](bench/MASKS.md) ORs two masks before testing for

@@ -1,5 +1,9 @@
 # Rason benchmarks
 
+The [fractional width study](RANGE.md) measures the single range check
+used by the direct decimal reader. It includes guarded timings against
+two earlier revisions and seven readers on both Canada inputs.
+
 The [short decimal division study](DIVISION.md) compares six variants
 with the midpoint reader. Use `counters.py --pool SEED CSV` for each
 archive to audit and combine paired results across seeds. The study
