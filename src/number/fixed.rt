@@ -77,12 +77,11 @@ fn integer_tail(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<
 // that case subtraction wraps above 16 for every possible point.
 #[inline(always)]
 #[total]
-fn fractional_span(point: usize, hint: usize) -> usize
+fn compact_fraction(point: usize, hint: usize) -> bool
     requires { point ≤ 4 }
-    ensures sound { result ≤ 16 → hint ≡ point + 2 + result }
-    ensures complete { point + 2 ≤ hint → hint ≤ point + 18 → result ≤ 16 }
+    ensures { result ≡ (leb (point + 2) hint && leb hint (point + 18)) }
 {
-    hint.wrapping_sub(point + 2)
+    hint.wrapping_sub(point + 2) <= 16
 }
 
 #[inline(always)]
@@ -122,13 +121,12 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
             if i == hint { return Some((value, 0, i)); }
             // The lookahead gives us room for both loads. A point
             // here ends a whole part of at most three digits.
-            let span = fractional_span(i, hint);
-            if bytes[i] == b'.' && span <= 16 {
+            if bytes[i] == b'.' && compact_fraction(i, hint) {
                 let start = i + 1;
-                let width = span + 1;
+                let width = hint - start;
                 // Longer fractions need two groups. Only the
                 // seventeenth digit falls outside their window.
-                let digits = if span > 8 {
+                let digits = if width > 9 {
                     if width <= 16 {
                         paired(bytes, start, value, width)?
                     } else {
@@ -137,13 +135,13 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                         if prefix >= 1_000_000_000_000_000_000 { return None; }
                         last_digit(bytes, start + 16, prefix, 16)?
                     }
-                } else if span == 0 {
+                } else if width == 1 {
                     last_digit(bytes, start, value, 0)?
                 } else {
                     // Leave the final digit for the scalar step. All
                     // two- through nine-place prefixes fit one group.
-                    let prefix = short(bytes, start, value, span)?;
-                    last_digit(bytes, hint - 1, prefix, span)?
+                    let prefix = short(bytes, start, value, width - 1)?;
+                    last_digit(bytes, hint - 1, prefix, width - 1)?
                 };
                 return Some((digits, width, hint));
             }
@@ -871,11 +869,9 @@ fn group(block: u8x8, width: usize) -> (u64, u64, mask8x8)
     let digits = block - u8x8::splat(b'0');
     // Bias ASCII digits to -128..=-119 for one signed comparison.
     let shifted = block + u8x8::splat(128 - b'0');
-    // Spell out both eight-lane windows. Their exact lengths let
-    // from_slice eliminate its runtime length checks.
-    let limits = i8x8::from_slice(&LIMITS[offset..offset + 8]);
+    let limits = i8x8::from_slice(&LIMITS[offset..]);
     let bad = shifted.cast_signed().simd_gt(limits);
-    let weights = u32x8::from_slice(&POWERS[offset + 1..offset + 9]);
+    let weights = u32x8::from_slice(&POWERS[offset + 1..]);
     let value = sum8(digits.cast::<u32>() * weights);
     (value as u64, POWERS[offset] as u64, bad)
 }
@@ -1126,6 +1122,18 @@ mod tests {
                 let expected = if bytes[i] < b'-' || bytes[i] > b'9' { Some(i) } else { None };
                 assert!(boundary(u8x32::from_array(bytes)) == expected);
             }
+        }
+    }
+
+    #[test]
+    fn compact_width_rejects_wrapped_and_oversized_hints() {
+        // A signed, three-digit whole part puts the point at offset four.
+        for point in 0..5 {
+            for hint in 0..33 {
+                let expected = point + 2 <= hint && hint <= point + 18;
+                assert!(super::compact_fraction(point, hint) == expected);
+            }
+            assert!(!super::compact_fraction(point, usize::MAX));
         }
     }
 
