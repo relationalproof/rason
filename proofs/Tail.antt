@@ -17,8 +17,8 @@ from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
     Bool, List, [], inl, refl, cond, false, true, ℕ, ◌∷◌, ◌<◌, ◌≤◌, ◌+◌, ◌-◌, ◌*◌, ◌^◌, ◌≡◌
 
-abbrev zeros : List ℕ
-zeros = contracts.number-fixed-ZEROS-value.now
+abbrev decoded : List ℕ → List ℕ
+decoded xs = zip_with (unsigned 8).sub xs (replicate 8 48)
 
 abbrev rejected : ℕ → List ℕ → Bool
 rejected w xs =
@@ -32,9 +32,9 @@ powers = contracts.number-fixed-POWERS-value.now
 abbrev weighted : ℕ → List ℕ → ℕ
 weighted w xs =
     let lane = unsigned 32 in
-    let wide = map (λ x. lane.from_number ((unsigned 8).to_number x)) xs in
+    let wide = map (λ x. lane.from_number ((unsigned 8).to_number x)) (decoded xs) in
     let weights = take 8 (drop (8 - w + 1) powers) in
-    lane.sub (foldl lane.add 0 (zip_with lane.mul wide weights)) (get_or zeros (8 - w) 0)
+    foldl lane.add 0 (zip_with lane.mul wide weights)
 
 abbrev claim : ℕ → List ℕ → Type 0
 claim w xs =
@@ -83,12 +83,8 @@ window a b c d e f g h bounds (suc (suc (suc (suc (suc (suc zero)))))) _ =
 window a b c d e f g h bounds (suc (suc (suc (suc (suc (suc (suc zero))))))) _ =
     (λ good. grind_qf only (good 0 (omega only), good 1 (omega only), good 2 (omega only), good 3 (omega only),
         good 4 (omega only), good 5 (omega only), good 6 (omega only)),
-     λ ok.
-        let valid : (digit a ≡ true) × (digit b ≡ true) × (digit c ≡ true) × (digit d ≡ true)
-            × (digit e ≡ true) × (digit f ≡ true) × (digit g ≡ true) =
-            grind_qf only (bounds, ok) in
-        (grind_qf only valid, refl, omega only,
-            λ p. grind_qf only valid, λ p. grind_qf only valid, λ v. grind_qf only valid))
+     λ ok. (grind_qf only (bounds, ok), refl, omega only,
+        λ p. grind_qf only (bounds, ok), λ p. grind_qf only (bounds, ok), λ v. grind_qf only (bounds, ok)))
 window a b c d e f g h bounds (suc (suc (suc (suc (suc (suc (suc (suc zero)))))))) _ =
     (λ good. grind_qf only (good 0 (omega only), good 1 (omega only), good 2 (omega only), good 3 (omega only),
         good 4 (omega only), good 5 (omega only), good 6 (omega only), good 7 (omega only)),
@@ -151,14 +147,16 @@ number-fixed-sum8-returns it =
     grind_qf only (input, it.from_array.ensures.value, it.from_array-2.ensures.value,
         it.add-halves.ensures.value, it.to_array-i.ensures.value,
         it.element-value-9.is, it.element-value-10.is, it.element-value-11.is, it.element-value-12.is,
-        it.from_array-3.ensures.value, it.from_array-4.ensures.value,
-        it.add-pairs.ensures.value, it.to_array-x.ensures.value,
-        it.element-value-13.is, it.element-value-14.is, it.wrapping_add.ensures.value)
+        it.from_array-3.ensures.value,
+        it.add-pairs.ensures.value, it.to_array-y.ensures.value,
+        it.element-value-13.is,
+        it.from_array-4.ensures.value, it.add-total.ensures.value,
+        it.to_array-sum.ensures.value, it.element-value-14.is)
 
 pub number-fixed-group-returns-clause-complete : needs.number-fixed-group-returns-clause-complete-goal
 number-fixed-group-returns-clause-complete it good =
     let proof = correct it.args.block it.ranges.block-length it.ranges.block-lanes it.args.width it.requires.width in
-    grind_qf only (proof.0 good, it.offset.is, it.splat.ensures.value, it.add-shifted.ensures.value,
+    grind_qf only (proof.0 good, it.offset.is, it.splat-2.ensures.value, it.add-shifted.ensures.value,
         it.cast_signed.ensures.lanes,
         it.index.ensures.value, it.from_slice-limits.ensures.value, it.simd_gt-bad.ensures.value)
 
@@ -167,17 +165,18 @@ number-fixed-group-returns-clause-sound it clear =
     let xs = it.args.block in
     let w = it.args.width in
     let proof = correct xs it.ranges.block-length it.ranges.block-lanes w it.requires.width in
+    let digits : it.sub-digits.result ≡ decoded xs =
+        grind_qf only (it.splat.ensures.value, it.sub-digits.ensures.value) in
     let ok : rejected w xs ≡ false =
-        grind_qf only (it.splat.ensures.value, it.add-shifted.ensures.value, it.cast_signed.ensures.lanes,
+        grind_qf only (it.splat-2.ensures.value, it.add-shifted.ensures.value, it.cast_signed.ensures.lanes,
             it.offset.is, it.index.ensures.value, it.from_slice-limits.ensures.value,
             it.simd_gt-bad.ensures.value, clear) in
-    let value : it.wrapping_sub-value.result ≡ weighted w xs =
-        grind_qf only (it.element-value.is, get_elem?-eq-get_or zeros 0 {n = 8 - w} (omega only it.requires.width),
-            it.offset.is, it.index-2.ensures.value, it.from_slice-weights.ensures.value,
-            it.cast.ensures.value, it.mul.ensures.value, it.sum8-raw.ensures.value, it.wrapping_sub-value.ensures.value) in
+    let value : it.sum8-value.result ≡ weighted w xs =
+        grind_qf only (digits, it.offset.is, it.index-2.ensures.value, it.from_slice-weights.ensures.value,
+            it.cast.ensures.value, it.mul.ensures.value, it.sum8-value.ensures.value) in
     let fit : 8 - w < length powers = omega only in
-    let factor : it.element-value-2.value ≡ get_or powers (8 - w) 0 =
-        grind_qf only (it.offset.is, it.element-value-2.is, get_elem?-eq-get_or powers 0 fit) in
+    let factor : it.element-value.value ≡ get_or powers (8 - w) 0 =
+        grind_qf only (it.offset.is, it.element-value.is, get_elem?-eq-get_or powers 0 fit) in
     let facts = proof.1 ok in
     (grind_qf only (value, factor, facts.0), grind_qf only (factor, facts.1), omega only (factor, facts.2),
         facts.3, facts.4, λ v. grind_qf only (factor, value, facts.5 v))
