@@ -181,12 +181,12 @@ number-fixed-group-returns-clause-sound it clear =
     (grind_qf only (value, factor, facts.0), grind_qf only (factor, facts.1), omega only (factor, facts.2),
         facts.3, facts.4, λ v. grind_qf only (factor, value, facts.5 v))
 
-pub number-fixed-paired-prove : needs.number-fixed-paired-prove-goal
-number-fixed-paired-prove it =
+pub number-fixed-packed_fraction-prove : needs.number-fixed-packed_fraction-prove-goal
+number-fixed-packed_fraction-prove it =
     pow-le-pow_right {n = 10} (omega only) {i = it.args.width} {j = 16} it.requires.bound.3
 
-pub number-fixed-paired-returns-clause-prefix : needs.number-fixed-paired-returns-clause-prefix-goal
-number-fixed-paired-returns-clause-prefix it n found =
+pub number-fixed-packed_fraction-returns-clause-prefix : needs.number-fixed-packed_fraction-returns-clause-prefix-goal
+number-fixed-packed_fraction-returns-clause-prefix it n found =
     let xs = it.args.bytes.now in
     let i = it.args.start in
     let w = it.args.width in
@@ -211,20 +211,6 @@ number-fixed-append_tail-returns-clause-prefix it n found =
         take-add i w xs, take-take w 8 (drop i xs), min-eq_left fit,
         run_append Start before block, point_append 0 before block, coefficient_append 0 before block,
         got.3 it.args.places, got.4 it.args.places, got.5 it.args.value)
-
-pub number-fixed-short-returns-clause-prefix : needs.number-fixed-short-returns-clause-prefix-goal
-number-fixed-short-returns-clause-prefix it n found =
-    let xs = it.args.bytes.now in
-    let i = it.args.start in
-    let w = it.args.width in
-    let before = take i xs in
-    let block = take w (drop i xs) in
-    let got = it.tail-digits.ensures.sound _ it.in_ok-digits.is in
-    let fit : w ≤ 8 = it.requires.bound.3 in
-    grind_qf only (found, it.requires.prefix, it.from_slice.ensures.value, it.index.ensures.value,
-        take-add i w xs, take-take w 8 (drop i xs), min-eq_left fit,
-        run_append Start before block, point_append 0 before block, coefficient_append 0 before block,
-        got.3 0, got.4 0, got.5 it.args.value)
 
 pub number-fixed-integer_tail-returns-clause-prefix : needs.number-fixed-integer_tail-returns-clause-prefix-goal
 number-fixed-integer_tail-returns-clause-prefix it n found =

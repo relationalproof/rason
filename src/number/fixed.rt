@@ -119,29 +119,18 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                 }
             }
             if i == hint { return Some((value, 0, i)); }
-            // The lookahead gives us room for both loads. A point
+            // The lookahead gives us room for 16 bytes. A point
             // here ends a whole part of at most three digits.
             if bytes[i] == b'.' && compact_fraction(i, hint) {
                 let start = i + 1;
                 let width = hint - start;
-                // Longer fractions need two groups. Only the
-                // seventeenth digit falls outside their window.
-                let digits = if width > 9 {
-                    if width <= 16 {
-                        paired(bytes, start, value, width)?
-                    } else {
-                        let prefix = paired(bytes, start, value, 16)?;
-                        // Only this prefix can already contain nineteen digits.
-                        if prefix >= 1_000_000_000_000_000_000 { return None; }
-                        last_digit(bytes, start + 16, prefix, 16)?
-                    }
-                } else if width == 1 {
-                    last_digit(bytes, start, value, 0)?
+                let digits = if width <= 16 {
+                    packed_fraction(bytes, start, value, width)?
                 } else {
-                    // Leave the final digit for the scalar step. All
-                    // two- through nine-place prefixes fit one group.
-                    let prefix = short(bytes, start, value, width - 1)?;
-                    last_digit(bytes, hint - 1, prefix, width - 1)?
+                    let prefix = packed_fraction(bytes, start, value, 16)?;
+                    // Only this prefix can already contain nineteen digits.
+                    if prefix >= 1_000_000_000_000_000_000 { return None; }
+                    last_digit(bytes, start + 16, prefix, 16)?
                 };
                 return Some((digits, width, hint));
             }
@@ -748,33 +737,11 @@ fn append_eight(bytes: &[u8], start: usize, value: u64, hint: usize) -> Option<u
     Some(value * 100_000_000 + digits)
 }
 
+// At most three whole digits and sixteen fractional digits fit in u64.
 #[inline(always)]
 #[total]
-fn short(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
-    requires bound { (start + 8 ≤ length bytes.now) × (value < 1000) × (0 < width) × (width ≤ 8) }
-    requires prefix {
-        let xs = take start bytes.now in
-        (specs.run Start xs ≡ Dot) × (specs.after_point 0 xs ≡ 1)
-        × (specs.coefficient 0 xs ≡ value)
-    }
-    ensures fits { (n : ℕ) → result ≡ Some n → n < 100_000_000_000 }
-    ensures prefix {
-        (n : ℕ) → result ≡ Some n →
-        let xs = take (start + width) bytes.now in
-        (specs.run Start xs ≡ Fraction) × (specs.after_point 0 xs ≡ width + 1)
-        × (specs.coefficient 0 xs ≡ n)
-    }
-{
-    let digits = tail(u8x8::from_slice(&bytes[start..]), width)?;
-    Some(value * digits.1 + digits.0)
-}
-
-// For short whole parts the entire pair fits in nineteen digits.
-// Validate the full fraction before advancing the caller's cursor.
-#[inline(always)]
-#[total]
-fn paired(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
-    requires bound { (start + 16 ≤ length bytes.now) × (value < 1000) × (8 < width) × (width ≤ 16) }
+fn packed_fraction(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
+    requires bound { (start + 16 ≤ length bytes.now) × (value < 1000) × (0 < width) × (width ≤ 16) }
     requires prefix {
         let xs = take start bytes.now in
         (specs.run Start xs ≡ Dot) × (specs.after_point 0 xs ≡ 1)
@@ -1003,7 +970,7 @@ mod tests {
     }
 
     #[test]
-    fn paired_rejects_errors_in_either_half_and_ignores_inactive_lanes() {
+    fn packed_fraction_rejects_errors_in_either_half_and_ignores_inactive_lanes() {
         // Lane eight leaves that group untouched. Try equal and
         // different lanes in the two halves, including inactive bytes.
         for width in 10..17 {

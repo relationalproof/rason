@@ -1,4 +1,4 @@
-//! Accumulate 9 to 16 fractional digits in one right-aligned block.
+//! Accumulate 1 to 16 fractional digits in one right-aligned block.
 use std::simd::prelude::{u8x16, u16x8, u32x4, SimdPartialOrd};
 use std::simd::ToBytes;
 ghost { from native.List use get_or, replicate };
@@ -26,7 +26,7 @@ fn quads(digits: u8x16) -> u32x4
 #[inline(always)]
 #[total]
 fn align(block: u8x16, width: usize) -> u8x16
-    requires { (8 < width) × (width ≤ 16) }
+    requires { (0 < width) × (width ≤ 16) }
     ensures {
         result ≡ replicate (16 - width) 0 ++ map (λ x. (unsigned 8).sub x 48) (take width block)
     }
@@ -54,7 +54,7 @@ fn collect(digits: u8x16) -> u64
 #[inline(always)]
 #[total]
 pub(crate) fn parse(block: u8x16, width: usize) -> Option<u64>
-    requires { (8 < width) × (width ≤ 16) }
+    requires { (0 < width) × (width ≤ 16) }
     ensures {
         (n : ℕ) → result ≡ Some n →
         let xs = take width block in
@@ -75,7 +75,7 @@ mod tests {
 
     #[test]
     fn all_widths_lanes_and_bytes_match_scalar() {
-        for width in 9..17 {
+        for width in 1..17 {
             for lane in 0..16 {
                 for byte in 0..256u32 {
                     let mut block = *b"0123456789012345";
