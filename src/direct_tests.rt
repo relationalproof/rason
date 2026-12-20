@@ -329,3 +329,59 @@ fn pair_separators_match_the_vector_reader_for_every_byte() {
         }
     }
 }
+
+#[derive(Drop)]
+struct Point([f64; 2]);
+
+impl<'a> Decode<'a> for Point {
+    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
+        Ok(Point(input.f64_pair()?))
+    }
+}
+
+fn check_point(bytes: &[u8]) {
+    let expected = from_slice::<[f64; 2]>(bytes);
+    let actual = from_slice::<Point>(bytes);
+    match expected {
+        Ok(pair) => {
+            let Point(out) = actual.unwrap();
+            for i in 0..2 { assert!(out[i].to_bits() == pair[i].to_bits()); }
+        }
+        Err(Error::Syntax(i)) => {
+            let Err(Error::Syntax(j)) = actual else { panic!(); };
+            assert!(i == j);
+        }
+        Err(Error::Type(t)) => {
+            let Err(Error::Type(u)) = actual else { panic!(); };
+            assert!(t == u);
+        }
+        _ => panic!(),
+    }
+}
+
+#[test]
+fn parallel_pair_preserves_rounding_and_errors_across_lookahead_lengths() {
+    for text in ["[-0,0]", "[ -0.0 , 0.00 ]", "[-0.0000,1e-324]", "[1e-310,1.7976931348623157e308]",
+                 "[9007199254740993,18446744073709551615]", "[1.0000000000000001110,1.0000000000000001111]",
+                 "[0.0000000000000000001234,-5]", "[-122.1111111111111111,44.999999999999999]",
+                 "[1,2,3]", "[1,]", "[1,1e400]", "[1e400,1]", "[01,2]", "[3.1,2.3e]", "[,]", "[[1,2],3]"] {
+        for padding in 0..65 {
+            let mut data = String::from(text);
+            for _ in 0..padding { data.push(' '); }
+            check_point(data.as_bytes());
+        }
+    }
+}
+
+#[test]
+fn parallel_pair_matches_checked_children_for_every_byte() {
+    let mut input = *b"[-123.123456789012345,56.123456789012345]                                ";
+    for i in 0..input.len() {
+        let original = input[i];
+        for byte in 0..256u32 {
+            input[i] = byte as u8;
+            check_point(&input);
+        }
+        input[i] = original;
+    }
+}
