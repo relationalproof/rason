@@ -379,7 +379,7 @@ fn rounded(high: u64, top: u64, wide: bool) -> Option<u64>
     let low = high & (2 * half - 1);
     if wide {
         if (low < half) & (low >= half - 17) { return None; }
-    } else if high & 511 == 511 && low == half - 1 {
+    } else if low == half - 1 {
         return None;
     }
     // If high itself is halfway, the true value is strictly above it.
