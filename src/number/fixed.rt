@@ -1,5 +1,6 @@
 //! Fixed-point numbers for direct binary64 decoding.
 use super::{State, step};
+use std::simd::prelude::{SimdPartialEq, u8x64};
 use std::simd::prelude::{i8x8, i8x32, mask8x8, u8x8, u8x32, u32x4, u32x8, SimdPartialOrd, SimdUint};
 use State::{Integer, Minus, Invalid, Fraction};
 ghost { from Rattle.rason.types use Start, Dot, Fraction, Integer };
@@ -494,6 +495,40 @@ pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
     // Toggle only the binary64 sign bit, including for a zero magnitude.
     let sign = ((bytes[0] == b'-') as u64) << 63;
     Some((f64::from_bits(x.to_bits() ^ sign), n))
+}
+
+// Both offsets are speculative. Require the checked decimal reader to
+// consume precisely the suggested token, including the optional sign.
+#[inline(always)]
+#[total]
+fn component(bytes: &[u8], hint: usize) -> Option<f64>
+    requires { hint ≤ length bytes.now }
+    ensures {
+        (x : _) → result ≡ Some x →
+        (0 < hint) × (specs.valid_number (take hint bytes.now) ≡ true)
+    }
+{
+    let (value, places, n) = read(bytes, hint, false)?;
+    if n != hint { return None; }
+    let x = magnitude(value, places)?;
+    let sign = ((bytes[0] == b'-') as u64) << 63;
+    Some(f64::from_bits(x.to_bits() ^ sign))
+}
+
+// Find both separators independently in a single window. Commit the
+// cursor only after validating both complete tokens and the array shape.
+#[inline(always)]
+#[total]
+pub(crate) fn pair(bytes: &[u8]) -> Option<([f64; 2], usize)>
+    ensures { (p : _) → result ≡ Some p → (0 < p.1) × (p.1 ≤ length bytes.now) }
+{
+    if bytes.len() < 64 || bytes[0] != b'[' { return None; }
+    let comma = u8x32::from_slice(bytes).simd_eq(u8x32::splat(b',')).first_set()?;
+    let close = u8x64::from_slice(bytes).simd_eq(u8x64::splat(b']')).first_set()?;
+    if comma < 2 || comma >= 32 || close <= comma + 1 || close >= 64 { return None; }
+    let a = component(&bytes[1..], comma - 1)?;
+    let b = component(&bytes[comma + 1..], close - comma - 1)?;
+    Some(([a, b], close + 1))
 }
 
 // A 19-digit whole part fills the coefficient before the first

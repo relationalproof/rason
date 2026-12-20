@@ -168,6 +168,21 @@ impl<'p, 'a> Input<'p, 'a> {
         T::decode(self)
     }
 
+    /// Decode exactly two binary64 values, scanning for both boundaries
+    /// together when the input has enough lookahead.
+    #[inline(always)]
+    pub fn f64_pair(self) -> Result<[f64; 2], Error> {
+        let p = &mut *self.parser;
+        if self.depth != 0 && p.pos < p.input.len() {
+            if let Some((pair, n)) = number::fixed::pair(&p.input[p.pos..]) {
+                p.pos += n;
+                *self.complete = true;
+                return Ok(pair);
+            }
+        }
+        self.read()
+    }
+
     pub fn skip(self) -> Result<(), Error> {
         self.parser.discard(self.depth)?;
         *self.complete = true;
