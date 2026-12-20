@@ -73,6 +73,17 @@ fn integer_tail(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<
     Some(value * digits.1 + digits.0)
 }
 
+// The lookahead may stop before a complete fractional digit. In
+// that case subtraction wraps above 16 for every possible point.
+#[inline(always)]
+#[total]
+fn compact_fraction(point: usize, hint: usize) -> bool
+    requires { point ≤ 4 }
+    ensures { result ≡ (leb (point + 2) hint && leb hint (point + 18)) }
+{
+    hint.wrapping_sub(point + 2) <= 16
+}
+
 #[inline(always)]
 #[total]
 fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)>
@@ -109,9 +120,8 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
             }
             if i == hint { return Some((value, 0, i)); }
             // The lookahead gives us room for both loads. A point
-            // here ends a whole part of at most three digits. Both
-            // bounds are safe to evaluate together in this window.
-            if bytes[i] == b'.' && ((i + 2 <= hint) & (hint <= i + 18)) {
+            // here ends a whole part of at most three digits.
+            if bytes[i] == b'.' && compact_fraction(i, hint) {
                 let start = i + 1;
                 let width = hint - start;
                 // Longer fractions need two groups. Only the
