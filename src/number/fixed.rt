@@ -406,7 +406,7 @@ fn denominator(places: usize) -> u64
 
 // The only possible midpoint is high + 1. Cross-multiply in the units
 // of the high word to retain all coefficient bits without another scan.
-#[inline(never)]
+#[inline(always)]
 #[total]
 fn resolve(normalized: u64, places: usize, bias: u64, high: u64, top: u64) -> u64
     requires scale { (places < 20) × (960 ≤ bias) × (bias ≤ 1023) × (top ≤ 1) }
