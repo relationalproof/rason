@@ -23,6 +23,11 @@ fn quads(digits: u8x16) -> u32x4
     (words * u32x4::splat(6553601)) >> 16
 }
 
+const ORDER: &[u8; 31] = &[
+    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15,
+];
+
 #[inline(always)]
 #[total]
 fn align(block: u8x16, width: usize) -> u8x16
@@ -31,10 +36,8 @@ fn align(block: u8x16, width: usize) -> u8x16
         result ≡ replicate (16 - width) 0 ++ map (λ x. (unsigned 8).sub x 48) (take width block)
     }
 {
-    let order = u8x16::from_array([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
-    // Wrapped indices select zero, so padding precedes the first digit
-    // and bytes beyond the requested width never reach validation.
-    let indices = order - u8x16::splat((16 - width) as u8);
+    // Indices outside the block yield zero. Each window ends at width - 1.
+    let indices = u8x16::from_slice(&ORDER[width - 1..]);
     let digits = block - u8x16::splat(b'0');
     digits.swizzle_dyn(indices)
 }

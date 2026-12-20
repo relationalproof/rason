@@ -1,6 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Packed {𝓁} ⦃this_target : ThisTarget⦄ where
 use Rattle.rason.crate.needs {𝓁} as needs
+use Rattle.rason.crate.contracts {𝓁} as contracts
 from RattleGenerated.Prelude use
     List, [], ℕ, true, false, refl, ◌∷◌, ◌≡◌, ◌<◌, ◌≤◌, ◌+◌, ◌-◌, ◌*◌, ◌^◌, ◌/◌, ◌%◌, ◌++◌
 from native.List use get_or, length, take, drop, replicate, get_elem?-eq-get_or
@@ -101,12 +102,16 @@ abbrev decode : ℕ → ℕ
 decode x = (unsigned 8).sub x 48
 
 pub number-packed-align-returns : needs.number-packed-align-returns-goal
+unfolding replicate
 number-packed-align-returns it =
     let w = it.args.width in
     let p = 16 - w in
     let xs = it.args.block in
-    let order = it.from_array-order.result in
-    let indices = it.sub-indices.result in
+    let order = contracts.number-packed-ORDER-value.now in
+    let blank : List ℕ = replicate 15 255 in
+    let ramp : List ℕ = [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 ] in
+    let offset = w - 1 in
+    let indices = it.from_slice-indices.result in
     let values = it.sub-digits.result in
     let zeros = replicate p 0 in
     let tail = map decode (take w xs) in
@@ -118,28 +123,34 @@ number-packed-align-returns it =
     ext_get_or 0 it.swizzle_dyn.result (zeros ++ tail)
         (omega only (target, it.swizzle_dyn.range-length)) λ i bound.
     let hi : i < 16 = omega only (it.swizzle_dyn.range-length, bound) in
-    let linear : ascending 0 order ≡ true = rw it.from_array-order.ensures.value in
-    let idx : get_or indices i 0 ≡ (unsigned 8).sub i p =
-        grind_qf only (it.sub-indices.ensures.value, it.splat.ensures.value,
-            apply_lane (unsigned 8).sub order 16 p i it.from_array-order.range-length hi,
-            index_of 0 order i linear (omega only (hi, it.from_array-order.range-length))) in
+    let layout : order ≡ blank ++ ramp = refl in
+    let blanks = length-replicate {A = ℕ} 15 255 in
+    let idx : get_or indices i 0 ≡ get_or (blank ++ ramp) (offset + i) 0 =
+        grind_qf only (layout, it.from_slice-indices.ensures.value, it.index.ensures.value,
+            get_or-take 16 (drop offset order) i 0 hi, get_or-drop offset order i 0) in
     let selected : get_or it.swizzle_dyn.result i 0 ≡ get_or values (get_or indices i 0) 0 =
         grind_qf only (it.swizzle_dyn.ensures.value, get_or-map_of_lt indices 0 0 i
-            (λ k. get_or values k 0) (omega only (hi, it.sub-indices.range-length))) in
+            (λ k. get_or values k 0) (omega only (hi, it.from_slice-indices.range-length))) in
     let cases : (i < p) ⊎ (p ≤ i) = omega only in
     elim cases [
       inl lt ↦
-        let out : length values ≤ get_or indices i 0 = grind_qf only (idx, lt, it.sub-digits.range-length) in
+        let pad : offset + i < 15 = omega only (it.requires, lt) in
+        let out : length values ≤ get_or indices i 0 = grind_qf only (idx, it.sub-digits.range-length,
+            get_or-append blank ramp 0 (offset + i) (omega only (blanks, pad)), get_or-replicate {A = ℕ} 255 0 15 pad) in
         grind_qf only (selected, get_or-eq_default values 0 out,
             get_or-append zeros tail 0 i (omega only (lt, length-replicate {A = ℕ} p 0)), get_or-replicate {A = ℕ} 0 0 p lt)
     | inr ge ↦
         let at = i - p in
         let inside : at < w = omega only (hi, ge, it.requires) in
-        grind_qf only (selected, idx, hi, ge, it.requires,
+        let shift : get_or indices i 0 ≡ at =
+            grind_qf only (blanks, idx, hi, ge, it.requires,
+                get_or-append_right blank ramp 0 (offset + i) (omega only (blanks, it.requires, ge)),
+                index_of 0 ramp at refl (omega only (inside, it.requires))) in
+        grind_qf only (selected, shift,
             get_or-append_right zeros tail 0 i (omega only (ge, length-replicate {A = ℕ} p 0)), length-replicate {A = ℕ} p 0,
             get_or-map_of_lt (take w xs) 0 0 at decode (omega only (inside, size)), get_or-take w xs at 0 inside,
             apply_lane (unsigned 8).sub xs 16 48 at it.ranges.block-length (omega only (inside, it.requires)),
-            it.sub-digits.ensures.value, it.splat-2.ensures.value)
+            it.sub-digits.ensures.value, it.splat.ensures.value)
     ]
 
 pub number-packed-parse-prove : needs.number-packed-parse-prove-goal
