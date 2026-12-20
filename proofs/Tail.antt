@@ -6,9 +6,9 @@ from Rattle.rason.crate.proofs.Digits use run_append, coefficient_append, point_
 from Rattle.rason.crate.proofs.FractionRun use integer_digits
 from Rattle.rason.specs use coefficient, after_point, digit, run
 from Rattle.rason.types use Start, Dot, Fraction
-from Rattle.core.specs.Numbers.Simd use unsigned, any, bools, either
+from Rattle.core.specs.Numbers.Simd use unsigned, any, bools
 from native.List use get_or, get_elem?-eq-get_or, length, replicate, take, drop, take-add, take-take
-from native.Nat use min-eq_left
+from native.Nat use min-eq_left, pow-le-pow_right
 from native.Bool use eqb
 from Rattle.core.specs.Numbers.Int use signed
 from RattleIntegers.Integer use ltb_ℤ
@@ -181,44 +181,22 @@ number-fixed-group-returns-clause-sound it clear =
     (grind_qf only (value, factor, facts.0), grind_qf only (factor, facts.1), omega only (factor, facts.2),
         facts.3, facts.4, λ v. grind_qf only (factor, value, facts.5 v))
 
--- Combining the two masks cannot hide a rejected digit in either group.
-clear_both : (xs ys : List Bool) → length xs ≡ length ys →
-    any (zip_with either xs ys) ≡ false → (any xs ≡ false) × (any ys ≡ false)
-unfolding zip_with
-clear_both [] [] _ _ = (refl, refl)
-clear_both [] (_ ∷ _) bad _ = absurd (omega only bad)
-clear_both (_ ∷ _) [] bad _ = absurd (omega only bad)
-clear_both (x ∷ xs) (y ∷ ys) same clear =
-    let rest = clear_both xs ys (omega only same) (grind_qf only clear) in
-    grind_qf only (clear, rest)
-
 pub number-fixed-paired-prove : needs.number-fixed-paired-prove-goal
 number-fixed-paired-prove it =
-    clear_both (bools it.group-upper.result.2) (bools it.group-lower.result.2)
-        (grind_qf only (it.group-upper.ensures.lanes, it.group-lower.ensures.lanes))
-        (grind_qf only (it.bitor.ensures.value, it.any.ensures.value, it.if-any.is))
+    pow-le-pow_right {n = 10} (omega only) {i = it.args.width} {j = 16} it.requires.bound.3
 
 pub number-fixed-paired-returns-clause-prefix : needs.number-fixed-paired-returns-clause-prefix-goal
 number-fixed-paired-returns-clause-prefix it n found =
     let xs = it.args.bytes.now in
     let i = it.args.start in
-    let w = it.args.width - 8 in
+    let w = it.args.width in
     let before = take i xs in
-    let first = take 8 (drop i xs) in
-    let mid = take (i + 8) xs in
-    let last = take w (drop (i + 8) xs) in
-    let upper = it.group-upper.ensures.sound it.prove.0 in
-    let lower = it.group-lower.ensures.sound it.prove.1 in
-    let fit : w ≤ 8 = omega only it.requires.bound in
-    let end : i + it.args.width ≡ i + 8 + w = omega only it.requires.bound in
-    let places : it.args.width + 1 ≡ 8 + w + 1 = omega only it.requires.bound in
-    grind_qf only (found, it.requires.prefix, it.from_slice.ensures.value, it.index.ensures.value,
-        take-add i 8 xs, take-take 8 8 (drop i xs), run_append Start before first, point_append 0 before first,
-        coefficient_append 0 before first, upper.1, upper.3 0, upper.4 0, upper.5 it.args.value,
-        end, places, it.from_slice-2.ensures.value, it.index-2.ensures.value,
-        take-add (i + 8) w xs, take-take w 8 (drop (i + 8) xs), min-eq_left fit,
-        run_append Start mid last, point_append 0 mid last, coefficient_append 0 mid last,
-        lower.3 8, lower.4 8, lower.5 (coefficient 0 mid))
+    let block = take w (drop i xs) in
+    let got = it.parse-digits.ensures.value _ it.in_ok-digits.is in
+    grind_qf only (found, it.requires.prefix, it.from_slice-block.ensures.value, it.index.ensures.value,
+        take-add i w xs, take-take w 16 (drop i xs), min-eq_left it.requires.bound.3,
+        run_append Start before block, point_append 0 before block, coefficient_append 0 before block,
+        got.1, got.2, got.3 it.args.value, it.denominator-scale.ensures.value)
 
 pub number-fixed-append_tail-returns-clause-prefix : needs.number-fixed-append_tail-returns-clause-prefix-goal
 number-fixed-append_tail-returns-clause-prefix it n found =

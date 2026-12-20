@@ -1,6 +1,6 @@
 //! Fixed-point numbers for direct binary64 decoding.
 use super::{State, step};
-use std::simd::prelude::{i8x8, i8x32, i8x64, mask8x8, u8x8, u8x32, u8x64, u32x4, u32x8, SimdPartialOrd, SimdUint};
+use std::simd::prelude::{i8x8, i8x32, i8x64, mask8x8, u8x8, u8x16, u8x32, u8x64, u32x4, u32x8, SimdPartialOrd, SimdUint};
 use State::{Integer, Minus, Invalid, Fraction};
 ghost { from Rattle.rason.types use Start, Dot, Fraction, Integer };
 ghost { from native.List use get_or };
@@ -770,7 +770,7 @@ fn short(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
 }
 
 // For short whole parts the entire pair fits in nineteen digits.
-// Validate both halves before advancing the caller's cursor.
+// Validate the full fraction before advancing the caller's cursor.
 #[inline(always)]
 #[total]
 fn paired(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
@@ -787,11 +787,11 @@ fn paired(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
         × (specs.coefficient 0 xs ≡ n)
     }
 {
-    let upper = group(u8x8::from_slice(&bytes[start..]), 8);
-    let lower = group(u8x8::from_slice(&bytes[start + 8..]), width - 8);
-    if (upper.2 | lower.2).any() { return None; }
-    prove! { (any (bools upper.2) ≡ false) × (any (bools lower.2) ≡ false) };
-    Some((value * 100_000_000 + upper.0) * lower.1 + lower.0)
+    let block = u8x16::from_slice(&bytes[start..]);
+    let digits = super::packed::parse(block, width)?;
+    let scale = denominator(width);
+    prove! { 10 ^ width ≤ 10_000_000_000_000_000 };
+    Some(value * scale + digits)
 }
 
 // Append one fractional digit after the point or a complete group.
@@ -1003,9 +1003,9 @@ mod tests {
     }
 
     #[test]
-    fn paired_masks_reject_either_error_and_ignore_inactive_lanes() {
+    fn paired_rejects_errors_in_either_half_and_ignores_inactive_lanes() {
         // Lane eight leaves that group untouched. Try equal and
-        // different lanes in the two masks, including inactive bytes.
+        // different lanes in the two halves, including inactive bytes.
         for width in 10..17 {
             let end = 2 + width;
             let mut expected = 1u64;
