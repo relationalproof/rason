@@ -297,9 +297,32 @@ checks delimiters and nesting depth. If a later element fails, earlier
 changes to an external accumulator remain. Keep the accumulator local
 until the full decode succeeds when partial results would be unsafe.
 
-The [polygon example](bench/src/polygon.rt) reads a complete position with
-`let pair: [f64; 2] = input.read()?;` before appending either coordinate. The [array tests](src/direct_tests.rt) also
-show how to borrow unescaped text and validate skipped elements.
+### Read a pair of binary64 values
+
+Inside a callback, `input.f64_pair()?` returns a `[f64; 2]` with the same
+array length, nesting, rounding and error behavior as
+`input.read::<[f64; 2]>()?`. The [polygon example](bench/src/polygon.rt)
+appends the coordinates only after the entire position succeeds.
+
+```rattle
+impl<'v, 'a> Elements<'a> for Ring<'v> {
+    #[inline(always)]
+    fn element(&mut self, input: Input<'_, 'a>) -> Result<(), Error> {
+        let pair = input.f64_pair()?;
+        self.values.push(pair[0]);
+        self.values.push(pair[1]);
+        Ok(())
+    }
+}
+```
+
+Choose this method for large arrays of compact fixed-point pairs. When
+at least 64 bytes follow the opening bracket it looks for both number
+boundaries in one SIMD window. Short inputs, whitespace inside the pair,
+exponents and other unsupported forms go through the generic reader.
+The speculative check costs extra on those inputs. No padding is required.
+See the [array tests](src/direct_tests.rt) for examples of nested arrays,
+borrowed text, skipped elements and failure handling.
 
 ## Direct byte arrays
 
