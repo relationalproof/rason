@@ -311,10 +311,14 @@ const DIVISORS: &[(f64, u64); 10] = &[
 #[inline(always)]
 #[total]
 fn magnitude(value: u64, places: usize) -> Option<f64> {
+    if places == 0 {
+        if value > EXACT { return Some(large_integer(value)); }
+        return Some(value as i64 as f64);
+    }
     // Both operands are exact in binary64. Only the division rounds.
     // At nine places, keep all sixteen-digit coefficients on the
     // reciprocal path. Their values can straddle the exact integer limit.
-    if (places > 0) & (places < DIVISORS.len()) {
+    if places < DIVISORS.len() {
         let (scale, limit) = DIVISORS[places];
         if value <= limit {
             let quotient = value as i64 as f64 / scale;
@@ -322,11 +326,9 @@ fn magnitude(value: u64, places: usize) -> Option<f64> {
             return Some(quotient);
         }
     }
-    // A zero magnitude needs no normalization, even past the last scale.
-    if places == 0 || value == 0 {
-        if value > EXACT { return Some(large_integer(value)); }
-        return Some(value as i64 as f64);
-    }
+    // Division already handles zero exactly. Only normalization
+    // requires a nonzero coefficient, including beyond the table.
+    if value == 0 { return Some(0.0); }
     if places >= RECIPROCALS.len() { return None; }
     scaled(value, places, false)
 }
