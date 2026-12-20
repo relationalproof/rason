@@ -340,6 +340,7 @@ impl<'a> Decode<'a> for u64 {
 }
 
 impl<'a> Decode<'a> for f64 {
+    #[inline(always)]
     fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
         let p = input.parser;
         if p.pos < p.input.len() {
