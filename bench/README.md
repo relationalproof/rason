@@ -1,5 +1,10 @@
 # Rason benchmarks
 
+The [short decimal division study](DIVISION.md) compares six variants
+with the midpoint reader. Use `counters.py --pool SEED CSV` for each
+archive to audit and combine paired results across seeds. The study
+includes counter gains that did not translate to higher throughput.
+
 The [midpoint study](MIDPOINTS.md) measures direct binary64 rounding
 without rescanning the token. Use `--midpoints` with `scans.py`,
 `counters.py` or `peers.py` to vary distance from a rounding midpoint

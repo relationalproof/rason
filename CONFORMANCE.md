@@ -101,10 +101,11 @@ functional contracts go further.
   errors. An induction over equal-length masks proves that a clear
   result implies both groups passed. For [one through nine places](bench/WIDTHS.md)
   the compact reader leaves one digit after zero to eight SIMD lanes.
-  At 17 places it leaves one digit after both groups. In either case
-  the [scalar step](proofs/Lib.antt) checks that the last byte is a
-  digit and the coefficient is below `10^18` before
-  appending it. The proof tracks the resulting coefficient, state
+  A short SIMD prefix is provably below `10^11`. At 17 places the
+  reader leaves one digit after both groups and checks the prefix
+  against `10^18` at runtime. In both cases the caller proves there
+  is room to append a digit before the [scalar step](proofs/Lib.antt)
+  validates that byte. The proof tracks the resulting coefficient, state
   and fractional count. In the general path, each SIMD
   accumulation needs eight readable bytes and a coefficient below
   `10^11`. Any remaining digits use the scalar loop.
@@ -134,10 +135,13 @@ functional contracts go further.
   eight fractional digits with a coefficient at most `2^53`. At nine
   places the [division path](bench/NINE.md) requires a coefficient
   strictly below `10^15`. Larger coefficients use reciprocals. The
-  [arithmetic proofs](proofs/Fixed.antt) check that every table row
-  holds the correct power of ten and a coefficient limit at most
-  `2^53`. They invoke exact integer conversion for both operands and
-  rule out NaN.
+  [arithmetic proofs](proofs/Fixed.antt) check the actual binary64
+  encoding and rational value of each divisor and bound the coefficient
+  limit by `2^53`. On this [division path](bench/DIVISION.md), the
+  numerator converts exactly and the quotient equals a single binary64
+  rounding of `coefficient / 10^places`. The arithmetic lemma also
+  permits a zero numerator. The implementation handles zero before
+  division and applies the sign separately.
   The reciprocal path checks all 20 reciprocal rows and the normalization
   shift. For a nonzero fractional scale, the exact
   scaled magnitude lies strictly between the high product word `h` and
