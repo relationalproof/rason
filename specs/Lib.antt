@@ -59,11 +59,6 @@ abbrev pub coefficient : ℕ → List ℕ → ℕ
 coefficient n [] = n
 coefficient n (b ∷ xs) = coefficient (cond (digit b) (10 * n + (b - 48)) n) xs
 
--- Numeric base-ten digits after removal of the ASCII bias.
-abbrev pub place_digits : ℕ → List ℕ → ℕ
-place_digits n [] = n
-place_digits n (x ∷ xs) = place_digits (10 * n + x) xs
-
 -- Count bytes since the decimal point, including the point while scanning.
 abbrev pub after_point : ℕ → List ℕ → ℕ
 after_point n [] = n

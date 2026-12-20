@@ -1,6 +1,5 @@
 //! A Number stores the exact bytes recognized by the number automaton.
 pub(crate) mod fixed;
-mod packed;
 use crate::Error;
 use std::simd::prelude::{u8x32, SimdPartialOrd};
 ghost { from Rattle.core.specs.Numbers.Simd use leading_unset };
