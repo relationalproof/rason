@@ -119,6 +119,8 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                         paired(bytes, start, value, width)?
                     } else {
                         let prefix = paired(bytes, start, value, 16)?;
+                        // Only this prefix can already contain nineteen digits.
+                        if prefix >= 1_000_000_000_000_000_000 { return None; }
                         last_digit(bytes, start + 16, prefix, 16)?
                     }
                 } else if width == 1 {
@@ -697,6 +699,7 @@ fn short(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
         (specs.run Start xs ≡ Dot) × (specs.after_point 0 xs ≡ 1)
         × (specs.coefficient 0 xs ≡ value)
     }
+    ensures fits { (n : ℕ) → result ≡ Some n → n < 100_000_000_000 }
     ensures prefix {
         (n : ℕ) → result ≡ Some n →
         let xs = take (start + width) bytes.now in
@@ -734,11 +737,11 @@ fn paired(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
 }
 
 // Append one fractional digit after the point or a complete group.
-// The prefix may already contain nineteen digits.
+// The caller proves that one more digit fits.
 #[inline(always)]
 #[total]
 fn last_digit(bytes: &[u8], start: usize, value: u64, places: usize) -> Option<u64>
-    requires bound { start < length bytes.now }
+    requires bound { (start < length bytes.now) × (value < 1_000_000_000_000_000_000) }
     requires prefix {
         let xs = take start bytes.now in
         (specs.run Start xs ≡ cond (eqb places 0) Dot Fraction)
@@ -753,7 +756,7 @@ fn last_digit(bytes: &[u8], start: usize, value: u64, places: usize) -> Option<u
     }
 {
     let last = bytes[start];
-    if last < b'0' || last > b'9' || value >= 1_000_000_000_000_000_000 { return None; }
+    if last < b'0' || last > b'9' { return None; }
     Some(10 * value + (last - b'0') as u64)
 }
 
