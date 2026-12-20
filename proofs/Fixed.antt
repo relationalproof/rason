@@ -58,11 +58,13 @@ number-fixed-resolve-returns-clause-nearest it =
     grind_qf only (factor, it.exact.is, it.mid.is, it.denominator.ensures.value,
         it.lower.is, it.up.is, bit_and-two-pow-sub-one 1 it.lower.result)
 
-pub number-fixed-rounded-returns-then-low-half-clause-midpoint : needs.number-fixed-rounded-returns-then-low-half-clause-midpoint-goal
-number-fixed-rounded-returns-then-low-half-clause-midpoint it narrow ok =
+pub number-fixed-rounded-returns-then-crosses-clause-midpoint : needs.number-fixed-rounded-returns-then-crosses-clause-midpoint-goal
+number-fixed-rounded-returns-then-crosses-clause-midpoint it narrow ok =
     let h = it.args.high in
     let cases : (it.args.top ≡ 0) ⊎ (it.args.top ≡ 1) = omega only it.requires in
-    grind_qf only (cases, narrow, ok, it.half.is, it.low.is, it.if-low-half.is,
+    grind_qf only (cases, narrow, ok, it.half.is, it.low.is, it.if-crosses.is,
+        it.aligned.is, it.crosses.is, bit_and-two-pow-sub-one 1 h,
+        bit_and-two-pow-sub-one 10 it.aligned.result,
         bit_and-two-pow-sub-one 10 h, bit_and-two-pow-sub-one 11 h)
 
 pub number-fixed-rounded-returns-clause-interval : needs.number-fixed-rounded-returns-clause-interval-goal
@@ -70,6 +72,8 @@ number-fixed-rounded-returns-clause-interval it m ok =
     let h = it.args.high in
     let cases : (it.args.top ≡ 0) ⊎ (it.args.top ≡ 1) = omega only it.requires in
     grind_qf only (cases, ok, it.half.is, it.low.is, it.if-wide.branch,
+        it.aligned.is, it.crosses.is, bit_and-two-pow-sub-one 1 h,
+        bit_and-two-pow-sub-one 10 it.aligned.result,
         bit_and-two-pow-sub-one 10 h, bit_and-two-pow-sub-one 11 h)
 
 pub number-fixed-rounded-returns-clause-span : needs.number-fixed-rounded-returns-clause-span-goal
@@ -77,6 +81,8 @@ number-fixed-rounded-returns-clause-span it m ok wide =
     let h = it.args.high in
     let cases : (it.args.top ≡ 0) ⊎ (it.args.top ≡ 1) = omega only it.requires in
     grind_qf only (cases, ok, wide, it.half.is, it.low.is, it.if-wide.branch,
+        it.aligned.is, it.crosses.is, bit_and-two-pow-sub-one 1 h,
+        bit_and-two-pow-sub-one 10 it.aligned.result,
         bit_and-two-pow-sub-one 10 h, bit_and-two-pow-sub-one 11 h)
 
 -- Normalizing the coefficient brings its highest bit to bit 63 without
