@@ -262,6 +262,25 @@ impl<'a, T: Decode<'a>> Elements<'a> for Vec<T> {
     }
 }
 
+/// A two-element array can decode both values before publishing either.
+impl<'a, T: Decode<'a>> Decode<'a> for [T; 2] {
+    #[inline]
+    fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
+        let p = input.parser;
+        if !p.eat(b'[') { return Err(Error::Type("array")); }
+        if input.depth == 0 { return Err(Error::DepthLimit); }
+        let depth = input.depth - 1;
+        p.space();
+        if p.peek() == b']' { return Err(Error::Type("pair")); }
+        let a = p.direct_value::<T>(depth, input.keys)?;
+        if !p.more(b']')? { return Err(Error::Type("pair")); }
+        let b = p.direct_value::<T>(depth, input.keys)?;
+        if p.more(b']')? { return Err(Error::Type("pair")); }
+        *input.complete = true;
+        Ok([a, b])
+    }
+}
+
 impl<'a, T: Decode<'a>> Decode<'a> for Vec<T> {
     fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
         let mut items = Vec::new();
