@@ -231,6 +231,7 @@ fn reciprocal(places: usize) -> (u64, u64)
         × (0 < places → result.0 * 10 ^ places < 2 ^ (1087 - result.1))
         × (2 ^ (1087 - result.1) < (result.0 + 1) * 10 ^ places)
         × (0 < places → result.1 ≤ 1023)
+        × (result.0 ≤ 2 ^ 64 - 1024)
     }
 {
     RECIPROCALS[places]
@@ -243,6 +244,7 @@ fn product(normalized: u64, places: usize) -> (u64, u64)
     requires scale { (0 < places) × (places < 20) }
     ensures bias { (960 ≤ result.1) × (result.1 ≤ 1023) }
     ensures top { 2 ^ 62 ≤ result.0 }
+    ensures room { result.0 < 2 ^ 64 - 1024 }
     ensures interval {
         let units = 2 ^ 64 * 10 ^ places in
         let exact = normalized * 2 ^ (1087 - result.1) in
@@ -358,7 +360,7 @@ fn scaled(value: u64, places: usize, wide: bool) -> Option<f64>
 #[inline(always)]
 #[total]
 fn rounded(high: u64, top: u64, wide: bool) -> Option<u64>
-    requires { top ≤ 1 }
+    requires { (top ≤ 1) × (high < 2 ^ 64 - 1024) }
     ensures interval {
         (m : ℕ) → result ≡ Some m →
         (m * 2 ^ (10 + top) ≤ high + 2 ^ (9 + top))
@@ -374,21 +376,18 @@ fn rounded(high: u64, top: u64, wide: bool) -> Option<u64>
     }
     ensures fits { (m : ℕ) → result ≡ Some m → m ≤ 2 ^ 54 }
 {
-    // Exclude midpoints strictly inside the open interval.
-    // At spacing 2048, dropping the low bit puts 1022 and 1023
-    // in the same bucket. Only the odd one can straddle a midpoint.
-    // At spacing 1024 the candidate 511 is already odd.
-    let aligned = high >> top;
-    let crosses = (aligned & 1023 == 511) & (high & 1 != 0);
+    // Translating by half a spacing moves every midpoint to the
+    // next multiple of the spacing. The product leaves room for it.
     let half = 512u64 << top;
-    let low = high & (2 * half - 1);
+    let mask = 2 * half - 1;
+    let biased = high + half;
+    let low = biased & mask;
     if wide {
-        if (low < half) & (low >= half - 17) { return None; }
-    } else if crosses {
+        if low >= mask - 16 { return None; }
+    } else if low == mask {
         return None;
     }
-    // If high itself is halfway, the true value is strictly above it.
-    Some(((aligned >> 9) + 1) >> 1)
+    Some(biased >> (10 + top))
 }
 
 // Exact decimal denominators for the rare unresolved two-unit interval.
@@ -411,7 +410,7 @@ fn denominator(places: usize) -> u64
 
 // The only possible midpoint is high + 1. Cross-multiply in the units
 // of the high word to retain all coefficient bits without another scan.
-#[inline(never)]
+#[inline(always)]
 #[total]
 fn resolve(normalized: u64, places: usize, bias: u64, high: u64, top: u64) -> u64
     requires scale { (places < 20) × (960 ≤ bias) × (bias ≤ 1023) × (top ≤ 1) }

@@ -38,7 +38,8 @@ number-fixed-reciprocal-returns it =
             && eqb row.0 (2 ^ (1087 - row.1) / 10 ^ i)
             && (eqb i 0 || ltb (row.0 * 10 ^ i) (2 ^ (1087 - row.1)))
             && ltb (2 ^ (1087 - row.1)) ((row.0 + 1) * 10 ^ i)
-            && (eqb i 0 || leb row.1 1023))
+            && (eqb i 0 || leb row.1 1023)
+            && leb row.0 (2 ^ 64 - 1024))
         0 it.args.places _ refl it.element-value.is in
     grind_qf only ok
 
@@ -58,32 +59,23 @@ number-fixed-resolve-returns-clause-nearest it =
     grind_qf only (factor, it.exact.is, it.mid.is, it.denominator.ensures.value,
         it.lower.is, it.up.is, bit_and-two-pow-sub-one 1 it.lower.result)
 
-pub number-fixed-rounded-returns-then-crosses-clause-midpoint : needs.number-fixed-rounded-returns-then-crosses-clause-midpoint-goal
-number-fixed-rounded-returns-then-crosses-clause-midpoint it narrow ok =
-    let h = it.args.high in
+pub number-fixed-rounded-returns-then-low-mask-2-clause-midpoint : needs.number-fixed-rounded-returns-then-low-mask-2-clause-midpoint-goal
+number-fixed-rounded-returns-then-low-mask-2-clause-midpoint it narrow ok =
     let cases : (it.args.top ≡ 0) ⊎ (it.args.top ≡ 1) = omega only it.requires in
-    grind_qf only (cases, narrow, ok, it.half.is, it.low.is, it.if-crosses.is,
-        it.aligned.is, it.crosses.is, bit_and-two-pow-sub-one 1 h,
-        bit_and-two-pow-sub-one 10 it.aligned.result,
-        bit_and-two-pow-sub-one 10 h, bit_and-two-pow-sub-one 11 h)
+    grind_qf only (cases, narrow, ok, it.half.is, it.mask.is, it.biased.is, it.low.is, it.if-low-mask-else-wide.is,
+        bit_and-two-pow-sub-one 10 it.biased.result, bit_and-two-pow-sub-one 11 it.biased.result)
 
 pub number-fixed-rounded-returns-clause-interval : needs.number-fixed-rounded-returns-clause-interval-goal
 number-fixed-rounded-returns-clause-interval it m ok =
-    let h = it.args.high in
     let cases : (it.args.top ≡ 0) ⊎ (it.args.top ≡ 1) = omega only it.requires in
-    grind_qf only (cases, ok, it.half.is, it.low.is, it.if-wide.branch,
-        it.aligned.is, it.crosses.is, bit_and-two-pow-sub-one 1 h,
-        bit_and-two-pow-sub-one 10 it.aligned.result,
-        bit_and-two-pow-sub-one 10 h, bit_and-two-pow-sub-one 11 h)
+    grind_qf only (cases, ok, it.half.is, it.mask.is, it.biased.is, it.low.is, it.if-wide.branch,
+        bit_and-two-pow-sub-one 10 it.biased.result, bit_and-two-pow-sub-one 11 it.biased.result)
 
 pub number-fixed-rounded-returns-clause-span : needs.number-fixed-rounded-returns-clause-span-goal
 number-fixed-rounded-returns-clause-span it m ok wide =
-    let h = it.args.high in
     let cases : (it.args.top ≡ 0) ⊎ (it.args.top ≡ 1) = omega only it.requires in
-    grind_qf only (cases, ok, wide, it.half.is, it.low.is, it.if-wide.branch,
-        it.aligned.is, it.crosses.is, bit_and-two-pow-sub-one 1 h,
-        bit_and-two-pow-sub-one 10 it.aligned.result,
-        bit_and-two-pow-sub-one 10 h, bit_and-two-pow-sub-one 11 h)
+    grind_qf only (cases, ok, wide, it.half.is, it.mask.is, it.biased.is, it.low.is, it.if-wide.branch,
+        bit_and-two-pow-sub-one 10 it.biased.result, bit_and-two-pow-sub-one 11 it.biased.result)
 
 -- Normalizing the coefficient brings its highest bit to bit 63 without
 -- discarding any digit in the shift.
@@ -122,6 +114,13 @@ number-fixed-large_integer-rounded_integer-significand-requires-clause-full it =
     let positive : 0 < it.args.value = omega only it.requires in
     let zeros = it.leading_zeros-zeros in
     (normalized_top it.args.value zeros.result positive (zeros.ensures.value.above_one positive)).0
+
+-- The high word is strictly less than the table factor.
+pub number-fixed-product-returns-clause-room : needs.number-fixed-product-returns-clause-room-goal
+number-fixed-product-returns-clause-room it =
+    let row = it.reciprocal-factor.ensures.value in
+    let pos : 0 < it.reciprocal-factor.result.0 = omega only row.2 in
+    omega only (it.high.is, row.7, mul-lt-mul_of_pos_right it.ranges.normalized pos)
 
 -- Truncating the reciprocal and then the product costs strictly less
 -- than two units of the high word. Nonzero decimal scales make the
