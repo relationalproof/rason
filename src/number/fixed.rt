@@ -300,10 +300,10 @@ const EXACT: u64 = 1u64 << 53;
 
 // Each row contains an exact binary64 divisor and the largest
 // coefficient accepted on the division path at this scale.
-const DIVISORS: &[(u32, u64); 10] = &[
-    (1, EXACT), (10, EXACT), (100, EXACT), (1_000, EXACT), (10_000, EXACT),
-    (100_000, EXACT), (1_000_000, EXACT), (10_000_000, EXACT), (100_000_000, EXACT),
-    (1_000_000_000, 999_999_999_999_999),
+const DIVISORS: &[(f64, u64); 10] = &[
+    (1e0, EXACT), (1e1, EXACT), (1e2, EXACT), (1e3, EXACT), (1e4, EXACT),
+    (1e5, EXACT), (1e6, EXACT), (1e7, EXACT), (1e8, EXACT),
+    (1e9, 999_999_999_999_999),
 ];
 
 #[inline(always)]
@@ -319,7 +319,7 @@ fn magnitude(value: u64, places: usize) -> Option<f64> {
     if places < DIVISORS.len() {
         let (scale, limit) = DIVISORS[places];
         if value <= limit {
-            return Some(value as i64 as f64 / scale as f64);
+            return Some(value as i64 as f64 / scale);
         }
     }
     if places >= RECIPROCALS.len() { return None; }

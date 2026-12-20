@@ -13,6 +13,7 @@ from std.Option use some
 from std.Path use ◌≡◌, refl
 from RattleFloats.Proofs.Whole use of_int_exact
 from RattleIeee.Convert use of_int
+from RattleIeee.Bits use to_bits
 from RattleIeee.Float use binary64
 from RattleIntegers.Integer use pos
 from RattleSep.Proofs.Ieee.Class use is_zero, is_finite, finite_no_nan, NotZero
@@ -159,15 +160,15 @@ number-fixed-magnitude-not_nan_div-result it =
     let row = it.element-value.value in
     let d = row.0 in
     let ok = at_index contracts.number-fixed-DIVISORS-value.now
-        (λ i x. eqb x.0 (10 ^ i) && leb x.1 (2 ^ 53)
-            && leb x.0 (10 ^ 9) && not (is_zero (of_int binary64 (pos x.0))))
+        (λ i x. eqb (to_bits binary64 x.0) (to_bits binary64 (of_int binary64 (pos (10 ^ i))))
+            && leb (10 ^ i) (2 ^ 53) && leb x.1 (2 ^ 53)
+            && is_finite x.0 && not (is_zero x.0))
         0 it.args.places row refl it.element-value.is in
     let exact : it.args.value ≤ 2 ^ 53 = grind_qf (ok) in
     let a = of_int_exact (pos it.args.value) (omega only exact) in
-    let b = of_int_exact (pos d) (grind_qf only ok) in
-    let nz : NotZero (of_int binary64 (pos d)) = grind_qf only ok in
-    div_finite_nonzero binary64 (of_int binary64 (pos it.args.value)) (of_int binary64 (pos d))
-        (finite_no_nan (of_int binary64 (pos it.args.value)) a.0.0) b.0.0 nz
+    div_finite_nonzero binary64 (of_int binary64 (pos it.args.value)) d
+        (finite_no_nan (of_int binary64 (pos it.args.value)) a.0.0)
+        (grind_qf only ok) (grind_qf only ok)
 
 pub number-fixed-rounded_integer-returns-clause-nearest :
     needs.number-fixed-rounded_integer-returns-clause-nearest-goal
