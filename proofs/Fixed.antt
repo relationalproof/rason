@@ -8,7 +8,7 @@ from native.Bits use bit_and-two-pow-sub-one, log2_self-le, lt-log2_self, two-po
 from native.Bool use eqb, leb, ltb
 from native.Nat use mul-pos, pow-add, pow-le-pow_right, mul-le-mul_right, mul-lt-mul_of_pos_right, mul-lt-mul_of_pos_left
 from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
-from std.List use List, [], ◌∷◌
+from std.List use zip_with, List, [], ◌∷◌
 from std.Option use some
 from std.Path use ◌≡◌, refl
 from RattleFloats.Proofs.Whole use of_int_exact
@@ -238,3 +238,10 @@ pub number-fixed-representative-returns-clause-tie :
     needs.number-fixed-representative-returns-clause-tie-goal
 number-fixed-representative-returns-clause-tie it m =
     grind_qf only (it.if-value-ne0.is, bit_and-two-pow-sub-one 6 it.args.value, it.nonzero_tail.ensures.value)
+
+-- Packed division preserves lane order even when the scales differ.
+pub number-fixed-quotients-returns : needs.number-fixed-quotients-returns-goal
+unfolding zip_with
+number-fixed-quotients-returns it =
+    rw (it.to_array.ensures.value, it.div.ensures.value,
+        it.from_array.ensures.value, it.from_array-2.ensures.value)

@@ -1,15 +1,16 @@
 //! Fixed-point numbers for direct binary64 decoding.
 use super::{State, step};
-use std::simd::prelude::{i8x8, i8x32, i8x64, mask8x8, u8x8, u8x32, u8x64, u32x4, u32x8, SimdPartialOrd, SimdUint};
+use std::simd::prelude::{f64x2, i8x8, i8x32, i8x64, mask8x8, u8x8, u8x32, u8x64, u32x4, u32x8, SimdPartialOrd, SimdUint};
 use State::{Integer, Minus, Invalid, Fraction};
 ghost { from Rattle.rason.types use Start, Dot, Fraction, Integer };
 ghost { from native.List use get_or };
 ghost { from Prim.Native.Nat use ◌%◌ };
-ghost { from Rattle.core.specs.Numbers.Simd use any, bools, leading_unset, unsigned };
+ghost { from Rattle.core.specs.Numbers.Simd use any, bools, floats, leading_unset, unsigned };
 ghost { from std.List use map, foldl };
 ghost { from native.Bool use ltb };
 ghost { from RattleIeee.Float use binary64 };
 ghost { from RattleIeee.Round use round };
+ghost { from RattleIeee.Arithmetic use div };
 
 #[inline(always)]
 #[total]
@@ -500,7 +501,7 @@ pub(crate) fn prefix(bytes: &[u8]) -> Option<(f64, usize)>
 // consume precisely the suggested token, including the optional sign.
 #[inline(always)]
 #[total]
-fn component(bytes: &[u8], hint: usize) -> Option<f64>
+fn component(bytes: &[u8], hint: usize) -> Option<(u64, usize)>
     requires { hint ≤ length bytes.now }
     ensures {
         (x : _) → result ≡ Some x →
@@ -509,9 +510,30 @@ fn component(bytes: &[u8], hint: usize) -> Option<f64>
 {
     let (value, places, n) = read(bytes, hint, false)?;
     if n != hint { return None; }
-    let x = magnitude(value, places)?;
-    let sign = ((bytes[0] == b'-') as u64) << 63;
-    Some(f64::from_bits(x.to_bits() ^ sign))
+    Some((value, places))
+}
+
+// Keep the two fractional scales in source order.
+#[inline(always)]
+#[total]
+fn quotients(x: f64, y: f64, sx: f64, sy: f64) -> [f64; 2]
+    ensures { floats result ≡ [ div binary64 x sx, div binary64 y sy ] }
+{
+    (f64x2::from_array([x, y]) / f64x2::from_array([sx, sy])).to_array()
+}
+#[inline(always)]
+#[total]
+fn magnitudes(a: u64, i: usize, b: u64, j: usize) -> Option<[f64; 2]> {
+    // Use the same exact operand limits as the scalar division path.
+    if i < DIVISORS.len() && j < DIVISORS.len() {
+        let (sx, ax) = DIVISORS[i];
+        let (sy, by) = DIVISORS[j];
+        if a <= ax && b <= by {
+            if i == 0 && j == 0 { return Some([a as i64 as f64, b as i64 as f64]); }
+            return Some(quotients(a as i64 as f64, b as i64 as f64, sx, sy));
+        }
+    }
+    Some([magnitude(a, i)?, magnitude(b, j)?])
 }
 
 // Find both separators independently in a single window. Commit the
@@ -535,9 +557,12 @@ pub(crate) fn pair(bytes: &[u8]) -> Option<([f64; 2], usize)>
     let comma = first + 1;
     let close = second + 1;
     if (bytes[comma] != b',') | (bytes[close] != b']') { return None; }
-    let a = component(&bytes[1..], comma - 1)?;
-    let b = component(&bytes[comma + 1..], close - comma - 1)?;
-    Some(([a, b], close + 1))
+    let (a, i) = component(&bytes[1..], comma - 1)?;
+    let (b, j) = component(&bytes[comma + 1..], close - comma - 1)?;
+    let [x, y] = magnitudes(a, i, b, j)?;
+    let xs = ((bytes[1] == b'-') as u64) << 63;
+    let ys = ((bytes[comma + 1] == b'-') as u64) << 63;
+    Some(([f64::from_bits(x.to_bits() ^ xs), f64::from_bits(y.to_bits() ^ ys)], close + 1))
 }
 
 // A 19-digit whole part fills the coefficient before the first
