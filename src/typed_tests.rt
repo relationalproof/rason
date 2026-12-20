@@ -105,6 +105,32 @@ fn finite_exponents_survive_writing_and_reading() {
 }
 
 #[test]
+fn direct_fixed_resolves_exact_ties_and_their_neighbors_without_rescanning() {
+    use crate::number::fixed::prefix;
+    // At 2^53 the spacing is two. The lower neighbor is even at
+    // the first midpoint and odd at the next one.
+    for (magnitude, bits) in [
+        ("9007199254740992.9", 0x4340000000000000u64),
+        ("9007199254740993.0", 0x4340000000000000),
+        ("9007199254740993.1", 0x4340000000000001),
+        ("9007199254740994.9", 0x4340000000000001),
+        ("9007199254740995.0", 0x4340000000000002),
+        ("9007199254740995.1", 0x4340000000000002),
+    ] {
+        for (sign, mask) in [("", 0u64), ("-", 1u64 << 63)] {
+            let text = format!("{}{}", sign, magnitude);
+            let padded = format!("{},                                ", text);
+            for data in [text.as_bytes(), padded.as_bytes()] {
+                let (x, n) = prefix(data).unwrap();
+                assert!(x.to_bits() == (bits | mask) && n == text.len());
+            }
+            let x = crate::direct::from_slice::<f64>(text.as_bytes()).unwrap();
+            assert!(x.to_bits() == (bits | mask));
+        }
+    }
+}
+
+#[test]
 fn direct_fixed_prefix_and_rounding_boundaries() {
     use crate::number::fixed::prefix;
     // Exact dyadics sit on a representable value, far from either midpoint.
@@ -117,9 +143,7 @@ fn direct_fixed_prefix_and_rounding_boundaries() {
         let (y, m) = prefix(padded.as_bytes()).unwrap();
         assert!(y.to_bits() == expected && m == n);
     }
-    // Ties round in opposite directions. Both must reach the full parser.
-    for text in ["9007199254740993.0", "9007199254740995.0", "-9007199254740993.0",
-                 "0.00000000000000000001", "1.25e-3", "-1E+2", "18446744073709551616", "99999999999999999999"] {
+    for text in ["0.00000000000000000001", "1.25e-3", "-1E+2", "18446744073709551616", "99999999999999999999"] {
         assert!(prefix(text.as_bytes()).is_none());
         let expected = crate::Number::from_str(text).unwrap().as_f64().unwrap().to_bits();
         assert!(crate::direct::from_slice::<f64>(text.as_bytes()).unwrap().to_bits() == expected);

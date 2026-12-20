@@ -966,6 +966,21 @@ mod tests {
     }
 
     #[test]
+    fn narrow_midpoint_neighbors_at_the_last_scale_include_a_binade_carry() {
+        // At [0.5, 1) the exact midpoint is (2n + 1) / 2^54.
+        // Multiplying by 10^19 cannot make this odd fraction integral.
+        for offset in [0u64, 1, 2, (1u64 << 51) - 1, (1u64 << 52) - 1] {
+            assert!(offset < (1u64 << 52));
+            let n = (1u64 << 52) + offset;
+            let below = ((2 * n + 1) as u128 * 10_000_000_000_000_000_000u128) >> 54;
+            for delta in 0..2u64 {
+                let result = super::scaled((below as u64).checked_add(delta).unwrap(), 19, false).unwrap();
+                assert!(result.to_bits() == 0x3fe0000000000000 + offset + delta);
+            }
+        }
+    }
+
+    #[test]
     fn rounding_windows_exclude_only_interior_midpoints() {
         // Every residue of both spacings. Integer division produces the
         // neighboring rounding bins just inside the open interval.
