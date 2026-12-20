@@ -6,15 +6,16 @@ from Rattle.rason.crate.proofs.Digits use run_append, coefficient_append, point_
 from Rattle.rason.crate.proofs.FractionRun use integer_digits
 from Rattle.rason.specs use coefficient, after_point, digit, run
 from Rattle.rason.types use Start, Dot, Fraction
-from Rattle.core.specs.Numbers.Simd use unsigned, any, leading_unset
-from Rattle.rason.crate.proofs.Masks use none
-from native.List use length-map, get_or-take, get_or-drop
-from std.Bool use not
+from Rattle.core.specs.Numbers.Simd use unsigned, any, bitmask
+from Rattle.core.specs.Lemmas.Numbers.Simd use test_bit-bitmask
+from native.Bits use zero-test_bit, test_bit-mod-two-pow
+from native.List use get_or-map_of_lt, length-map, get_or-take, get_or-drop
 from native.List use get_or, get_elem?-eq-get_or, length, replicate, take, drop, take-add, take-take
 from native.Nat use min-eq_left
-from native.Bool use eqb
+from native.Bool use eqb, ltb
 from Rattle.core.specs.Numbers.Int use signed
-from RattleIntegers.Integer use negsuc, ltb_ℤ
+from RattleIntegers.Integer use ltb_ℤ
+from std.Bool use not
 from std.List use foldl, map, zip_with
 from Prim.Native.Nat use suc, zero
 from RattleGenerated.Prelude use
@@ -184,28 +185,23 @@ number-fixed-group-returns-clause-sound it clear =
     (grind_qf only (value, factor, facts.0), grind_qf only (factor, facts.1), omega only (factor, facts.2),
         facts.3, facts.4, λ v. grind_qf only (factor, value, facts.5 v))
 
+-- Subtraction wraps below ASCII zero. Only bytes 48 through 57
+-- produce an unsigned difference in the interval from 0 through 9.
 abbrev invalid : List ℕ → ℕ → List Bool
-invalid xs n =
-    let shifted = zip_with (unsigned 8).add xs (replicate n 80) in
-    zip_with ltb_ℤ (replicate n (negsuc 118)) (map (signed 8) shifted)
+invalid xs n = zip_with ltb (replicate n 9) (zip_with (unsigned 8).sub xs (replicate n 48))
 
 same_flags : (xs : List ℕ) → ((i : ℕ) → i < length xs → get_or xs i 0 < 256) →
     invalid xs (length xs) ≡ map not (map digit xs)
 unfolding zip_with map replicate
 same_flags [] _ = refl
 same_flags (x ∷ xs) bounds =
-    let head : ltb_ℤ (negsuc 118) (signed 8 ((unsigned 8).add x 80)) ≡ not (digit x) =
-        grind_qf only (bounds 0 (omega only)) in
+    let head : ltb 9 ((unsigned 8).sub x 48) ≡ not (digit x) = grind_qf only (bounds 0 (omega only)) in
     let tail = same_flags xs (λ i h. bounds (suc i) (omega only h)) in
     λ j. head j ∷ tail j
 
-leading_digit : (xs : List ℕ) (i : ℕ) → i < leading_unset (map not (map digit xs)) →
-    digit (get_or xs i 0) ≡ true
-unfolding map
-leading_digit [] i bad = absurd (omega only bad)
-leading_digit (x ∷ xs) zero ok = grind_qf only ok
-leading_digit (x ∷ xs) (suc i) ok = leading_digit xs i (grind_qf only ok)
-
+-- The low count bits are zero even for an all-clear mask. Transport
+-- each active bit back to its source byte and use group completeness
+-- on each half to recover both premises of the coefficient proof.
 pub number-fixed-paired-prove : needs.number-fixed-paired-prove-goal
 number-fixed-paired-prove it =
     let xs = it.args.bytes.now in
@@ -214,15 +210,20 @@ number-fixed-paired-prove it =
     let len = it.from_slice-block.range-length in
     let mask = map not (map digit block) in
     let flags = same_flags block (λ i h. it.from_slice-block.range-lanes i (omega only (h, len))) in
-    let size : length mask ≡ 16 = grind_qf only (len, length-map (map digit block) not, length-map block digit) in
-    let count : it.unwrap_or-count.result ≡ leading_unset mask =
-        grind_qf only (size, none mask, len, flags, it.add-shifted.ensures.value, it.cast_signed.ensures.lanes, it.splat.ensures.value,
-            it.splat-2.ensures.value, it.simd_gt-bad.ensures.value, it.first_set.ensures.first,
-            it.unwrap_or-count.ensures.chooses) in
+    let word : it.to_bitmask.result ≡ bitmask mask =
+        grind_qf only (len, flags, it.sub-digits.ensures.value, it.splat.ensures.value,
+            it.splat-2.ensures.value, it.simd_gt-bad.ensures.value, it.to_bitmask.ensures.bits) in
     let ok : (i : ℕ) → i < it.args.width → digit (get_or xs (start + i) 0) ≡ true = λ i h.
-        grind_qf only (leading_digit block i (omega only (h, count, it.if-count-width.is)),
+        let inside : i < 16 = omega only (h, it.requires.bound) in
+        let clear : get_or mask i false ≡ false =
+            grind_qf only (word, h, it.count.is, it.if-count-width.is, it.trailing_zeros.ensures.value.zeros,
+                test_bit-mod-two-pow it.trailing_zeros.result it.to_bitmask.result i,
+                zero-test_bit i, test_bit-bitmask mask i) in
+        grind_qf only (clear, get_or-map_of_lt (map digit block) false false i not
+                (omega only (inside, len, length-map block digit)),
+            get_or-map_of_lt block 0 false i digit (omega only (inside, len)),
             it.from_slice-block.ensures.value, it.index-3.ensures.value, get_or-drop start xs i 0,
-            get_or-take 16 (drop start xs) i 0 (omega only (h, it.requires.bound))) in
+            get_or-take 16 (drop start xs) i 0 inside) in
     (it.group-upper.ensures.complete (λ i h.
         grind_qf only (ok i (omega only (h, it.requires.bound)), it.from_slice.ensures.value,
             it.index.ensures.value, get_or-take 8 (drop start xs) i 0 h, get_or-drop start xs i 0)),
