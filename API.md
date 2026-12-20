@@ -154,8 +154,8 @@ unknown fields. A shape mismatch or integer overflow returns `Error::Type`.
 
 `typed::{from_str, from_slice, to_string, to_vec}` build an intermediate
 `Value`. Built-in conversions cover `bool`, `String`, `Number`, `u8`, `u32`,
-`u64`, `i32`, `i64`, `f64`, `Vec<T>` and `Option<T>`. Integer conversions require an
-integer token. JSON null represents `None`, so `Some(None)` and `None` in
+`u64`, `i32`, `i64`, `f64`, `[T; 2]`, `Vec<T>` and `Option<T>`. Integer conversions
+require an integer token. JSON null represents `None`, so `Some(None)` and `None` in
 nested options have the same encoding.
 
 ## Direct typed decoding
@@ -178,7 +178,27 @@ fn main() {
 ```
 
 Built-in decoders also cover `bool`, `u8`, `u32`, `u64`, `i32`, `i64`,
-`f64`, `Option<T>` and `Vec<T>`.
+`f64`, `Option<T>`, `[T; 2]` and `Vec<T>`.
+
+### Read and write a pair
+
+Use `[T; 2]` when the schema requires exactly two elements of the same
+type. The direct decoder reads both elements in order, checks the closing
+bracket and returns the pair without allocating an intermediate vector.
+The array consumes one level of the nesting budget. A length mismatch
+returns `Error::Type("pair")`. A third element can trigger this error
+before the rest of the input has been checked.
+
+```rattle
+use rason::{direct, typed};
+
+fn main() {
+    let xy = direct::from_slice::<[f64; 2]>(b"[-0,1.25]").unwrap();
+    let bytes = typed::to_vec(&xy).unwrap();
+    let copy = typed::from_slice::<[f64; 2]>(&bytes).unwrap();
+    assert!(copy[0].to_bits() == 1u64 << 63 && copy[1] == 1.25);
+}
+```
 
 ### Derive a record decoder and writer
 
@@ -277,8 +297,8 @@ checks delimiters and nesting depth. If a later element fails, earlier
 changes to an external accumulator remain. Keep the accumulator local
 until the full decode succeeds when partial results would be unsafe.
 
-The [polygon example](bench/src/polygon.rt) checks the number of components
-appended for each position. The [array tests](src/direct_tests.rt) also
+The [polygon example](bench/src/polygon.rt) reads a complete position with
+`let pair: [f64; 2] = input.read()?;` before appending either coordinate. The [array tests](src/direct_tests.rt) also
 show how to borrow unescaped text and validate skipped elements.
 
 ## Direct byte arrays
