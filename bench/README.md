@@ -1,5 +1,10 @@
 # Rason benchmarks
 
+The [midpoint study](MIDPOINTS.md) measures direct binary64 rounding
+without rescanning the token. Use `--midpoints` with `scans.py`,
+`counters.py` or `peers.py` to vary distance from a rounding midpoint
+while holding input size and output bits fixed.
+
 The [eight-digit reduction study](REDUCTION.md) compares three ways
 to finish the SIMD sum, including the Canada peer rotations and a
 second set of seeds and CPUs. Use `counters.py --by-order` with

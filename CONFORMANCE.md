@@ -146,10 +146,19 @@ functional contracts go further.
   discarded fractional digits in the open interval from `h` to `h + 18`.
   The proofs check the exact shift, the bound of 16 on the additional
   normalized coefficient, the upper product bound in natural numbers,
-  and the absence of interior midpoints on success. If the wider
-  interval cannot decide rounding, the reader can still compare both
-  endpoints. Unresolved cases restart at the original cursor with
-  `number_at` and `finite`.
+  and the absence of interior midpoints when the interval check
+  succeeds. The reciprocal bounds also leave room to add half a
+  spacing before inspecting the remainder.
+
+  When the two-unit interval contains a midpoint, the
+  [midpoint proof](proofs/Fixed.antt) identifies it as `h + 1`.
+  The [exact comparison](bench/MIDPOINTS.md) uses the normalized
+  coefficient and a checked power of ten. Its contract establishes
+  which adjacent significand to choose on either side of the midpoint
+  and even parity at equality. The wider interval can still require
+  comparing both retained endpoints. If their rounded results differ,
+  the full converter restarts at the original cursor with `number_at`
+  and `finite`.
   On the 32-byte lookahead path the reader budgets 20 bytes for
   the point and 19 coefficient digits. A sign and a leading zero
   before a point each add one byte. A 20-digit integer can still
@@ -200,6 +209,9 @@ functional contracts go further.
   [trailing-zero controls](bench/WIDTHS.md) with identical decoded
   outputs across permutations. Another 606,208 signed decimal
   components cover 19 and 20 digits in the two scale sweeps.
+  The [midpoint controls](bench/MIDPOINTS.md#controls) add 20,480
+  components per seed checked against the integer oracle. All five
+  documents per seed have the same decoded bits.
   With 19 whole digits, both readers check 1,170 signed midpoint
   neighbors and 47,616 signed remainders with three fractional
   suffixes. Another 1,848 signed decimals straddle the upper
