@@ -789,10 +789,12 @@ fn paired(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
 {
     let upper = group(u8x8::from_slice(&bytes[start..]), 8);
     let lower = group(u8x8::from_slice(&bytes[start + 8..]), width - 8);
+    // One mask validates both groups. Its low width bits cover exactly
+    // the fraction. Later bytes, including a delimiter, are unrestricted.
     let block = u8x16::from_slice(&bytes[start..]);
     let digits = block - u8x16::splat(b'0');
     let bad = digits.simd_gt(u8x16::splat(9));
-    let count = bad.first_set().unwrap_or(16);
+    let count = bad.to_bitmask().trailing_zeros() as usize;
     if count < width { return None; }
     prove! { (any (bools upper.2) ≡ false) × (any (bools lower.2) ≡ false) };
     // Scale the whole part independently of the two SIMD reductions.
