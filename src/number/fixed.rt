@@ -970,6 +970,26 @@ mod tests {
     use super::{boundary, eight, tail, u8x8, u8x32, whole};
 
     #[test]
+    fn pair_requires_two_complete_spans_in_the_lookahead() {
+        let mut bytes = *b"[-1.25,0.375]                                                     ";
+        assert!(super::pair(&bytes[..64]).is_none());
+        let Some(([x, y], used)) = super::pair(&bytes[..65]) else { panic!(); };
+        assert!(used == 13 && x.to_bits() == (-1.25f64).to_bits() && y.to_bits() == 0.375f64.to_bits());
+        for i in 0..bytes.len() {
+            let saved = bytes[i];
+            bytes[i] = b' ';
+            assert!(super::pair(&bytes).is_some() == (i >= 13));
+            bytes[i] = saved;
+        }
+        assert!(super::pair(&[b'1'; 65]).is_none());
+        bytes[12] = b'0';
+        for i in 13..65 { bytes[i] = b'0'; }
+        assert!(super::pair(&bytes).is_none());
+        bytes[6] = b'0';
+        assert!(super::pair(&bytes).is_none());
+    }
+
+    #[test]
     fn division_scales_and_zero_at_the_reciprocal_boundary() {
         let mut scale = 1u32;
         for places in 0..10 {

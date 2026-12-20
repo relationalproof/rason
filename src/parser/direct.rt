@@ -373,3 +373,28 @@ impl<'a> Decode<'a> for f64 {
         Ok(value)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, Headers, Input, Parser, HEADER_SLOTS, HEADER_HINTS};
+
+    #[test]
+    fn paired_lookahead_cannot_bypass_depth_or_mark_a_failed_input_complete() {
+        let bytes = b"[1.25,-2.5]                                                              ";
+        for depth in 0..2u8 {
+            let mut parser = Parser { input: bytes, pos: 0 };
+            let mut keys = Headers {
+                by_position: [None; HEADER_SLOTS],
+                hints: [HEADER_SLOTS as u8; HEADER_HINTS],
+            };
+            let mut done = false;
+            let input = Input { parser: &mut parser, depth, complete: &mut done, keys: &mut keys };
+            let result = input.f64_pair();
+            if depth == 0 {
+                assert!(matches!(result, Err(Error::DepthLimit)) && !done);
+            } else {
+                assert!(result.is_ok() && done && parser.pos == 11);
+            }
+        }
+    }
+}

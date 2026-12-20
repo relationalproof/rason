@@ -385,3 +385,22 @@ fn parallel_pair_matches_checked_children_for_every_byte() {
         input[i] = original;
     }
 }
+
+#[test]
+fn parallel_pairs_respect_the_cursor_and_preserve_adjacent_values() {
+    let mut text = String::from("[");
+    for i in 0..65 {
+        if i > 0 { text.push(','); }
+        for _ in 0..i { text.push(' '); }
+        text.push_str("[-0.00,1.25],[12.3456789,-0.125],[1e0, -2]");
+    }
+    text.push(']');
+    let values = from_slice::<Vec<Point>>(text.as_bytes()).unwrap();
+    let expected = from_slice::<Vec<[f64; 2]>>(text.as_bytes()).unwrap();
+    assert!(values.len() == 195 && expected.len() == values.len());
+    for i in 0..values.len() {
+        for j in 0..2 {
+            assert!(values[i].0[j].to_bits() == expected[i][j].to_bits());
+        }
+    }
+}
