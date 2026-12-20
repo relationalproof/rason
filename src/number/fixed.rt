@@ -825,6 +825,26 @@ mod tests {
     use super::{boundary, eight, tail, u8x8, u8x32, whole};
 
     #[test]
+    fn reduction_matches_wrapping_sum_for_single_bits_and_mixed_overflow() {
+        for lane in 0..8 {
+            for bit in 0..32 {
+                let mut lanes = [0u32; 8];
+                lanes[lane] = 1u32 << bit;
+                assert!(super::sum8(super::u32x8::from_array(lanes)) == lanes[lane]);
+            }
+        }
+        for mask in 0..256u32 {
+            let mut expected = 0u32;
+            let mut lanes = [0u32; 8];
+            for i in 0..8 {
+                lanes[i] = if mask & (1 << i) == 0 { i as u32 + 1 } else { u32::MAX };
+                expected = expected.wrapping_add(lanes[i]);
+            }
+            assert!(super::sum8(super::u32x8::from_array(lanes)) == expected);
+        }
+    }
+
+    #[test]
     fn paired_masks_reject_either_error_and_ignore_inactive_lanes() {
         // Lane eight leaves that group untouched. Try equal and
         // different lanes in the two masks, including inactive bytes.
