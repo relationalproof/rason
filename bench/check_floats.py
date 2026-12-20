@@ -11,7 +11,7 @@ from peers import coordinate_drivers
 from run import RASON, invoke
 from scans import (
     blend_inputs, coefficient_inputs, compact_inputs, cutoff_inputs, integer_inputs, midpoint_inputs,
-    precision_inputs, scale_inputs, sign_inputs, sticky_inputs, suffix_inputs, width_inputs,
+    pairform_inputs, precision_inputs, scale_inputs, sign_inputs, sticky_inputs, suffix_inputs, width_inputs,
 )
 
 
@@ -185,10 +185,11 @@ def distant_midpoints():
 
 def precision_reference(data):
     # Keep the spelling, including negative zero, until the integer oracle
-    # has rounded the magnitude. The fixtures use integers and fixed decimals.
+    # has rounded the magnitude. Exponents in pairform_inputs are negative.
     def encode(text):
-        whole, _, fraction = text.removeprefix("-").partition(".")
-        bits = fixed_bits(int(whole + fraction), len(fraction))
+        decimal, _, shift = text.removeprefix("-").partition("e-")
+        whole, _, fraction = decimal.partition(".")
+        bits = fixed_bits(int(whole + fraction), len(fraction) + int(shift or 0))
         return struct.pack("<Q", bits | (int(text.startswith("-")) << 63))
 
     doc = json.loads(data, parse_int=encode, parse_float=encode)
@@ -233,6 +234,7 @@ def main():
         check_precision(coefficient_inputs)
         check_precision(midpoint_inputs, peers=args.peers)
         check_precision(width_inputs, peers=args.peers)
+        check_precision(pairform_inputs, peers=args.peers)
         check_precision(blend_inputs, peers=args.peers)
         check_precision(compact_inputs, peers=args.peers)
         check_precision(cutoff_inputs, peers=args.peers)

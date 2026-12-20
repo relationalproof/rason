@@ -144,6 +144,30 @@ def polygon_bytes(values):
             + ",".join(points).encode("ascii") + b']]}}]}')
 
 
+def pairform_inputs(seed):
+    # All forms have identical output bits. Two redundant zeros make
+    # the fixed token exactly as long as an integer followed by "e-6".
+    rng = random.Random(seed)
+    fixed, exponent = [], []
+    for _ in range(8192):
+        digits = str(rng.randrange(10_000_000, 99_999_999))
+        sign = rng.choice(("", "-"))
+        fixed.append(sign + digits[:2] + "." + digits[2:] + "00")
+        exponent.append(sign + digits + "e-6")
+    for name, alternate in (
+        ("exponent", exponent),
+        ("space", [" " + x for x in fixed]),
+        ("long", [x + "0" * 32 for x in fixed]),
+    ):
+        for side in (0, 1):
+            tokens = fixed.copy()
+            tokens[side::2] = alternate[side::2]
+            yield f"pair-{name}-{side}", polygon_bytes(tokens)
+    yield "pair-fixed", polygon_bytes(fixed)
+    yield "pair-exponents", polygon_bytes(exponent)
+    yield "pair-mixed", polygon_bytes([rng.choice(pair) for pair in zip(fixed, exponent)])
+
+
 def fraction_inputs(seed, *, tails=False):
     yield from float_inputs(seed)
     # Move through the first and second eight-digit boundaries, keeping
@@ -392,6 +416,7 @@ def suffix_inputs(seed):
 
 # These generated documents are shared by revision and peer comparisons.
 PEER_POLYGONS = {
+    "pairforms": (pairform_inputs, "move exponents, spaces and long fractions between coordinate positions"),
     "midpoints": (midpoint_inputs, "vary proximity to binary64 midpoints with identical rounded coordinates"),
     "widths": (width_inputs, "move redundant fractional zeros without changing decoded values"),
     "blends": (blend_inputs, "vary integer and fraction order at a fixed coefficient width"),

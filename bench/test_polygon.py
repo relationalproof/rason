@@ -126,9 +126,28 @@ class PolygonTest(unittest.TestCase):
             peer = "document" if name == "rason" else name
             self.assertEqual(path, dom("serde-canada")[peer][0])
 
+    def test_pair_forms_preserve_coordinates_and_isolate_the_changed_side(self):
+        cases = dict(fixtures(dict(only="scans", suite="pairforms", seed=42)))
+        base = cases["polygon/pair-fixed"]
+        expected = precision_reference(base)
+        self.assertEqual(len(cases), 9)
+        self.assertEqual(len(expected), 8192 * 8)
+        for name, data in cases.items():
+            self.assertEqual(precision_reference(data), expected, name)
+            self.assertEqual(polygon.reference(data), expected, name)
+            if "space" not in name and "long" not in name:
+                self.assertEqual(len(data), len(base))
+        for kind, marker in (("exponent", b"e-6"), ("space", b" "), ("long", b"0" * 32)):
+            for side in (0, 1):
+                data = cases[f"polygon/pair-{kind}-{side}"]
+                self.assertEqual(data.count(marker), 4096)
+                first, second = data.split(b"[[[")[1].split(b"]")[0].split(b",")
+                self.assertIn(marker, (first, second)[side])
+                self.assertNotIn(marker, (first, second)[1 - side])
+
     def test_generated_peers_use_the_revision_fixtures_and_all_polygon_drivers(self):
         peers = coordinate_drivers("polygon")
-        for suite in ("midpoints", "suffixes", "integers", "scale", "cutoffs", "compact", "blends", "widths"):
+        for suite in ("midpoints", "suffixes", "integers", "scale", "cutoffs", "compact", "blends", "widths", "pairforms"):
             cases = coordinate_cases(suite, 8259)
             scans = fixtures(dict(only="scans", suite=suite, seed=8259))
             reports = fixtures(dict(only=suite, seed=8259))
