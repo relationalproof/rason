@@ -1,6 +1,6 @@
 //! Fixed-point numbers for direct binary64 decoding.
 use super::{State, step};
-use std::simd::prelude::{i8x8, i8x32, mask8x8, u8x8, u8x32, u8x64, u32x4, u32x8, SimdPartialEq, SimdPartialOrd, SimdUint};
+use std::simd::prelude::{i8x8, i8x32, i8x64, mask8x8, u8x8, u8x32, u8x64, u32x4, u32x8, SimdPartialOrd, SimdUint};
 use State::{Integer, Minus, Invalid, Fraction};
 ghost { from Rattle.rason.types use Start, Dot, Fraction, Integer };
 ghost { from native.List use get_or };
@@ -521,11 +521,20 @@ fn component(bytes: &[u8], hint: usize) -> Option<f64>
 pub(crate) fn pair(bytes: &[u8]) -> Option<([f64; 2], usize)>
     ensures { (p : _) → result ≡ Some p → (0 < p.1) × (p.1 ≤ length bytes.now) }
 {
-    if bytes.len() < 64 || bytes[0] != b'[' { return None; }
-    // Stop on an exponent marker before attempting fixed-point decoding.
-    let comma = 1 + boundary(u8x32::from_slice(&bytes[1..]))?;
-    let close = u8x64::from_slice(bytes).simd_eq(u8x64::splat(b']')).first_set()?;
-    if bytes[comma] != b',' || close <= comma + 1 { return None; }
+    if bytes.len() < 65 || bytes[0] != b'[' { return None; }
+    // Mark every byte outside '-'..='9'. Exponents and whitespace
+    // interrupt this range, so a fallback can happen before either read.
+    let block = u8x64::from_slice(&bytes[1..]);
+    let shifted = block + u8x64::splat(128 - b'-');
+    let marks = shifted.cast_signed().simd_gt(i8x64::splat(-116)).to_bitmask();
+    let first = marks.trailing_zeros() as usize;
+    let second = (marks & marks.wrapping_sub(1)).trailing_zeros() as usize;
+    // A missing mark gives 64. Each compact token has at most 19
+    // coefficient digits, an optional minus sign and a decimal point.
+    if first > 21 || second > first + 22 || first == 0 || second <= first + 1 { return None; }
+    let comma = first + 1;
+    let close = second + 1;
+    if (bytes[comma] != b',') | (bytes[close] != b']') { return None; }
     let a = component(&bytes[1..], comma - 1)?;
     let b = component(&bytes[comma + 1..], close - comma - 1)?;
     Some(([a, b], close + 1))
