@@ -29,7 +29,7 @@ struct Ring<'v> {
 impl<'v, 'a> Elements<'a> for Ring<'v> {
     #[inline(always)]
     fn element(&mut self, input: Input<'_, 'a>) -> Result<(), Error> {
-        let pair: [f64; 2] = Decode::decode(input)?;
+        let pair: [f64; 2] = input.read()?;
         self.values.push(pair[0]);
         self.values.push(pair[1]);
         Ok(())
