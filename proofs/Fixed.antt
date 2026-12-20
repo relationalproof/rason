@@ -6,17 +6,22 @@ from Prim.Native.Nat use ◌%◌, log2, suc, zero, ℕ, ◌*◌, ◌<◌, ◌-�
 from native.List use get_elem?
 from native.Bits use bit_and-two-pow-sub-one, log2_self-le, lt-log2_self, two-pow-pos
 from native.Bool use eqb, leb, ltb
-from native.Nat use pow-add, pow-le-pow_right, mul-le-mul_right, mul-lt-mul_of_pos_right, mul-lt-mul_of_pos_left
-from std.Bool use Bool, not, true, ◌&&◌, ◌||◌
+from native.Nat use mul-pos, pow-add, pow-le-pow_right, mul-le-mul_right, mul-lt-mul_of_pos_right, mul-lt-mul_of_pos_left
+from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Option use some
 from std.Path use ◌≡◌, refl
 from RattleFloats.Proofs.Whole use of_int_exact
 from RattleIeee.Convert use of_int
 from RattleIeee.Bits use to_bits
-from RattleIeee.Float use binary64
+from RattleIeee.Float use binary64, Float, fin, inf, nan, up, down
+from RattleIeee.Arithmetic use div
+from RattleIeee.Round use round
+from RattleFloats.Support.Scale use round_same
+from RattleSep.Proofs.Ieee.Exact use HasValue, round_whole
+from RattleSep.Proofs.Ieee.Fits use down_pos, up_pos
 from RattleIntegers.Integer use pos
-from RattleSep.Proofs.Ieee.Class use is_zero, is_finite, finite_no_nan, NotZero
+from RattleSep.Proofs.Ieee.Class use is_zero, is_finite, finite_no_nan
 from RattleSep.Proofs.Ieee.Nan use div_finite_nonzero
 
 -- Check the finite table by reduction, then project an arbitrary row.
@@ -153,10 +158,47 @@ number-fixed-product-returns-clause-span it =
         omega only (it.high.is, it.ranges.normalized, it.reciprocal-factor.range-field-0) in
     omega only (mul-le-mul_right d hi, mul-lt-mul_of_pos_left row.5 positive)
 
+-- Validate the rational value of the actual floating-point table entry.
+abbrev power : ℕ → Float → Bool
+power _ (nan _ _ _) = false
+power _ (inf _) = false
+power _ (fin true _ _) = false
+power i (fin false n d) = ltb 0 n && eqb (n * up d) (10 ^ i * down d)
+
+-- Cancel both binary scales before rounding. The numerator is allowed
+-- to be zero, but the denominator must be strictly positive.
+divide_power : (v i : ℕ) (x y : Float) → HasValue x false v 1 → power i y ≡ true →
+    div binary64 x y ≡ round binary64 false v (10 ^ i)
+divide_power _ _ (inf _) _ bad _ = absurd bad
+divide_power _ _ (nan _ _ _) _ bad _ = absurd bad
+divide_power _ _ (fin true _ _) _ bad _ = absurd (cc only bad.0)
+divide_power _ _ (fin false _ _) (inf _) _ bad = absurd (cc only bad)
+divide_power _ _ (fin false _ _) (nan _ _ _) _ bad = absurd (cc only bad)
+divide_power _ _ (fin false _ _) (fin true _ _) _ bad = absurd (cc only bad)
+divide_power v i (fin false m e) (fin false n d) exact checked_row =
+    let a : m * up e ≡ v * down e = omega only exact.1 in
+    let b : n * up d ≡ 10 ^ i * down d = grind_qf only checked_row in
+    let pos : 0 < n = grind_qf only checked_row in
+    let nz : eqb n 0 ≡ false = grind_qf only pos in
+    let den = mul-pos (mul-pos pos (up_pos d)) (down_pos e) in
+    let ten : 0 < 10 ^ i = omega only (b, mul-pos pos (up_pos d)) in
+    rw nz (round_same binary64 false _ _ v (10 ^ i) den ten (rw (a, b) (omega only)))
+
+pub number-fixed-magnitude-prove : needs.number-fixed-magnitude-prove-goal
+number-fixed-magnitude-prove it =
+    let checked_row = at_index contracts.number-fixed-DIVISORS-value.now
+        (λ i row. power i row.0 && leb row.1 (2 ^ 53))
+        0 it.args.places _ refl it.element-value.is in
+    let small : it.args.value ≤ 2 ^ 53 = grind_qf (checked_row) in
+    let numerator = round_whole binary64 false it.args.value small in
+    let same = divide_power it.args.value it.args.places _ it.element-value.value.0
+        numerator (grind_qf only checked_row) in
+    grind_qf (same)
+
 -- Each divisor is the exact power of ten for its fractional width.
-pub number-fixed-magnitude-not_nan_div-result : needs.number-fixed-magnitude-not_nan_div-result-goal
+pub number-fixed-magnitude-not_nan_div-quotient : needs.number-fixed-magnitude-not_nan_div-quotient-goal
 unfolding is_zero is_finite
-number-fixed-magnitude-not_nan_div-result it =
+number-fixed-magnitude-not_nan_div-quotient it =
     let row = it.element-value.value in
     let d = row.0 in
     let ok = at_index contracts.number-fixed-DIVISORS-value.now

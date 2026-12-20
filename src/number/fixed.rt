@@ -8,6 +8,8 @@ ghost { from Prim.Native.Nat use ◌%◌ };
 ghost { from Rattle.core.specs.Numbers.Simd use any, bools, leading_unset, unsigned };
 ghost { from std.List use map, foldl };
 ghost { from native.Bool use ltb };
+ghost { from RattleIeee.Float use binary64 };
+ghost { from RattleIeee.Round use round };
 
 #[inline(always)]
 #[total]
@@ -319,7 +321,9 @@ fn magnitude(value: u64, places: usize) -> Option<f64> {
     if places < DIVISORS.len() {
         let (scale, limit) = DIVISORS[places];
         if value <= limit {
-            return Some(value as i64 as f64 / scale);
+            let quotient = value as i64 as f64 / scale;
+            prove! { quotient ≡ round binary64 false value (10 ^ places) };
+            return Some(quotient);
         }
     }
     // Division already handles zero exactly. Only normalization
