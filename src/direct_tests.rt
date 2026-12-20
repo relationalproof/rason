@@ -269,8 +269,9 @@ fn direct_pairs_require_two_completed_children() {
     for bad in ["[]", "[0]", "[1,2,3]"] {
         assert!(matches!(from_slice::<[u64; 2]>(bad.as_bytes()), Err(Error::Type(_))));
     }
-    assert!(from_slice::<[Buggy; 2]>(b"[[true],[]]").is_ok());
-    for bad in ["[1,[]]", "[[],1]", "[[],[true,]]"] {
+    // Buggy expects an array of boolean arrays and swallows inner read errors.
+    assert!(from_slice::<[Buggy; 2]>(b"[[[true]],[[false],[]]]").is_ok());
+    for bad in ["[[1],[]]", "[[],[1]]", "[[[0]],[]]", "[[],[[true,]]]"] {
         assert!(matches!(from_slice::<[Buggy; 2]>(bad.as_bytes()), Err(Error::Syntax(_))));
     }
 }
