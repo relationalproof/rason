@@ -258,3 +258,42 @@ fn failed_element_cannot_complete_an_array() {
         assert!(from_slice::<Buggy>(bad.as_bytes()).is_err());
     }
 }
+
+#[test]
+fn direct_pairs_require_two_completed_children() {
+    let rows = from_slice::<Vec<[u64; 2]>>(b"[[0,1], [ 2 , 3 ],[4,5]]").unwrap();
+    assert!(rows.len() == 3 && rows[0] == [0, 1] && rows[1] == [2, 3] && rows[2] == [4, 5]);
+    let words = from_slice::<[Text; 2]>(br#"["plain","\u0041"]"#).unwrap();
+    assert!(matches!(&words[0], Text::Borrowed(_)));
+    assert!(words[0].as_str() == "plain" && words[1].as_str() == "A");
+    for bad in ["[]", "[0]", "[1,2,3]"] {
+        assert!(matches!(from_slice::<[u64; 2]>(bad.as_bytes()), Err(Error::Type(_))));
+    }
+    assert!(from_slice::<[Buggy; 2]>(b"[[true],[]]").is_ok());
+    for bad in ["[1,[]]", "[[],1]", "[[],[true,]]"] {
+        assert!(matches!(from_slice::<[Buggy; 2]>(bad.as_bytes()), Err(Error::Syntax(_))));
+    }
+}
+
+#[test]
+fn direct_float_pairs_preserve_token_errors_and_rounding() {
+    for text in ["[ -0 , 0.0 ]", "[-0.0000,1e-324]", "[1e-310,1.7976931348623157e308]",
+                 "[9007199254740993,18446744073709551615]", "[1.0000000000000001110,1.0000000000000001111]"] {
+        let expected = from_slice::<Vec<f64>>(text.as_bytes()).unwrap();
+        assert!(expected.len() == 2);
+        for padding in 0..65 {
+            let mut data = String::from(text);
+            for _ in 0..padding { data.push(' '); }
+            let actual = from_slice::<[f64; 2]>(data.as_bytes()).unwrap();
+            for i in 0..2 { assert!(actual[i].to_bits() == expected[i].to_bits()); }
+        }
+    }
+    for bad in ["[", "[1", "[1 2]", "[1,]", "[1,", "[1,2", "[1,2}", "[1,2]x", "[01,0]", "[1,1e+]"] {
+        let Err(Error::Syntax(expected)) = from_slice::<Vec<f64>>(bad.as_bytes()) else { panic!(); };
+        let Err(Error::Syntax(actual)) = from_slice::<[f64; 2]>(bad.as_bytes()) else { panic!(); };
+        assert!(actual == expected);
+    }
+    for overflow in ["[1e400,0]", "[0,-1e400]"] {
+        assert!(matches!(from_slice::<[f64; 2]>(overflow.as_bytes()), Err(Error::Type(_))));
+    }
+}
