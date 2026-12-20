@@ -68,3 +68,43 @@ pub(crate) fn parse(block: u8x16, width: usize) -> Option<u64>
     prove! { (i : ℕ) → i < 16 → get_or digits i 0 < 10 };
     Some(collect(digits))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{parse, u8x16};
+
+    #[test]
+    fn all_widths_lanes_and_bytes_match_scalar() {
+        for width in 9..17 {
+            for lane in 0..16 {
+                for byte in 0..256u32 {
+                    let mut block = *b"0123456789012345";
+                    block[lane] = byte as u8;
+                    let mut expected = Some(0u64);
+                    for i in 0..width {
+                        let b = block[i];
+                        if b < b'0' || b > b'9' { expected = None; break; }
+                        let prefix = expected.unwrap().checked_mul(10).unwrap();
+                        expected = Some(prefix.checked_add((b - b'0') as u64).unwrap());
+                    }
+                    assert!(parse(u8x16::from_array(block), width) == expected);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_four_digit_value_in_each_word() {
+        for n in 0..10000u64 {
+            let mut block = [b'0'; 16];
+            for i in 0..4 {
+                block[4 * i] = b'0' + (n / 1000) as u8;
+                block[4 * i + 1] = b'0' + (n / 100 % 10) as u8;
+                block[4 * i + 2] = b'0' + (n / 10 % 10) as u8;
+                block[4 * i + 3] = b'0' + (n % 10) as u8;
+            }
+            let expected = n.checked_mul(1_000_100_010_001).unwrap();
+            assert!(parse(u8x16::from_array(block), 16) == Some(expected));
+        }
+    }
+}
