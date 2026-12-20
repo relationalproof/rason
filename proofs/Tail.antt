@@ -158,7 +158,7 @@ number-fixed-group-returns-clause-complete it good =
     let proof = correct it.args.block it.ranges.block-length it.ranges.block-lanes it.args.width it.requires.width in
     grind_qf only (proof.0 good, it.offset.is, it.splat-2.ensures.value, it.add-shifted.ensures.value,
         it.cast_signed.ensures.lanes,
-        it.index.ensures.value, it.from_slice-limits.ensures.value, it.simd_gt-bad.ensures.value)
+        it.index.ensures.value, it.from_slice_unchecked-limits.ensures.value, it.simd_gt-bad.ensures.value)
 
 pub number-fixed-group-returns-clause-sound : needs.number-fixed-group-returns-clause-sound-goal
 number-fixed-group-returns-clause-sound it clear =
@@ -169,10 +169,10 @@ number-fixed-group-returns-clause-sound it clear =
         grind_qf only (it.splat.ensures.value, it.sub-digits.ensures.value) in
     let ok : rejected w xs ≡ false =
         grind_qf only (it.splat-2.ensures.value, it.add-shifted.ensures.value, it.cast_signed.ensures.lanes,
-            it.offset.is, it.index.ensures.value, it.from_slice-limits.ensures.value,
+            it.offset.is, it.index.ensures.value, it.from_slice_unchecked-limits.ensures.value,
             it.simd_gt-bad.ensures.value, clear) in
     let value : it.sum8-value.result ≡ weighted w xs =
-        grind_qf only (digits, it.offset.is, it.index-2.ensures.value, it.from_slice-weights.ensures.value,
+        grind_qf only (digits, it.offset.is, it.index-2.ensures.value, it.from_slice_unchecked-weights.ensures.value,
             it.cast.ensures.value, it.mul.ensures.value, it.sum8-value.ensures.value) in
     let fit : 8 - w < length powers = omega only in
     let factor : it.element-value.value ≡ get_or powers (8 - w) 0 =
