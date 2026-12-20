@@ -1,5 +1,10 @@
 # Rason benchmarks
 
+The [joint SIMD lookahead study](DUAL.md) compares boundary scanning and
+packed division with the generic pair reader. Use `--pairforms` with
+`scans.py`, `counters.py` or `peers.py` to change which coordinate has
+whitespace, an exponent or a long decimal while preserving every output bit.
+
 The [two-element array study](PAIRS.md) measures the direct pair reader
 against the original visitor with the same library, an earlier revision
 of the parser and seven paths on the two Canada documents.
