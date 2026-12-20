@@ -30,7 +30,7 @@ impl<'v, 'a> Elements<'a> for Ring<'v> {
     #[inline]
     fn element(&mut self, input: Input<'_, 'a>) -> Result<(), Error> {
         let pair: [f64; 2] = input.read()?;
-        self.values.extend_from_slice(&pair);
+        self.values.extend_from_copies(&pair);
         Ok(())
     }
 }
