@@ -265,7 +265,7 @@ impl<'a, T: Decode<'a>> Elements<'a> for Vec<T> {
 
 /// A two-element array can decode both values before publishing either.
 impl<'a, T: Decode<'a>> Decode<'a> for [T; 2] {
-    #[inline]
+    #[inline(always)]
     fn decode(input: Input<'_, 'a>) -> Result<Self, Error> {
         let p = input.parser;
         if !p.eat(b'[') { return Err(Error::Type("array")); }
