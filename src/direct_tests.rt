@@ -297,3 +297,34 @@ fn direct_float_pairs_preserve_token_errors_and_rounding() {
         assert!(matches!(from_slice::<[f64; 2]>(overflow.as_bytes()), Err(Error::Type(_))));
     }
 }
+
+#[test]
+fn direct_pair_counts_depth_in_both_positions() {
+    let mut inner = String::from("0");
+    for _ in 2..MAX_DEPTH { inner = format!("[{}]", inner); }
+    let valid = format!("[[0,{}],[0,{}]]", inner, inner);
+    assert!(from_slice::<[SkipRest; 2]>(valid.as_bytes()).is_ok());
+    for bad in [format!("[[0,[{}]],[]]", inner), format!("[[],[0,[{}]]]", inner)] {
+        assert!(matches!(from_slice::<[SkipRest; 2]>(bad.as_bytes()), Err(Error::DepthLimit)));
+    }
+}
+
+#[test]
+fn pair_separators_match_the_vector_reader_for_every_byte() {
+    for i in 0..15 {
+        for byte in 0..256u32 {
+            let mut input = *b"[ -1.5 ,  2.5 ]                                ";
+            input[i] = byte as u8;
+            let pair = from_slice::<[f64; 2]>(&input);
+            let vector = from_slice::<Vec<f64>>(&input);
+            if let Ok(values) = vector {
+                if values.len() != 2 { assert!(pair.is_err()); continue; }
+                let both = pair.unwrap();
+                assert!(both[0].to_bits() == values[0].to_bits());
+                assert!(both[1].to_bits() == values[1].to_bits());
+            } else {
+                assert!(pair.is_err());
+            }
+        }
+    }
+}
