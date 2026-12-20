@@ -12,7 +12,7 @@ from native.Bits use zero-test_bit, test_bit-mod-two-pow
 from native.List use get_or-map_of_lt, length-map, get_or-take, get_or-drop
 from std.Bool use not
 from native.List use get_or, get_elem?-eq-get_or, length, replicate, take, drop, take-add, take-take
-from native.Nat use min-eq_left, add-mul
+from native.Nat use min-eq_left
 from native.Bool use eqb, ltb
 from Rattle.core.specs.Numbers.Int use signed
 from RattleIntegers.Integer use ltb_ℤ
@@ -241,9 +241,7 @@ number-fixed-paired-returns-clause-prefix it n found =
     let fit : w ≤ 8 = omega only it.requires.bound in
     let end : i + it.args.width ≡ i + 8 + w = omega only it.requires.bound in
     let places : it.args.width + 1 ≡ 8 + w + 1 = omega only it.requires.bound in
-    grind_qf only (found, it.whole.is, it.fraction.is, it.requires.prefix,
-        add-mul (it.args.value * 100000000) it.group-upper.result.0 it.group-lower.result.1,
-        it.from_slice.ensures.value, it.index.ensures.value,
+    grind_qf only (found, it.requires.prefix, it.from_slice.ensures.value, it.index.ensures.value,
         take-add i 8 xs, take-take 8 8 (drop i xs), run_append Start before first, point_append 0 before first,
         coefficient_append 0 before first, upper.1, upper.3 0, upper.4 0, upper.5 it.args.value,
         end, places, it.from_slice-2.ensures.value, it.index-2.ensures.value,

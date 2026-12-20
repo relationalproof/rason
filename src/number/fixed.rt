@@ -797,10 +797,7 @@ fn paired(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
     let count = bad.to_bitmask().trailing_zeros() as usize;
     if count < width { return None; }
     prove! { (any (bools upper.2) ≡ false) × (any (bools lower.2) ≡ false) };
-    // Scale the whole part independently of the two SIMD reductions.
-    let whole = value * 100_000_000 * lower.1;
-    let fraction = upper.0 * lower.1 + lower.0;
-    Some(whole + fraction)
+    Some((value * 100_000_000 + upper.0) * lower.1 + lower.0)
 }
 
 // Append one fractional digit after the point or a complete group.
