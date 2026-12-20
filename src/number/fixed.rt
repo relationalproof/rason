@@ -859,11 +859,11 @@ fn group(block: u8x8, width: usize) -> (u64, u64, mask8x8)
     let digits = block - u8x8::splat(b'0');
     // Bias ASCII digits to -128..=-119 for one signed comparison.
     let shifted = block + u8x8::splat(128 - b'0');
-    // A width of 1..=8 gives offset 0..=7. Both table windows
-    // contain eight lanes, including at their rightmost starts.
-    let limits = unsafe { i8x8::from_slice_unchecked(&LIMITS[offset..]) };
+    // Spell out both eight-lane windows. Their exact lengths let
+    // from_slice eliminate its runtime length checks.
+    let limits = i8x8::from_slice(&LIMITS[offset..offset + 8]);
     let bad = shifted.cast_signed().simd_gt(limits);
-    let weights = unsafe { u32x8::from_slice_unchecked(&POWERS[offset + 1..]) };
+    let weights = u32x8::from_slice(&POWERS[offset + 1..offset + 9]);
     let value = sum8(digits.cast::<u32>() * weights);
     (value as u64, POWERS[offset] as u64, bad)
 }
