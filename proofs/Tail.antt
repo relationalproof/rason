@@ -7,7 +7,7 @@ from Rattle.rason.crate.proofs.FractionRun use integer_digits
 from Rattle.rason.specs use coefficient, after_point, digit, run
 from Rattle.rason.types use Start, Dot, Fraction
 from Rattle.core.specs.Numbers.Simd use unsigned, any, bools, either
-from native.List use get_or, get_elem?-eq-get_or, length, replicate, take, drop, take-add, take-take
+from native.List use get_or, get_elem?-eq-get_or, length, replicate, take, drop, take-add, take-take, drop-take
 from native.Nat use min-eq_left
 from native.Bool use eqb
 from Rattle.core.specs.Numbers.Int use signed
@@ -153,12 +153,19 @@ number-fixed-sum8-returns it =
         it.from_array-4.ensures.value, it.add-total.ensures.value,
         it.to_array-sum.ensures.value, it.element-value-14.is)
 
+-- Reading eight lanes of an exact window gives the same lanes as
+-- reading from the corresponding suffix of the full table.
+window8 : {A : Type 0} (xs : List A) (start : ℕ) →
+    take 8 (drop start (take (start + 8) xs)) ≡ take 8 (drop start xs)
+window8 xs start = grind_qf only (drop-take start (start + 8) xs, take-take 8 8 (drop start xs))
+
 pub number-fixed-group-returns-clause-complete : needs.number-fixed-group-returns-clause-complete-goal
 number-fixed-group-returns-clause-complete it good =
     let proof = correct it.args.block it.ranges.block-length it.ranges.block-lanes it.args.width it.requires.width in
     grind_qf only (proof.0 good, it.offset.is, it.splat-2.ensures.value, it.add-shifted.ensures.value,
         it.cast_signed.ensures.lanes,
-        it.index.ensures.value, it.from_slice-limits.ensures.value, it.simd_gt-bad.ensures.value)
+        it.index.ensures.value, it.from_slice-limits.ensures.value,
+        window8 contracts.number-fixed-LIMITS-value.now (8 - it.args.width), it.simd_gt-bad.ensures.value)
 
 pub number-fixed-group-returns-clause-sound : needs.number-fixed-group-returns-clause-sound-goal
 number-fixed-group-returns-clause-sound it clear =
@@ -170,9 +177,11 @@ number-fixed-group-returns-clause-sound it clear =
     let ok : rejected w xs ≡ false =
         grind_qf only (it.splat-2.ensures.value, it.add-shifted.ensures.value, it.cast_signed.ensures.lanes,
             it.offset.is, it.index.ensures.value, it.from_slice-limits.ensures.value,
+            window8 contracts.number-fixed-LIMITS-value.now (8 - w),
             it.simd_gt-bad.ensures.value, clear) in
     let value : it.sum8-value.result ≡ weighted w xs =
         grind_qf only (digits, it.offset.is, it.index-2.ensures.value, it.from_slice-weights.ensures.value,
+            window8 powers (8 - w + 1),
             it.cast.ensures.value, it.mul.ensures.value, it.sum8-value.ensures.value) in
     let fit : 8 - w < length powers = omega only in
     let factor : it.element-value.value ≡ get_or powers (8 - w) 0 =
