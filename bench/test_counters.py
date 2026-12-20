@@ -7,7 +7,7 @@ from unittest.mock import patch
 import polygon
 from scans import POLYGON_SUITES
 from counters import (COLUMNS, PAIRED, PAIRED_COLUMNS, ROTATED_COLUMNS, WITH_MISSES,
-                      audit, collect, counters, order, rotation_lines, workloads)
+                      audit, collect, counters, order, paired_cycles, rotation_lines, workloads)
 
 
 class CounterTest(unittest.TestCase):
@@ -85,6 +85,15 @@ class CounterTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 counters(base + last, PAIRED)
 
+    def test_paired_changes_use_each_baseline_and_follow_driver_order(self):
+        # Equal medians of raw counts can conceal large changes within pairs.
+        old = [{"cycles_u": n} for n in (100, 200, 100, 200)]
+        new = [{"cycles_u": n} for n in (200, 100, 200, 100)]
+        self.assertEqual(paired_cycles({"before": old, "rason": new}), (0.25, 1, -0.5))
+        self.assertEqual(paired_cycles({"rason": new, "before": old}), (0.25, -0.5, 1))
+        with self.assertRaisesRegex(ValueError, "paired counters"):
+            audit(io.StringIO(), 42, by_order=True)
+
     def test_paired_archive_requires_balanced_order(self):
         data = polygon.PROBE
         hashes = [hashlib.sha256(x).hexdigest() for x in (data, polygon.reference(data))]
@@ -101,6 +110,8 @@ class CounterTest(unittest.TestCase):
         with patch("counters.workloads", return_value=cases):
             result = audit(io.StringIO(header + a + b + c + d), 42, pairs=2)
             self.assertEqual(result["sample"], ([0, 0, None, -0.25], 1))
+            split = audit(io.StringIO(header + a + b + c + d), 42, pairs=2, by_order=True)
+            self.assertEqual(split["sample"], (-0.25, -0.5, 0))
             for rows in [a + b, a + b + d + c, a + b + c + c, a + b + c + line("before", 2, 0),
                          a + b + c + d.replace("a" * 64, "f" * 64)]:
                 with self.assertRaises(ValueError):

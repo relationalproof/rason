@@ -3,6 +3,7 @@
 import argparse
 import csv
 import hashlib
+from itertools import islice
 import os
 from pathlib import Path
 import re
@@ -85,8 +86,10 @@ def order(drivers, pairs, *, rotate=False):
             yield i + 1, name
 
 
-def audit(source, seed, *, suite=None, pairs=0, rotate=False):
+def audit(source, seed, *, suite=None, pairs=0, rotate=False, by_order=False):
     """Rebuild the fixtures and check that each comparison uses consistent binaries."""
+    if by_order and not pairs:
+        raise ValueError("order effects require paired counters")
     reader = csv.DictReader(source)
     headers = (PAIRED_COLUMNS,) if pairs else (COLUMNS, COLUMNS + ("branch_misses_u",))
     if rotate:
@@ -135,7 +138,7 @@ def audit(source, seed, *, suite=None, pairs=0, rotate=False):
                 raise ValueError(f"inconsistent binary hash for {name}/{driver}")
             samples[driver].append(row)
         if pairs:
-            summaries[name] = summarize(samples)
+            summaries[name] = paired_cycles(samples) if by_order else summarize(samples)
         elif rotate:
             summaries[name] = {
                 driver: tuple(median(int(row[key]) for row in observations)
@@ -145,6 +148,16 @@ def audit(source, seed, *, suite=None, pairs=0, rotate=False):
     if len(rows) != len(sequence) or ((pairs or rotate) and list(rows) != sequence):
         raise ValueError("extra or misordered counter rows")
     return summaries
+
+
+def paired_cycles(samples):
+    """Median relative change within each pair, split by which binary ran first."""
+    changes = {"before": [], "rason": []}
+    first = islice(order(samples, len(samples["before"])), 0, None, 2)
+    for (_, driver), old, new in zip(first, samples["before"], samples["rason"], strict=True):
+        changes[driver].append(int(new["cycles_u"]) / int(old["cycles_u"]) - 1)
+    return (median(changes["before"] + changes["rason"]),
+            median(changes["before"]), median(changes["rason"]))
 
 
 def summarize(samples):
@@ -183,8 +196,11 @@ def main():
     add_polygon_suites(parser.add_mutually_exclusive_group())
     parser.add_argument("--misses", action="store_true", help="also collect user-space branch mispredictions")
     parser.add_argument("--pairs", type=int, default=0, help="even number of alternating revision pairs with cycles")
+    parser.add_argument("--by-order", action="store_true", help="audit paired cycle changes by execution order")
     parser.add_argument("--rotate", action="store_true", help="run peers once in each order position with cycles")
     args = parser.parse_args()
+    if args.by_order and not (args.pairs and args.audit):
+        parser.error("--by-order needs --audit and --pairs")
     if args.candidate and (not args.before or args.audit):
         parser.error("--candidate requires --before and a live comparison")
     if args.rotate and (args.pairs or args.suite not in ROTATION_SUITES or args.before):
@@ -196,8 +212,12 @@ def main():
     if args.audit:
         with args.audit.open(newline="") as source:
             summaries = audit(source, args.seed, suite=args.suite,
-                              pairs=args.pairs, rotate=args.rotate)
-        if args.rotate:
+                              pairs=args.pairs, rotate=args.rotate, by_order=args.by_order)
+        if args.by_order:
+            print("Paired cycle change".ljust(30), "  all pairs  before first  rason first")
+            for name, (total, old, new) in summaries.items():
+                print(f"{name:30} {total:+11.2%} {old:+13.2%} {new:+12.2%}")
+        elif args.rotate:
             for line in rotation_lines(summaries):
                 print(line)
         elif summaries:
