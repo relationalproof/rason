@@ -70,6 +70,7 @@ pub fn from_slice<'a, T: Decode<'a>>(input: &'a [u8]) -> Result<T, Error> {
         by_position: [None; HEADER_SLOTS],
         hints: [HEADER_SLOTS as u8; HEADER_HINTS],
     };
+    p.space();
     let value = p.direct_value(MAX_DEPTH, &mut keys)?;
     p.space();
     if p.pos != input.len() { return Err(Error::Syntax(p.pos)); }
@@ -102,9 +103,9 @@ fn header_end(input: &[u8], start: usize, bytes: &[u8]) -> Option<usize>
 }
 
 impl<'a> Parser<'a> {
+    // The root and each separator have already consumed JSON whitespace.
     #[inline(always)]
     fn direct_value<T: Decode<'a>>(&mut self, depth: u8, keys: &mut Headers<'a>) -> Result<T, Error> {
-        self.space();
         let mut complete = false;
         let value = T::decode(Input { parser: self, depth, complete: &mut complete, keys })?;
         if !complete { return Err(Error::Syntax(self.pos)); }
