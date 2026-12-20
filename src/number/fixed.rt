@@ -128,8 +128,7 @@ fn read(bytes: &[u8], hint: usize, extended: bool) -> Option<(u64, usize, usize)
                 } else {
                     // Leave the final digit for the scalar step. All
                     // two- through nine-place prefixes fit one group.
-                    let prefix = short(bytes, start, value, width - 1)?;
-                    last_digit(bytes, hint - 1, prefix, width - 1)?
+                    short(bytes, start, value, width - 1)?
                 };
                 return Some((digits, width, hint));
             }
@@ -696,22 +695,29 @@ fn append_eight(bytes: &[u8], start: usize, value: u64, hint: usize) -> Option<u
 #[inline(always)]
 #[total]
 fn short(bytes: &[u8], start: usize, value: u64, width: usize) -> Option<u64>
-    requires bound { (start + 8 ≤ length bytes.now) × (value < 1000) × (0 < width) × (width ≤ 8) }
+    requires bound { (start + 9 ≤ length bytes.now) × (value < 1000) × (0 < width) × (width ≤ 8) }
     requires prefix {
         let xs = take start bytes.now in
         (specs.run Start xs ≡ Dot) × (specs.after_point 0 xs ≡ 1)
         × (specs.coefficient 0 xs ≡ value)
     }
-    ensures fits { (n : ℕ) → result ≡ Some n → n < 100_000_000_000 }
     ensures prefix {
         (n : ℕ) → result ≡ Some n →
-        let xs = take (start + width) bytes.now in
-        (specs.run Start xs ≡ Fraction) × (specs.after_point 0 xs ≡ width + 1)
+        let xs = take (start + width + 1) bytes.now in
+        (specs.run Start xs ≡ Fraction) × (specs.after_point 0 xs ≡ width + 2)
         × (specs.coefficient 0 xs ≡ n)
     }
 {
-    let digits = tail(u8x8::from_slice(&bytes[start..]), width)?;
-    Some(value * digits.1 + digits.0)
+    let digits = group(u8x8::from_slice(&bytes[start..]), width);
+    let last = bytes[start + width];
+    if digits.2.any() | (last < b'0') | (last > b'9') { return None; }
+    let prefix = value * digits.1 + digits.0;
+    prove! {
+        let xs = take (start + width) bytes.now in
+        (specs.run Start xs ≡ Fraction) × (specs.after_point 0 xs ≡ width + 1)
+        × (specs.coefficient 0 xs ≡ prefix)
+    };
+    Some(10 * prefix + (last - b'0') as u64)
 }
 
 // For short whole parts the entire pair fits in nineteen digits.

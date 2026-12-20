@@ -234,16 +234,16 @@ number-fixed-append_tail-returns-clause-prefix it n found =
         run_append Start before block, point_append 0 before block, coefficient_append 0 before block,
         got.3 it.args.places, got.4 it.args.places, got.5 it.args.value)
 
-pub number-fixed-short-returns-clause-prefix : needs.number-fixed-short-returns-clause-prefix-goal
-number-fixed-short-returns-clause-prefix it n found =
+pub number-fixed-short-prove : needs.number-fixed-short-prove-goal
+number-fixed-short-prove it =
     let xs = it.args.bytes.now in
     let i = it.args.start in
     let w = it.args.width in
     let before = take i xs in
     let block = take w (drop i xs) in
-    let got = it.tail-digits.ensures.sound _ it.in_ok-digits.is in
+    let got = it.group-digits.ensures.sound (grind_qf) in
     let fit : w ≤ 8 = it.requires.bound.3 in
-    grind_qf only (found, it.requires.prefix, it.from_slice.ensures.value, it.index.ensures.value,
+    grind_qf only (it.prefix.is, it.requires.prefix, it.from_slice.ensures.value, it.index.ensures.value,
         take-add i w xs, take-take w 8 (drop i xs), min-eq_left fit,
         run_append Start before block, point_append 0 before block, coefficient_append 0 before block,
         got.3 0, got.4 0, got.5 it.args.value)
