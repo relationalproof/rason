@@ -261,3 +261,7 @@ two revisions on seven upstream documents and twelve synthetic inputs. It
 separates indexed parsing from building an owned tree. Indexed Canada
 improved 2.12–2.20×. None of the seven upstream inputs reached 10×.
 Long decimal fractions and mixed padding exceeded 10× in stress tests.
+
+## License
+
+Rason is licensed under the [Apache License, Version 2.0](LICENSE).
